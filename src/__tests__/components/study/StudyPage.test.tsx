@@ -36,9 +36,6 @@ jest.mock('@/hooks/useAutoTour', () => ({ useAutoTour: jest.fn() }));
 jest.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({ user: { id: 'u1', email: 'owner@example.com' }, loading: false }),
 }));
-jest.mock('@/hooks/useAddOnModules', () => ({
-  useScientificModule: () => ({ unlocked: true }),
-}));
 jest.mock('@/hooks/useModuleAccess', () => ({
   useModuleAccess: () => ({
     skin: true,
@@ -260,7 +257,7 @@ describe('StudyPage — analyses that are not ready (R61)', () => {
     expect(line.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('deletes a failed or running analysis from the status line, after confirmation (R68)', async () => {
+  it('deletes a failed analysis from the status line, after confirmation (R68, R73)', async () => {
     const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
     mockApi.delete.mockResolvedValue({ data: {} });
     analyses = [
@@ -270,14 +267,28 @@ describe('StudyPage — analyses that are not ready (R61)', () => {
     const user = userEvent.setup();
     renderStudy();
     const line = await screen.findByRole('list', { name: 'Analyses not ready' });
-    expect(
-      within(line).getByRole('button', { name: 'Delete analysis, Batch-corrected run' })
-    ).toBeInTheDocument();
 
     await user.click(within(line).getByRole('button', { name: 'Delete analysis, Broken run' }));
     expect(confirm).toHaveBeenCalledWith('Delete analysis "Broken run"?');
     expect(mockApi.delete).toHaveBeenCalledWith('/analyses/a3');
     confirm.mockRestore();
+  });
+
+  it('keeps Cancel only on queued and running lines, as the old card did (R73)', async () => {
+    analyses = [
+      analysis('a1', 'Batch-corrected run', SelfServiceAnalysisStatus.RUNNING),
+      analysis('a2', 'Second run', SelfServiceAnalysisStatus.PENDING),
+      analysis('a3', 'Broken run', SelfServiceAnalysisStatus.FAILED),
+    ];
+    renderStudy();
+    const line = await screen.findByRole('list', { name: 'Analyses not ready' });
+    const [running, queued, failed] = within(line).getAllByRole('listitem');
+    for (const item of [running, queued]) {
+      expect(within(item).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+      expect(within(item).queryByRole('button', { name: /Delete analysis/ })).not.toBeInTheDocument();
+    }
+    expect(within(failed).getByRole('button', { name: 'Delete analysis, Broken run' })).toBeInTheDocument();
+    expect(within(failed).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
   });
 
   it('offers no deletion in the status line without the permission (R68)', async () => {

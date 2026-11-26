@@ -7,8 +7,9 @@
  * Sans elle, une analyse qui tourne serait invisible jusqu'à la fin : ses comparaisons n'existent
  * pas encore. Aucun lien : la page d'analyse redirige vers l'étude. Ce que la carte d'analyse de
  * l'onglet Analyses offrait et qui reste utile ici tient dans la ligne : l'étape en cours,
- * l'annulation d'une analyse active, le message d'une analyse en échec, et la suppression
- * (« Delete analysis », à qui le serveur l'accorde).
+ * l'annulation d'une analyse active, et pour une analyse en échec son message et sa suppression
+ * (« Delete analysis », à qui le serveur l'accorde). Une analyse active n'a que « Cancel », comme
+ * sur la carte : la supprimer en cours toucherait au quota du mois.
  * Une analyse annulée n'y est pas : on l'a arrêtée, elle n'attend rien.
  */
 
@@ -68,7 +69,7 @@ export default function StudyStatusLine({
                 className="text-caption text-muted hover:text-danger-ink-hover"
               />
             )}
-            <DeleteAnalysisButton analysis={analysis} projectId={projectId} />
+            {!active && <DeleteAnalysisButton analysis={analysis} projectId={projectId} />}
             {!active && analysis.error_message && (
               <details className="basis-full">
                 <summary className="cursor-pointer text-caption text-muted">View error</summary>

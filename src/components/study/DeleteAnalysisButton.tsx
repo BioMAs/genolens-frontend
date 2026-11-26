@@ -12,8 +12,9 @@
  * (403). Ici le bouton n'apparaît qu'à ceux que le serveur accepte (`delete_analysis`) : celui qui
  * a lancé l'analyse, ou le propriétaire de l'étude. Un simple membre la lit sans pouvoir l'ôter.
  *
- * Le serveur supprime aussi une analyse en file ou en cours (il révoque sa tâche) : la ligne
- * d'état la propose donc à côté de « Cancel », qui arrête sans effacer.
+ * Seulement sur une analyse terminée (prête ou en échec), comme la carte : une analyse en file ou
+ * en cours s'annule (« Cancel »), elle ne se supprime pas — l'effacer en cours toucherait au quota
+ * du mois. Aux appelants de ne la poser que là.
  */
 
 import { useCallback } from 'react';

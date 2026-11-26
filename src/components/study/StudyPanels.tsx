@@ -34,9 +34,9 @@ import GeneListManager from '@/components/GeneListManager';
 import CustomGeneSetManager from '@/components/CustomGeneSetManager';
 import ProjectHistory from '@/components/ProjectHistory';
 import { useAnalyses } from '@/hooks/useAnalyses';
-import { useScientificModule } from '@/hooks/useAddOnModules';
 import { findMetadataDataset } from '@/hooks/useComparisonSamples';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useModuleAccess } from '@/hooks/useModuleAccess';
 import {
   useProjectDatasets,
   useProjectSummary,
@@ -469,8 +469,13 @@ function ReprocessList({ projectId, degs }: { projectId: string; degs: Dataset[]
 
 // ── Saved genes ─────────────────────────────────────────────────────────────────────
 
+/**
+ * Le verrou des ensembles de gènes est celui de la lecture et de « DEG patterns »
+ * (`useModuleAccess().science`, que les rôles d'administration contournent) : une seule règle.
+ * Rien tant que le profil n'est pas arrivé, pour ne pas montrer un verrou à qui a le module.
+ */
 function SavedGenes({ projectId }: { projectId: string }) {
-  const { unlocked: scienceUnlocked } = useScientificModule();
+  const access = useModuleAccess();
   return (
     <div className="space-y-8">
       <PanelSection title="Bookmarks">
@@ -480,11 +485,11 @@ function SavedGenes({ projectId }: { projectId: string }) {
         <GeneListManager projectId={projectId} />
       </PanelSection>
       <PanelSection title="Custom gene sets">
-        {scienceUnlocked ? (
+        {access.science ? (
           <CustomGeneSetManager projectId={projectId} />
-        ) : (
+        ) : access.loaded ? (
           <p className="text-body-sm text-muted">{SCIENCE_LOCKED_HINT}</p>
-        )}
+        ) : null}
       </PanelSection>
     </div>
   );

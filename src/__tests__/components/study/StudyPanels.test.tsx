@@ -26,10 +26,6 @@ const mockApi = api as jest.Mocked<typeof api>;
 jest.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({ user: { id: 'u1', email: 'owner@example.com' }, loading: false }),
 }));
-let mockScienceUnlocked = true;
-jest.mock('@/hooks/useAddOnModules', () => ({
-  useScientificModule: () => ({ unlocked: mockScienceUnlocked }),
-}));
 
 const ALL_ACCESS: ModuleAccess = {
   skin: true,
@@ -39,8 +35,21 @@ const ALL_ACCESS: ModuleAccess = {
   ai: true,
   loaded: true,
 };
-let mockAccess: ModuleAccess = ALL_ACCESS;
-jest.mock('@/hooks/useModuleAccess', () => ({ useModuleAccess: () => mockAccess }));
+/**
+ * Les droits servis aux volets ; `null` laisse le vrai `useModuleAccess` lire `/users/me` (le
+ * profil de `mockProfile`), pour vérifier le contournement par rôle.
+ */
+let mockAccess: ModuleAccess | null = ALL_ACCESS;
+jest.mock('@/hooks/useModuleAccess', () => {
+  const actual = jest.requireActual('@/hooks/useModuleAccess');
+  return {
+    useModuleAccess: () => {
+      const real = actual.useModuleAccess();
+      return mockAccess ?? real;
+    },
+  };
+});
+let mockProfile: Record<string, unknown> = { id: 'u1', role: 'USER', has_scientific_module: false };
 jest.mock('@/hooks/useModuleAccessRequest', () => ({
   useModuleAccessRequest: () => ({
     request: jest.fn(),
@@ -210,6 +219,7 @@ function routeApi() {
       return { data: { items, total: items.length } };
     }
     if (url === '/datasets/project/p1') return { data: DATASETS };
+    if (url === '/users/me') return { data: mockProfile };
     if (url === '/projects/p1/members') {
       return {
         data: {
@@ -250,8 +260,8 @@ async function open(title: string) {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockScienceUnlocked = true;
   mockAccess = ALL_ACCESS;
+  mockProfile = { id: 'u1', role: 'USER', has_scientific_module: false };
   ownerId = 'u1';
   launcherId = 'u1';
   analysisOverrides = {};
@@ -354,12 +364,32 @@ describe('StudyPanels — Saved genes (R63)', () => {
     expect(propsOf('custom-gene-sets')).toEqual({ projectId: 'p1' });
   });
 
-  it('locks the custom gene sets without the scientific tools', async () => {
-    mockScienceUnlocked = false;
+  it('locks the custom gene sets on the lock rule of the reading, not on the raw profile flag', async () => {
+    // Le drapeau du profil seul ouvrirait (`useScientificModule`) : c'est `useModuleAccess` qui décide.
+    mockProfile = { id: 'u1', role: 'USER', has_scientific_module: true };
+    mockAccess = { ...ALL_ACCESS, science: false };
     renderPanels();
     const panel = await open('Saved genes');
     expect(screen.queryByTestId('custom-gene-sets')).not.toBeInTheDocument();
     expect(panel.getByText(/Scientific tools add-on/)).toBeInTheDocument();
+  });
+
+  // Une seule règle de verrou, celle de la lecture et de DEG patterns : le rôle passe outre.
+  it('opens the custom gene sets to an ADMIN without the profile flag (R74)', async () => {
+    mockAccess = null;
+    mockProfile = { id: 'u1', role: 'ADMIN', has_scientific_module: false };
+    renderPanels();
+    await open('Saved genes');
+    expect(await screen.findByTestId('custom-gene-sets')).toBeInTheDocument();
+  });
+
+  it('locks the custom gene sets for a plain user without the profile flag (R74)', async () => {
+    mockAccess = null;
+    mockProfile = { id: 'u1', role: 'USER', has_scientific_module: false };
+    renderPanels();
+    const panel = await open('Saved genes');
+    expect(await panel.findByText(/Scientific tools add-on/)).toBeInTheDocument();
+    expect(screen.queryByTestId('custom-gene-sets')).not.toBeInTheDocument();
   });
 });
 
