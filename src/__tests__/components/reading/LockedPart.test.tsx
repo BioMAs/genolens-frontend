@@ -108,6 +108,21 @@ describe('LockedPart', () => {
   });
 });
 
+describe('LockedPart for a plan', () => {
+  it('sends to the plans, and asks for no module, when the lock is a plan', () => {
+    render(<LockedPart upgradeHref="/pricing" title="Venn needs a plan" body="Not in your plan." />);
+    expect(screen.getByRole('heading', { name: 'Venn needs a plan' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View plans' })).toHaveAttribute('href', '/pricing');
+    expect(screen.queryByRole('button', { name: 'Ask for access' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the module lock as it was: a button, no link to the plans', () => {
+    renderLocked('science');
+    expect(askButton()).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'View plans' })).not.toBeInTheDocument();
+  });
+});
+
 describe('LOCKED_COPY', () => {
   it('has the title and the text of each locked view, word for word', () => {
     expect(LOCKED_COPY).toEqual({
@@ -130,6 +145,14 @@ describe('LOCKED_COPY', () => {
       report: {
         title: 'Report layout needs the reporting module',
         body: 'Brands the PDF report with your logo, colours and cover pages. Your plan does not include it.',
+      },
+      contrast: {
+        title: 'Contrast scatter needs the scientific module',
+        body: 'Plots two comparisons against each other, gene by gene, and counts what they share. Your plan does not include it.',
+      },
+      venn: {
+        title: 'Comparing three to five needs a Pro or Enterprise plan',
+        body: 'Shows which genes several comparisons share and runs enrichment on each overlap. Your plan does not include it.',
       },
     });
   });

@@ -122,7 +122,7 @@ export default function StudyPage({ projectId }: { projectId: string }) {
               projectId={projectId}
               comparisons={comparisons}
               thresholds={thresholds}
-              onCompare={(names) => router.push(compareHref(projectId, names))}
+              onCompare={(picks) => router.push(compareHref(projectId, picks))}
             />
           )}
         </section>

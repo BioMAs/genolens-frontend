@@ -52,6 +52,12 @@ interface MultiComparisonVennProps {
    * montre sans les rendre modifiables — le réglage se fait dans la page de lecture.
    */
   thresholds: VolcanoThresholds;
+  /**
+   * Les comparaisons (leurs `key`) cochées à l'ouverture, par exemple celles que la page Comparer
+   * a reçues dans son adresse. Lue au montage seulement : ensuite le sélecteur est à l'utilisateur.
+   * Au-delà de cinq, le surplus est écarté, comme au cochage.
+   */
+  initialSelected?: string[];
 }
 
 interface ApiErrorShape {
@@ -78,6 +84,7 @@ export default function MultiComparisonVenn({
   pathDatasetId,
   comparisons: availableComparisons,
   thresholds,
+  initialSelected,
 }: MultiComparisonVennProps) {
   /**
    * La palette des conditions listait `--sl-violet` en cinquieme position : le
@@ -86,7 +93,9 @@ export default function MultiComparisonVenn({
    * les deux themes et jamais verifiee en dichromatie.
    */
   const CONDITION_PALETTE = useChartPalette().categorical;
-  const [selectedComparisons, setSelectedComparisons] = useState<string[]>([]);
+  const [selectedComparisons, setSelectedComparisons] = useState<string[]>(() =>
+    (initialSelected ?? []).slice(0, 5)
+  );
   const [vennData, setVennData] = useState<VennResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

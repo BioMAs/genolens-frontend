@@ -40,7 +40,7 @@ const COMPARISONS: ComparisonRef[] = [
   { key: 'deg-1::HET_vs_WT', datasetId: 'deg-1', comparisonName: 'HET_vs_WT', label: 'HET_vs_WT', degCount: 80 },
 ];
 
-function renderVenn(thresholds: VolcanoThresholds) {
+function renderVenn(thresholds: VolcanoThresholds, initialSelected?: string[]) {
   return render(
     <ThemeProvider>
       <MultiComparisonVenn
@@ -48,6 +48,7 @@ function renderVenn(thresholds: VolcanoThresholds) {
         pathDatasetId="deg-1"
         comparisons={COMPARISONS}
         thresholds={thresholds}
+        initialSelected={initialSelected}
       />
     </ThemeProvider>
   );
@@ -146,5 +147,44 @@ describe('MultiComparisonVenn thresholds', () => {
     );
 
     expect(screen.getByText('Thresholds: padj < 0.001, |log2FC| > 2')).toBeInTheDocument();
+  });
+});
+
+describe('MultiComparisonVenn pre-selection', () => {
+  it('starts with nothing ticked when no selection is given', () => {
+    renderVenn(DEFAULT_THRESHOLDS);
+
+    expect(screen.getByRole('checkbox', { name: /KO_vs_WT/ })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /HET_vs_WT/ })).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Generate analysis' })).toBeDisabled();
+  });
+
+  it('starts with the given comparisons ticked, ready to generate', async () => {
+    const user = userEvent.setup();
+    renderVenn(DEFAULT_THRESHOLDS, ['deg-1::HET_vs_WT', 'deg-1::KO_vs_WT']);
+
+    expect(screen.getByRole('checkbox', { name: /KO_vs_WT/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /HET_vs_WT/ })).toBeChecked();
+    expect(screen.getByText('Select comparisons (2/5)')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Generate analysis' }));
+    await waitFor(() => expect(mockApi.post).toHaveBeenCalledTimes(1));
+    // Dans l'ordre de la liste des comparaisons, comme avant : la sélection ne change pas la requête.
+    expect(mockApi.post.mock.calls[0][1]).toMatchObject({
+      comparison_refs: [
+        { dataset_id: 'deg-1', comparison_name: 'KO_vs_WT', label: 'KO_vs_WT' },
+        { dataset_id: 'deg-1', comparison_name: 'HET_vs_WT', label: 'HET_vs_WT' },
+      ],
+    });
+  });
+
+  it('keeps its own picker: a pre-selected comparison can still be unticked', async () => {
+    const user = userEvent.setup();
+    renderVenn(DEFAULT_THRESHOLDS, ['deg-1::KO_vs_WT', 'deg-1::HET_vs_WT']);
+
+    await user.click(screen.getByRole('checkbox', { name: /KO_vs_WT/ }));
+
+    expect(screen.getByRole('checkbox', { name: /KO_vs_WT/ })).not.toBeChecked();
+    expect(screen.getByText('Select comparisons (1/5)')).toBeInTheDocument();
   });
 });

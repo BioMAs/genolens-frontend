@@ -257,7 +257,11 @@ describe('StudyComparisonsTable — ticking to compare', () => {
     expect(compare).toHaveAttribute('aria-disabled', 'false');
 
     await user.click(compare);
-    expect(onCompare).toHaveBeenCalledWith([SPACED, 'KO_vs_WT']);
+    // Le jeu part avec le nom : deux analyses peuvent porter une comparaison du même nom.
+    expect(onCompare).toHaveBeenCalledWith([
+      { name: SPACED, datasetId: 'deg-2' },
+      { name: 'KO_vs_WT', datasetId: 'deg-1' },
+    ]);
   });
 
   it('marks a ticked row as selected, and forgets it when unticked', async () => {

@@ -212,14 +212,14 @@ describe('StudyPage — the comparisons (R60)', () => {
     expect(screen.getAllByRole('checkbox', { name: /^Select / })).toHaveLength(25);
   });
 
-  it('sends two ticked comparisons to the compare page, names encoded', async () => {
+  it('sends two ticked comparisons to the compare page, names encoded, each with its dataset', async () => {
     const user = userEvent.setup();
     renderStudy();
     await user.click(await screen.findByRole('checkbox', { name: 'Select KO_vs_WT' }));
     await user.click(screen.getByRole('checkbox', { name: `Select ${SPACED}` }));
     await user.click(screen.getByRole('button', { name: 'Compare' }));
     expect(mockPush).toHaveBeenCalledWith(
-      `/projects/p1/compare?c=KO_vs_WT&c=${encodeURIComponent(SPACED)}`
+      `/projects/p1/compare?c=KO_vs_WT&ds=deg-1&c=${encodeURIComponent(SPACED)}&ds=deg-1`
     );
   });
 

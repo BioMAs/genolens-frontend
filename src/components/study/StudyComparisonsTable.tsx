@@ -47,7 +47,7 @@ import { useTopPathways } from '@/hooks/useTopPathways';
 import { useVolcanoPoints } from '@/hooks/useVisualizations';
 import { deriveSignificance, type VolcanoThresholds } from '@/utils/volcano';
 import type { Dataset } from '@/types';
-import { studyComparisonHref } from './studyRoutes';
+import { studyComparisonHref, type ComparePick } from './studyRoutes';
 import { useNearViewport } from './useNearViewport';
 
 export interface StudyComparisonsTableProps {
@@ -55,8 +55,11 @@ export interface StudyComparisonsTableProps {
   comparisons: ComparisonSummary[];
   /** Les seuils de l'étude (`useStudyThresholds`). */
   thresholds: VolcanoThresholds;
-  /** Les noms cochés, dans l'ordre où ils l'ont été ; seulement à partir de deux. */
-  onCompare: (names: string[]) => void;
+  /**
+   * Les comparaisons cochées (le nom et le jeu qui la porte), dans l'ordre où elles l'ont été ;
+   * seulement à partir de deux.
+   */
+  onCompare: (picks: ComparePick[]) => void;
 }
 
 /** Deux comparaisons de deux analyses peuvent porter le même nom : la clé est le jeu ET le nom. */
@@ -88,7 +91,12 @@ export default function StudyComparisonsTable({
 
   const compare = () => {
     if (!ready) return;
-    onCompare(selected.map((key) => (byKey.get(key) as ComparisonSummary).name));
+    onCompare(
+      selected.map((key) => {
+        const { name, dataset_id } = byKey.get(key) as ComparisonSummary;
+        return { name, datasetId: dataset_id };
+      })
+    );
   };
 
   return (
