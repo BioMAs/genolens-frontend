@@ -89,7 +89,15 @@ export function useProjectComparisons(
   });
 }
 
-export function useProjectDatasets(projectId: string, page: number = 1, pageSize: number = 100) {
+/**
+ * Les jeux d'une étude. Le serveur les liste du plus récent au plus ancien et plafonne la page à
+ * 500 : on demande ce maximum par défaut, pour que tous les lecteurs partagent une seule entrée de
+ * cache. Une analyse écrit 1 VST + N DEG + N enrichissements, donc quelques relances dépassent 100
+ * jeux — et sous une page de 100 les plus anciens (la feuille d'échantillons, la matrice, la
+ * première analyse) disparaissaient, avec ce que la page d'étude en dit. Au-delà de 500, les plus
+ * anciens sortent encore : une suite à prévoir.
+ */
+export function useProjectDatasets(projectId: string, page: number = 1, pageSize: number = 500) {
   return useQuery({
     queryKey: ['datasets', 'project', projectId, page, pageSize],
     queryFn: async () => {

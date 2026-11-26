@@ -52,6 +52,44 @@ interface ApiErrorShape {
   response?: { data?: { detail?: unknown } };
 }
 
+/**
+ * La clé de cache d'une réponse : les deux comparaisons (jeu, nom, libellé) puis les deux seuils.
+ * Écrite ici, à côté de `isContrastScatterOfDataset`, pour que le test « cette clé lit ce jeu » ne
+ * dépende que d'un seul endroit.
+ */
+const contrastScatterKey = (
+  first: ComparisonRef,
+  second: ComparisonRef,
+  thresholds: VolcanoThresholds
+) =>
+  [
+    'contrast-scatter',
+    first.datasetId,
+    first.comparisonName,
+    first.label,
+    second.datasetId,
+    second.comparisonName,
+    second.label,
+    thresholds.padj,
+    thresholds.logfc,
+  ] as const;
+
+/** Rangs des jeux des deux comparaisons dans la clé de `contrastScatterKey`. */
+const FIRST_DATASET_AT = 1;
+const SECOND_DATASET_AT = 4;
+
+/**
+ * Une réponse en cache lit-elle ce jeu DEG, comme première ou comme seconde comparaison ? Sert à
+ * redemander, après un retraitement, les nuages de contrastes dont il a changé les comptes — et
+ * seulement eux.
+ */
+export function isContrastScatterOfDataset(queryKey: readonly unknown[], datasetId: string): boolean {
+  return (
+    queryKey[0] === 'contrast-scatter' &&
+    (queryKey[FIRST_DATASET_AT] === datasetId || queryKey[SECOND_DATASET_AT] === datasetId)
+  );
+}
+
 const toContrastRef = (ref: ComparisonRef): ContrastRef => ({
   dataset_id: ref.datasetId,
   comparison_name: ref.comparisonName,
@@ -77,17 +115,7 @@ export function useContrastScatter(
   thresholds: VolcanoThresholds
 ) {
   const query = useQuery({
-    queryKey: [
-      'contrast-scatter',
-      first.datasetId,
-      first.comparisonName,
-      first.label,
-      second.datasetId,
-      second.comparisonName,
-      second.label,
-      thresholds.padj,
-      thresholds.logfc,
-    ],
+    queryKey: contrastScatterKey(first, second, thresholds),
     queryFn: async () => {
       const response = await api.post<ContrastScatterResult>(
         `/datasets/${first.datasetId}/logfc-scatter`,
