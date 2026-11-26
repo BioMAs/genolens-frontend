@@ -185,6 +185,19 @@ describe('Comparer — deux comparaisons', () => {
     expect(figure('Opposite directions')).toBe('1');
   });
 
+  // R87 : un terme, un compte. « Only in the first » est celui de la case, de la légende et du
+  // tableau (`specific_a`) ; les gènes que l'autre comparaison n'a pas testés se disent autrement.
+  it('names a single count "Only in the first" on the page, and says the other one differently', async () => {
+    renderCompare(['KO_vs_WT', 'HET_vs_WT']);
+    await plot();
+
+    expect(figure('Only in the first')).toBe('2');
+    expect(figure('Only in the second')).toBe('1');
+    expect(screen.getByText(/Not tested in the second/)).toHaveTextContent('4');
+    expect(screen.getByText(/Not tested in the first/)).toHaveTextContent('5');
+    expect(screen.queryByText(/Only in the (first|second) \(not tested/)).not.toBeInTheDocument();
+  });
+
   it('asks the server once: the figures and the plot share one response', async () => {
     renderCompare(['KO_vs_WT', 'HET_vs_WT']);
     await plot();

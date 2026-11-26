@@ -48,7 +48,9 @@ const QUADRANT_META: Record<Quadrant, { label: string; slot: number }> = {
   // Les couleurs viennent de la palette au rendu : declarees ici en dur,
   // elles restaient celles du theme clair sur fond sombre.
   // Les mots sont ceux des cinq chiffres de la page Comparer : « Only in the first » est le groupe
-  // `specific_a`, « Opposite directions » le groupe `discordant`.
+  // `specific_a`, « Opposite directions » le groupe `discordant`. Chacun nomme un seul compte :
+  // ceux d'`only_a` / `only_b` (gènes que l'autre comparaison n'a pas testés) s'écrivent « Not
+  // tested in the … » dans le bas de la carte de corrélation.
   concordant: { label: 'Same direction', slot: 0 },
   discordant: { label: 'Opposite directions', slot: 1 },
   specific_a: { label: 'Only in the first', slot: 2 },
@@ -179,8 +181,10 @@ export default function ContrastScatter({ first, second, thresholds }: ContrastS
             </div>
             <div className="mt-3 pt-3 border-t border-subtle text-xs text-secondary flex flex-wrap gap-x-6 gap-y-1">
               <span>Shared genes: <strong>{result.counts.shared}</strong></span>
-              <span>Only in the first (not tested in the second): <strong>{result.counts.only_a}</strong></span>
-              <span>Only in the second (not tested in the first): <strong>{result.counts.only_b}</strong></span>
+              {/* Un autre compte que « Only in the first » : les gènes que l'autre comparaison n'a pas
+                  testés, significatifs ou non. Ils ne reprennent pas ce nom. */}
+              <span>Not tested in the second: <strong>{result.counts.only_a}</strong></span>
+              <span>Not tested in the first: <strong>{result.counts.only_b}</strong></span>
             </div>
           </div>
 
@@ -197,8 +201,9 @@ export default function ContrastScatter({ first, second, thresholds }: ContrastS
             </div>
             {seriesByQuadrant.downsampled && (
               <p className="text-xs text-warning-ink mb-2">
-                Plot downsampled to ~{MAX_RENDER.toLocaleString()} points for performance (all
-                discordant/specific genes shown; CSV export contains every gene).
+                Plot downsampled to ~{MAX_RENDER.toLocaleString()} points for performance (every
+                gene in opposite directions or only in one comparison is shown; CSV export contains
+                every gene).
               </p>
             )}
             <ResponsiveContainer width="100%" height={480}>

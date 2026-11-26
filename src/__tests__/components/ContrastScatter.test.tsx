@@ -124,8 +124,49 @@ describe('ContrastScatter', () => {
 
     expect(await screen.findByText('0.512')).toBeInTheDocument();
     expect(screen.getByText('Pearson r (n=8)')).toBeInTheDocument();
-    expect(screen.getByText(/Only in the first \(not tested in the second\)/)).toHaveTextContent('4');
-    expect(screen.getByText(/Only in the second \(not tested in the first\)/)).toHaveTextContent('5');
+    expect(screen.getByText(/Not tested in the second/)).toHaveTextContent('4');
+    expect(screen.getByText(/Not tested in the first/)).toHaveTextContent('5');
+  });
+
+  // R87 : « Only in the first » est un seul compte sur la page — le groupe `specific_a` des cinq
+  // chiffres, de la légende et du tableau. Les gènes que l'autre comparaison n'a pas testés (4 et 5
+  // ici) sont un autre compte : ils ne reprennent pas ce nom.
+  it('names a single count "Only in the first", the one of the legend, not the genes the other did not test', async () => {
+    renderScatter();
+    await screen.findByRole('heading', { name: 'log2FC scatter' });
+
+    const footnote = screen.getByText(/Shared genes/).parentElement as HTMLElement;
+    expect(footnote.textContent).not.toMatch(/Only in the/);
+    expect(footnote).toHaveTextContent('Shared genes: 8');
+
+    // Le terme garde son compte de groupe (2 et 1 : `specific_a` et `specific_b`) dans la légende.
+    expect(screen.getByText('Only in the first (2)')).toBeInTheDocument();
+    expect(screen.getByText('Only in the second (1)')).toBeInTheDocument();
+    expect(screen.queryByText(/Only in the first \(4\)/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Only in the second \(5\)/)).not.toBeInTheDocument();
+  });
+
+  it('says what a downsampled plot keeps in the words of the legend', async () => {
+    const result = contrastScatterResult();
+    // Assez de gènes non significatifs pour dépasser le plafond du tracé.
+    for (let i = 0; i < 6000; i += 1) {
+      result.points.push({
+        gene: `NS${i}`,
+        gene_id: `ns-${i}`,
+        logfc_a: 0.1,
+        logfc_b: -0.1,
+        padj_a: 0.9,
+        padj_b: 0.9,
+        quadrant: 'ns',
+      });
+    }
+    mockApi.post.mockResolvedValue({ data: result });
+    renderScatter();
+
+    const note = await screen.findByText(/Plot downsampled/);
+    expect(note).toHaveTextContent(/every gene in opposite directions or only in one comparison/);
+    expect(note.textContent).not.toMatch(/discordant|specific/);
+    expect(note).toHaveTextContent(/CSV export contains every gene/);
   });
 
   it('says what the server said when the request fails', async () => {
