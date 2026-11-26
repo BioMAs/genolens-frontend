@@ -381,8 +381,8 @@ describe('Comparer — épinglée par jeu (R71)', () => {
 });
 
 describe('Comparer — les verrous (R80)', () => {
-  it('locks two comparisons without the scientific module, mounting and fetching nothing', async () => {
-    profile = { role: 'USER', subscription_plan: 'TEAM', has_scientific_module: false };
+  it('locks two comparisons without the scientific module nor a multi-comparison plan, mounting and fetching nothing', async () => {
+    profile = { role: 'USER', subscription_plan: 'STARTER', has_scientific_module: false };
     renderCompare(['KO_vs_WT', 'HET_vs_WT']);
 
     expect(
@@ -391,7 +391,9 @@ describe('Comparer — les verrous (R80)', () => {
     expect(screen.getByRole('button', { name: 'Ask for access' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'log2FC scatter' })).not.toBeInTheDocument();
     expect(screen.queryByText('Up in both')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('venn')).not.toBeInTheDocument();
     expect(scatterCalls()).toHaveLength(0);
+    expect(mockApi.post).not.toHaveBeenCalled();
   });
 
   it('locks three to five on a plan without multi-comparison, with the link to the plans', async () => {
@@ -462,6 +464,88 @@ describe('Comparer — les verrous (R80)', () => {
     ).toBeInTheDocument();
     expect(scatterCalls()).toHaveLength(0);
   }, 10000);
+});
+
+describe('Comparer — deux comparaisons sans le module scientifique (R81)', () => {
+  const twoNames = ['KO_vs_WT', 'HET_vs_WT'];
+
+  it('opens the two-set Venn, pre-selected, for a plan with multi-comparison but no scientific module', async () => {
+    profile = { role: 'USER', subscription_plan: 'TEAM', has_scientific_module: false };
+    renderCompare(twoNames);
+
+    expect(await screen.findByTestId('venn')).toBeInTheDocument();
+    expect(vennProps().initialSelected).toEqual(['deg-1::KO_vs_WT', 'deg-1::HET_vs_WT']);
+    expect(vennProps().pathDatasetId).toBe('deg-1');
+    expect(vennProps().available).toHaveLength(6);
+  });
+
+  it('requests no contrast scatter and shows neither the plot nor the five figures', async () => {
+    profile = { role: 'USER', subscription_plan: 'TEAM', has_scientific_module: false };
+    renderCompare(twoNames);
+
+    await screen.findByTestId('venn');
+    expect(scatterCalls()).toHaveLength(0);
+    expect(mockApi.post).not.toHaveBeenCalled();
+    expect(screen.queryByRole('heading', { name: 'log2FC scatter' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Up in both')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /needs the scientific module/ })).not.toBeInTheDocument();
+  });
+
+  it('leaves the choice of comparisons to the Venn picker, not to the two scatter selectors', async () => {
+    profile = { role: 'USER', subscription_plan: 'TEAM', has_scientific_module: false };
+    renderCompare(twoNames);
+
+    await screen.findByTestId('venn');
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('gives the Venn the study thresholds', async () => {
+    window.localStorage.setItem('gl-thresholds:p1', JSON.stringify({ padj: 0.01, logfc: 1 }));
+    profile = { role: 'USER', subscription_plan: 'TEAM', has_scientific_module: false };
+    renderCompare(twoNames);
+
+    await screen.findByTestId('venn');
+    expect(vennProps().thresholds).toEqual({ padj: 0.01, logfc: 1 });
+  });
+
+  it('shows the scatter, not the Venn, once the scientific module is there', async () => {
+    profile = { role: 'USER', subscription_plan: 'TEAM', has_scientific_module: true };
+    renderCompare(twoNames);
+
+    expect(await plot()).toBeInTheDocument();
+    expect(screen.queryByTestId('venn')).not.toBeInTheDocument();
+  });
+
+  it('locks it with the scientific copy for a user with neither, fetching nothing', async () => {
+    profile = { role: 'USER', subscription_plan: 'STARTER', has_scientific_module: false };
+    renderCompare(twoNames);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Contrast scatter needs the scientific module' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ask for access' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'View plans' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('venn')).not.toBeInTheDocument();
+    expect(mockApi.post).not.toHaveBeenCalled();
+  });
+
+  it('mounts neither while the profile is on its way, and lands on the Venn once it is there', async () => {
+    let release: (value?: unknown) => void = () => {};
+    profileRequest = new Promise((resolve) => {
+      release = resolve;
+    });
+    profile = { role: 'USER', subscription_plan: 'TEAM', has_scientific_module: false };
+    renderCompare(twoNames);
+
+    await screen.findByRole('combobox', { name: /First comparison/ });
+    expect(screen.queryByTestId('venn')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /needs the scientific module/ })).not.toBeInTheDocument();
+    expect(mockApi.post).not.toHaveBeenCalled();
+
+    release();
+    expect(await screen.findByTestId('venn')).toBeInTheDocument();
+    expect(scatterCalls()).toHaveLength(0);
+  });
 });
 
 describe('Comparer — les seuils de l\'étude (R65, R78)', () => {

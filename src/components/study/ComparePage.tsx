@@ -15,7 +15,9 @@
  * l'étude connaît :
  *   - deux : les cinq chiffres (`Up in both`, `Down in both`, `Only in the first`, `Only in the
  *     second`, `Opposite directions`) puis le nuage, et deux sélecteurs pour changer de comparaison.
- *     Les chiffres et le nuage lisent la même réponse (`useContrastScatter`) : une requête ;
+ *     Les chiffres et le nuage lisent la même réponse (`useContrastScatter`) : une requête. Sans le
+ *     module scientifique mais avec un plan qui inclut la multi-comparaison, c'est le Venn à deux
+ *     ensembles, ouvert avec elles cochées, comme l'ancienne page Venn le permettait (R81) ;
  *   - trois à cinq : le Venn, ouvert avec elles cochées, et son sélecteur à lui. Au-delà de cinq,
  *     seules les cinq premières comptent ;
  *   - moins de deux : les deux sélecteurs et « Pick two comparisons to compare. ». Un nom que
@@ -27,10 +29,12 @@
  * **Les seuils sont ceux de l'étude** (`useStudyThresholds`), en lecture seule : ils se règlent une
  * fois par étude, dans la lecture d'une comparaison.
  *
- * **Les verrous** sont ceux des anciennes pages : deux comparaisons demandent le module
- * scientifique, trois à cinq un plan qui inclut la multi-comparaison (`require_team_plan` côté
- * serveur). Verrouillé, `LockedPart` prend la place du composant, qui n'est pas monté : rien n'est
- * demandé au serveur. Tant que le profil n'est pas arrivé, rien n'est monté ni verrouillé.
+ * **Les verrous** sont ceux des anciennes pages. Trois à cinq comparaisons demandent un plan qui
+ * inclut la multi-comparaison (`require_team_plan` côté serveur). Deux comparaisons demandent le
+ * module scientifique pour le nuage ; à défaut, ce même plan ouvre le Venn à deux ensembles ; sans
+ * l'un ni l'autre, le verrou dit le module scientifique. Verrouillé, `LockedPart` prend la place du
+ * composant, qui n'est pas monté : rien n'est demandé au serveur. Tant que le profil n'est pas
+ * arrivé, rien n'est monté ni verrouillé.
  */
 
 import { useMemo } from 'react';
@@ -88,6 +92,16 @@ export default function ComparePage({ projectId, names, datasetIds = NO_DATASET_
   const { data: project } = useProject(projectId);
   const { data: datasets, isLoading, isError } = useProjectDatasets(projectId);
   const [thresholds] = useStudyThresholds(projectId);
+  // Pour deux comparaisons : le nuage (module scientifique), sinon le Venn (plan), sinon le verrou.
+  const access = useModuleAccess();
+  const { data: profile } = useUserProfile();
+  const twoView: 'loading' | 'scatter' | 'venn' | 'locked' = !access.loaded
+    ? 'loading'
+    : access.science
+      ? 'scatter'
+      : canUseMultiComparison(profile)
+        ? 'venn'
+        : 'locked';
 
   const refs = useMemo(() => buildComparisonRefs(datasets ?? []), [datasets]);
 
@@ -181,7 +195,8 @@ export default function ComparePage({ projectId, names, datasetIds = NO_DATASET_
           </div>
         ) : (
           <>
-            {mode !== 'venn' && (
+            {/* Les sélecteurs sont ceux du nuage : le Venn, de deux ensembles ou plus, a le sien. */}
+            {(mode === 'pick' || (mode === 'scatter' && twoView !== 'venn')) && (
               <section aria-label="Comparisons to compare" className="space-y-3">
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   {[0, 1].map((slot) => (
@@ -212,8 +227,21 @@ export default function ComparePage({ projectId, names, datasetIds = NO_DATASET_
               </p>
             )}
 
-            {mode === 'scatter' && (
-              <ScatterGate first={compared[0]} second={compared[1]} thresholds={thresholds} />
+            {mode === 'scatter' && twoView === 'loading' && (
+              <p className="text-body-sm text-muted">Loading…</p>
+            )}
+            {mode === 'scatter' && twoView === 'scatter' && (
+              <ScatterSection first={compared[0]} second={compared[1]} thresholds={thresholds} />
+            )}
+            {mode === 'scatter' && twoView === 'venn' && (
+              <VennView projectId={projectId} refs={refs} compared={compared} thresholds={thresholds} />
+            )}
+            {mode === 'scatter' && twoView === 'locked' && (
+              <LockedPart
+                module="science"
+                title={LOCKED_COPY.contrast.title}
+                body={LOCKED_COPY.contrast.body}
+              />
             )}
             {mode === 'venn' && (
               <VennGate
@@ -271,29 +299,6 @@ function ComparisonSelect({
 }
 
 /**
- * Le verrou des deux comparaisons : le module scientifique. Le nuage n'est monté — donc rien n'est
- * demandé — que s'il est accordé.
- */
-function ScatterGate({
-  first,
-  second,
-  thresholds,
-}: {
-  first: ComparisonRef;
-  second: ComparisonRef;
-  thresholds: VolcanoThresholds;
-}) {
-  const access = useModuleAccess();
-  if (!access.loaded) return <p className="text-body-sm text-muted">Loading…</p>;
-  if (!access.science) {
-    return (
-      <LockedPart module="science" title={LOCKED_COPY.contrast.title} body={LOCKED_COPY.contrast.body} />
-    );
-  }
-  return <ScatterSection first={first} second={second} thresholds={thresholds} />;
-}
-
-/**
  * Le verrou de trois à cinq : un plan qui inclut la multi-comparaison. Le Venn n'est monté que s'il
  * l'inclut ; sans lui, un lien vers les offres, car aucun module n'y répond.
  */
@@ -315,6 +320,24 @@ function VennGate({
       <LockedPart upgradeHref={UPGRADE_HREF} title={LOCKED_COPY.venn.title} body={LOCKED_COPY.venn.body} />
     );
   }
+  return <VennView projectId={projectId} refs={refs} compared={compared} thresholds={thresholds} />;
+}
+
+/**
+ * Le Venn, ouvert avec ces comparaisons cochées : trois à cinq, ou deux quand le nuage est fermé
+ * au compte (R81). Ses verrous se décident en amont ; ce composant ne fait que le monter.
+ */
+function VennView({
+  projectId,
+  refs,
+  compared,
+  thresholds,
+}: {
+  projectId: string;
+  refs: ComparisonRef[];
+  compared: ComparisonRef[];
+  thresholds: VolcanoThresholds;
+}) {
   return (
     <MultiComparisonVenn
       // Un autre jeu de comparaisons dans l'adresse rouvre le Venn avec lui : la sélection initiale
