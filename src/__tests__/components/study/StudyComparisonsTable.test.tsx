@@ -6,7 +6,7 @@
  * les comptes (ceux de l'ingestion aux seuils par défaut, recomptés dans le nuage du volcano
  * sinon), le processus en tête et les réplicats.
  */
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import StudyComparisonsTable from '@/components/study/StudyComparisonsTable';
@@ -249,5 +249,94 @@ describe('StudyComparisonsTable — ticking to compare', () => {
     await user.click(box);
     expect(screen.getByRole('row', { name: /KO_vs_WT/ })).toHaveAttribute('aria-selected', 'false');
     expect(screen.queryByRole('button', { name: 'Compare' })).not.toBeInTheDocument();
+  });
+});
+
+describe('StudyComparisonsTable — rows far below the fold (R70)', () => {
+  interface Observed {
+    callback: IntersectionObserverCallback;
+    options?: IntersectionObserverInit;
+    elements: Element[];
+  }
+  let observed: Observed[];
+
+  /** Un observateur qui ne dit rien tant que le test ne fait pas entrer une ligne à l'écran. */
+  class MockIntersectionObserver {
+    private entry: Observed;
+    constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+      this.entry = { callback, options, elements: [] };
+      observed.push(this.entry);
+    }
+    observe(element: Element) {
+      this.entry.elements.push(element);
+    }
+    unobserve() {}
+    disconnect() {
+      this.entry.elements = [];
+    }
+    takeRecords() {
+      return [];
+    }
+  }
+
+  const rowOf = (name: string) =>
+    screen.getByRole('row', { name: new RegExp(name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')) });
+
+  /** Fait entrer une ligne dans la marge de l'observateur. */
+  function bringIntoView(name: string) {
+    const row = rowOf(name);
+    act(() => {
+      for (const entry of observed.filter((o) => o.elements.includes(row))) {
+        entry.callback(
+          [{ isIntersecting: true, target: row } as unknown as IntersectionObserverEntry],
+          entry as unknown as IntersectionObserver
+        );
+      }
+    });
+  }
+
+  beforeEach(() => {
+    observed = [];
+    (window as unknown as { IntersectionObserver: unknown }).IntersectionObserver =
+      MockIntersectionObserver;
+  });
+
+  afterEach(() => {
+    delete (window as unknown as { IntersectionObserver?: unknown }).IntersectionObserver;
+  });
+
+  it('asks for the leading process of a row only once the row nears the viewport', async () => {
+    renderTable();
+    await waitFor(() => expect(observed.some((o) => o.elements.includes(rowOf('KO_vs_WT')))).toBe(true));
+    // Une marge : la ligne charge un peu avant d'être visible.
+    expect(observed[0].options?.rootMargin).toMatch(/px/);
+    // Les jeux et la feuille d'échantillons arrivent ; l'enrichissement, lui, attend.
+    await waitFor(() => expect(mockApi.post).toHaveBeenCalledWith('/datasets/samples-1/query', expect.anything()));
+    expect(mockApi.get).not.toHaveBeenCalledWith(
+      expect.stringContaining('/enrichment-pathways/'),
+      expect.anything()
+    );
+
+    bringIntoView('KO_vs_WT');
+    await waitFor(() => expect(cellsOf('KO_vs_WT')).toContain('Inflammatory response'));
+    expect(mockApi.get).toHaveBeenCalledWith(
+      '/datasets/enr-1/enrichment-pathways/KO_vs_WT',
+      expect.anything()
+    );
+  });
+
+  it('recounts a row at tightened thresholds only once it nears the viewport', async () => {
+    renderTable({ padj: 0.01, logfc: 1 });
+    await waitFor(() => expect(observed.some((o) => o.elements.includes(rowOf(SPACED)))).toBe(true));
+    await waitFor(() => expect(mockApi.post).toHaveBeenCalledWith('/datasets/samples-1/query', expect.anything()));
+    expect(mockApi.get).not.toHaveBeenCalledWith(
+      expect.stringContaining('/volcano-plot/'),
+      expect.anything()
+    );
+
+    bringIntoView(SPACED);
+    await waitFor(() => expect(cellsOf(SPACED).slice(1, 3)).toEqual(['0', '1']));
+    // L'autre ligne, toujours hors de vue, n'a rien demandé.
+    expect(mockApi.get).not.toHaveBeenCalledWith('/datasets/deg-1/volcano-plot/KO_vs_WT', expect.anything());
   });
 });

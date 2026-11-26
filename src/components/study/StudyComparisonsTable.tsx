@@ -14,6 +14,9 @@
  * nuage de volcano (`deriveSignificance`) : la même requête que la lecture, la même clé de cache,
  * si bien qu'ouvrir la comparaison ensuite ne refait rien.
  *
+ * **Rien n'est demandé pour une ligne loin de l'écran** (`useNearViewport`) : son nuage et son
+ * enrichissement attendent qu'elle approche. Celles qu'on voit à l'arrivée chargent aussitôt.
+ *
  * **Le processus en tête** est la première voie de `useTopPathways`, lue dans le fichier
  * d'enrichissement que la lecture ouvrira (`findEnrichmentDataset`, la règle de
  * `useComparisonContext`) : la table et le chapitre 3 nomment la même voie. **Les réplicats**
@@ -21,7 +24,7 @@
  * de la lecture le fait (`selectComparisonSamples`).
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
@@ -35,6 +38,7 @@ import { useVolcanoPoints } from '@/hooks/useVisualizations';
 import { deriveSignificance, isDefaultThresholds, type VolcanoThresholds } from '@/utils/volcano';
 import type { Dataset } from '@/types';
 import { studyComparisonHref } from './studyRoutes';
+import { useNearViewport } from './useNearViewport';
 
 export interface StudyComparisonsTableProps {
   projectId: string;
@@ -174,8 +178,11 @@ function ComparisonRow({
   selected,
   onToggle,
 }: ComparisonRowProps) {
-  const { counts, failed: countsFailed } = useRowCounts(comparison, thresholds);
-  const process = useTopPathways(enrichmentDatasetId, comparison.name, 1);
+  const rowRef = useRef<HTMLTableRowElement>(null);
+  const near = useNearViewport(rowRef);
+  const { counts, failed: countsFailed } = useRowCounts(comparison, thresholds, near);
+  // Pas d'identifiant tant que la ligne est loin : la requête n'est pas lancée.
+  const process = useTopPathways(near ? enrichmentDatasetId : undefined, comparison.name, 1);
   const replicates = useMemo(
     // Le nom brut, encodé : `selectComparisonSamples` le décode, et un « % » nu le ferait lever.
     () => replicatesOf(conditionMap, encodeURIComponent(comparison.name)),
@@ -186,6 +193,7 @@ function ComparisonRow({
 
   return (
     <tr
+      ref={rowRef}
       aria-selected={selected}
       className={cn('border-b border-line last:border-b-0', selected && 'bg-plum-soft')}
     >
@@ -258,11 +266,16 @@ function Pending({ failed = false }: { failed?: boolean }) {
 
 /**
  * Up et down de la ligne : ceux de l'ingestion aux seuils par défaut, sinon recomptés dans le
- * nuage. `counts` vaut `null` tant que le nuage n'est pas là, et `failed` dit qu'il ne viendra pas.
+ * nuage — demandé seulement quand la ligne est près de l'écran (`near`). `counts` vaut `null` tant
+ * que le nuage n'est pas là, et `failed` dit qu'il ne viendra pas.
  */
-function useRowCounts(comparison: ComparisonSummary, thresholds: VolcanoThresholds) {
+function useRowCounts(comparison: ComparisonSummary, thresholds: VolcanoThresholds, near: boolean) {
   const tightened = !isDefaultThresholds(thresholds);
-  const { data, isError } = useVolcanoPoints(comparison.dataset_id, comparison.name, tightened);
+  const { data, isError } = useVolcanoPoints(
+    comparison.dataset_id,
+    comparison.name,
+    tightened && near
+  );
   const points = data?.points;
   const counts = useMemo(() => {
     if (!tightened) return { up: comparison.deg_up, down: comparison.deg_down };

@@ -39,6 +39,16 @@ jest.mock('@/hooks/useCurrentUser', () => ({
 jest.mock('@/hooks/useAddOnModules', () => ({
   useScientificModule: () => ({ unlocked: true }),
 }));
+jest.mock('@/hooks/useModuleAccess', () => ({
+  useModuleAccess: () => ({
+    skin: true,
+    targets: true,
+    science: true,
+    report: true,
+    ai: true,
+    loaded: true,
+  }),
+}));
 
 function mockStub(testId: string) {
   return function Stub(props: Record<string, unknown>) {
@@ -54,6 +64,7 @@ jest.mock('@/components/CustomGeneSetManager', () => ({
   __esModule: true,
   default: mockStub('custom-gene-sets'),
 }));
+jest.mock('@/components/DEGPatternsView', () => ({ __esModule: true, default: mockStub('deg-patterns') }));
 
 const SPACED = 'UVB 24 h + active vs UVB/2';
 
@@ -70,14 +81,16 @@ const comparison = (name: string, datasetId: string): ComparisonSummary => ({
 let comparisons: ComparisonSummary[];
 let analyses: SelfServiceAnalysis[];
 
-const project = {
+/** Le propriétaire de l'étude ; l'utilisateur courant est `u1`. */
+let ownerId = 'u1';
+const projectOf = () => ({
   id: 'p1',
   name: 'Skin Study',
   description: 'Twelve donors, two time points.',
-  owner_id: 'u1',
+  owner_id: ownerId,
   created_at: '2026-11-01T00:00:00Z',
   updated_at: '2026-11-01T00:00:00Z',
-};
+});
 
 function analysis(id: string, name: string, status: SelfServiceAnalysisStatus): SelfServiceAnalysis {
   return {
@@ -119,7 +132,7 @@ function routeApi() {
     if (url === '/projects/p1/summary') {
       return {
         data: {
-          project,
+          project: projectOf(),
           stats: {
             total_datasets: 1,
             total_comparisons: comparisons.length,
@@ -155,6 +168,7 @@ beforeEach(() => {
   window.localStorage.clear();
   comparisons = [comparison('KO_vs_WT', 'deg-1'), comparison(SPACED, 'deg-1')];
   analyses = [];
+  ownerId = 'u1';
   routeApi();
 });
 
@@ -244,6 +258,38 @@ describe('StudyPage — analyses that are not ready (R61)', () => {
 
     const table = screen.getByRole('table');
     expect(line.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('deletes a failed or running analysis from the status line, after confirmation (R68)', async () => {
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+    mockApi.delete.mockResolvedValue({ data: {} });
+    analyses = [
+      analysis('a1', 'Batch-corrected run', SelfServiceAnalysisStatus.RUNNING),
+      analysis('a3', 'Broken run', SelfServiceAnalysisStatus.FAILED),
+    ];
+    const user = userEvent.setup();
+    renderStudy();
+    const line = await screen.findByRole('list', { name: 'Analyses not ready' });
+    expect(
+      within(line).getByRole('button', { name: 'Delete analysis, Batch-corrected run' })
+    ).toBeInTheDocument();
+
+    await user.click(within(line).getByRole('button', { name: 'Delete analysis, Broken run' }));
+    expect(confirm).toHaveBeenCalledWith('Delete analysis "Broken run"?');
+    expect(mockApi.delete).toHaveBeenCalledWith('/analyses/a3');
+    confirm.mockRestore();
+  });
+
+  it('offers no deletion in the status line without the permission (R68)', async () => {
+    ownerId = 'u2';
+    analyses = [
+      { ...analysis('a1', 'Batch-corrected run', SelfServiceAnalysisStatus.RUNNING), user_id: 'u9' },
+      { ...analysis('a3', 'Broken run', SelfServiceAnalysisStatus.FAILED), user_id: 'u9' },
+    ];
+    renderStudy();
+    const line = await screen.findByRole('list', { name: 'Analyses not ready' });
+    expect(within(line).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(line).queryByRole('button', { name: /Delete analysis/ })).not.toBeInTheDocument();
   });
 
   it('shows no status line when every analysis is ready', async () => {

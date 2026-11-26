@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import StudyPanels from '@/components/study/StudyPanels';
 import type { ComparisonSummary } from '@/hooks/useProjectData';
+import type { ModuleAccess } from '@/hooks/useModuleAccess';
 import api from '@/utils/api';
 import {
   DatasetStatus,
@@ -30,6 +31,26 @@ jest.mock('@/hooks/useAddOnModules', () => ({
   useScientificModule: () => ({ unlocked: mockScienceUnlocked }),
 }));
 
+const ALL_ACCESS: ModuleAccess = {
+  skin: true,
+  targets: true,
+  science: true,
+  report: true,
+  ai: true,
+  loaded: true,
+};
+let mockAccess: ModuleAccess = ALL_ACCESS;
+jest.mock('@/hooks/useModuleAccess', () => ({ useModuleAccess: () => mockAccess }));
+jest.mock('@/hooks/useModuleAccessRequest', () => ({
+  useModuleAccessRequest: () => ({
+    request: jest.fn(),
+    reset: jest.fn(),
+    pending: null,
+    notice: null,
+    requested: [],
+  }),
+}));
+
 function mockStub(testId: string) {
   return function Stub(props: Record<string, unknown>) {
     return <div data-testid={testId} data-props={JSON.stringify(props)} />;
@@ -44,6 +65,7 @@ jest.mock('@/components/CustomGeneSetManager', () => ({
   __esModule: true,
   default: mockStub('custom-gene-sets'),
 }));
+jest.mock('@/components/DEGPatternsView', () => ({ __esModule: true, default: mockStub('deg-patterns') }));
 
 const propsOf = (testId: string) =>
   JSON.parse(screen.getByTestId(testId).getAttribute('data-props') ?? '{}');
@@ -166,6 +188,10 @@ const SAMPLE_ROWS = [
 ];
 
 let ownerId = 'u1';
+/** Qui a lancé les analyses ; l'utilisateur courant est `u1`. */
+let launcherId = 'u1';
+/** Appliqué à chaque analyse servie (une analyse sans matrice, par exemple). */
+let analysisOverrides: Partial<SelfServiceAnalysis> = {};
 
 function routeApi() {
   mockApi.get.mockImplementation(async (url: string) => {
@@ -179,7 +205,10 @@ function routeApi() {
         },
       };
     }
-    if (url === '/analyses') return { data: { items: ANALYSES, total: ANALYSES.length } };
+    if (url === '/analyses') {
+      const items = ANALYSES.map((a) => ({ ...a, user_id: launcherId, ...analysisOverrides }));
+      return { data: { items, total: items.length } };
+    }
     if (url === '/datasets/project/p1') return { data: DATASETS };
     if (url === '/projects/p1/members') {
       return {
@@ -222,7 +251,10 @@ async function open(title: string) {
 beforeEach(() => {
   jest.clearAllMocks();
   mockScienceUnlocked = true;
+  mockAccess = ALL_ACCESS;
   ownerId = 'u1';
+  launcherId = 'u1';
+  analysisOverrides = {};
   routeApi();
 });
 
@@ -351,5 +383,105 @@ describe('StudyPanels — People and activity (R63)', () => {
     expect(panel.getByTestId('project-history')).toBeInTheDocument();
     expect(panel.queryByRole('heading', { name: 'Members' })).not.toBeInTheDocument();
     expect(panel.queryByText('reader@example.com')).not.toBeInTheDocument();
+  });
+});
+
+describe('StudyPanels — deleting an analysis (R68)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('deletes a ready analysis from its block, after confirmation', async () => {
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+    mockApi.delete.mockResolvedValue({ data: {} });
+    const user = userEvent.setup();
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    await user.click(within(block).getByRole('button', { name: 'Delete analysis, First run' }));
+    expect(confirm).toHaveBeenCalledWith('Delete analysis "First run"?');
+    expect(mockApi.delete).toHaveBeenCalledWith('/analyses/a1');
+  });
+
+  it('deletes nothing when the confirmation is declined', async () => {
+    jest.spyOn(window, 'confirm').mockReturnValue(false);
+    const user = userEvent.setup();
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    await user.click(within(block).getByRole('button', { name: 'Delete analysis, First run' }));
+    expect(mockApi.delete).not.toHaveBeenCalled();
+  });
+
+  it('is offered to whoever launched the analysis, even without owning the study', async () => {
+    ownerId = 'u2';
+    renderPanels();
+    const panel = await open('Method and quality');
+    await panel.findByRole('button', { name: 'Reprocess DEG, Uploaded DEG' });
+    expect(panel.getByRole('button', { name: 'Delete analysis, First run' })).toBeInTheDocument();
+  });
+
+  it('is absent for someone who neither launched the analysis nor owns the study', async () => {
+    ownerId = 'u2';
+    launcherId = 'u9';
+    renderPanels();
+    const panel = await open('Method and quality');
+    // Le résumé est arrivé quand les actions de retraitement sont là.
+    await panel.findByRole('button', { name: 'Reprocess DEG, Uploaded DEG' });
+    expect(panel.getByRole('region', { name: 'First run' })).toBeInTheDocument();
+    expect(panel.queryByRole('button', { name: /Delete analysis/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('StudyPanels — DEG patterns (R69)', () => {
+  it('opens DEG patterns for a ready analysis, with the inputs of the analysis page', async () => {
+    const user = userEvent.setup();
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    await user.click(await within(block).findByRole('button', { name: 'DEG patterns' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'DEG patterns, First run' });
+    await waitFor(() =>
+      expect(propsOf('deg-patterns').sampleConditionMap).toEqual({
+        s1: 'KO',
+        s2: 'KO',
+        s3: 'WT',
+        s4: 'WT',
+        s5: 'WT',
+      })
+    );
+    expect(within(dialog).getByTestId('deg-patterns')).toBeInTheDocument();
+    expect(propsOf('deg-patterns')).toMatchObject({
+      matrixDatasetId: 'matrix-1',
+      degSources: [{ dataset_id: 'deg-1', comparison_name: 'KO_vs_WT' }],
+      label: 'First run',
+    });
+  });
+
+  it('locks DEG patterns without the scientific module, mounting and fetching nothing', async () => {
+    mockAccess = { ...ALL_ACCESS, science: false };
+    const user = userEvent.setup();
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    const action = await within(block).findByRole('button', { name: 'DEG patterns, not in your plan' });
+    expect(action.querySelector('svg')).not.toBeNull();
+    expect(within(action).getByText(', not in your plan')).toHaveClass('sr-only');
+
+    await user.click(action);
+    const dialog = screen.getByRole('dialog', { name: 'DEG patterns, First run' });
+    expect(
+      within(dialog).getByRole('heading', { name: 'DEG patterns need the scientific module' })
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Ask for access' })).toBeInTheDocument();
+    expect(screen.queryByTestId('deg-patterns')).not.toBeInTheDocument();
+    expect(mockApi.post).not.toHaveBeenCalledWith('/datasets/samples-1/query', expect.anything());
+  });
+
+  it('is not offered to an analysis without an expression matrix', async () => {
+    analysisOverrides = { matrix_dataset_id: null };
+    renderPanels();
+    const panel = await open('Method and quality');
+    await panel.findByRole('button', { name: 'Reprocess DEG, DEG KO vs WT' });
+    expect(panel.queryByRole('button', { name: /DEG patterns/ })).not.toBeInTheDocument();
   });
 });

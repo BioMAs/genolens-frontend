@@ -7,12 +7,14 @@
  * Sans elle, une analyse qui tourne serait invisible jusqu'à la fin : ses comparaisons n'existent
  * pas encore. Aucun lien : la page d'analyse redirige vers l'étude. Ce que la carte d'analyse de
  * l'onglet Analyses offrait et qui reste utile ici tient dans la ligne : l'étape en cours,
- * l'annulation d'une analyse active, et le message d'une analyse en échec.
+ * l'annulation d'une analyse active, le message d'une analyse en échec, et la suppression
+ * (« Delete analysis », à qui le serveur l'accorde).
  * Une analyse annulée n'y est pas : on l'a arrêtée, elle n'attend rien.
  */
 
 import { Dot } from '@/components/ui/dot';
 import CancelAnalysisButton from '@/components/analyses/CancelAnalysisButton';
+import DeleteAnalysisButton from './DeleteAnalysisButton';
 import { analysisStepLabel } from '@/utils/analysisSteps';
 import { SelfServiceAnalysisStatus, type SelfServiceAnalysis } from '@/types';
 
@@ -33,7 +35,13 @@ export function analysesNotReady(analyses: readonly SelfServiceAnalysis[]): Self
   return NOT_READY.flatMap((status) => analyses.filter((a) => a.status === status));
 }
 
-export default function StudyStatusLine({ analyses }: { analyses: readonly SelfServiceAnalysis[] }) {
+export default function StudyStatusLine({
+  projectId,
+  analyses,
+}: {
+  projectId: string;
+  analyses: readonly SelfServiceAnalysis[];
+}) {
   const waiting = analysesNotReady(analyses);
   if (waiting.length === 0) return null;
 
@@ -53,21 +61,21 @@ export default function StudyStatusLine({ analyses }: { analyses: readonly SelfS
               {LABEL[analysis.status]}
               {step && <span className="text-muted">{` · ${step}`}</span>}
             </span>
-            {active ? (
+            {active && (
               <CancelAnalysisButton
                 analysisId={analysis.id}
                 analysisName={analysis.name}
                 className="text-caption text-muted hover:text-danger-ink-hover"
               />
-            ) : (
-              analysis.error_message && (
-                <details className="basis-full">
-                  <summary className="cursor-pointer text-caption text-muted">View error</summary>
-                  <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-control bg-danger-soft p-2 text-caption text-danger-ink">
-                    {analysis.error_message}
-                  </pre>
-                </details>
-              )
+            )}
+            <DeleteAnalysisButton analysis={analysis} projectId={projectId} />
+            {!active && analysis.error_message && (
+              <details className="basis-full">
+                <summary className="cursor-pointer text-caption text-muted">View error</summary>
+                <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-control bg-danger-soft p-2 text-caption text-danger-ink">
+                  {analysis.error_message}
+                </pre>
+              </details>
             )}
           </li>
         );

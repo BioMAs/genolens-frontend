@@ -8,8 +8,9 @@
  *   les fichiers de données de l'étude avec
  *   leur type et leur état, comme l'onglet Datasets les listait, avec le lien `Upload`.
  * - **Method and quality** : un bloc par analyse prête (ses paramètres, son contrôle qualité,
- *   ce que montrait la page d'analyse) et, pour chaque jeu DEG, « Reprocess DEG » — parti de la
- *   lecture. Les jeux DEG versés hors de toute analyse ont leur propre bloc.
+ *   ce que montrait la page d'analyse, « DEG patterns » et « Delete analysis ») et, pour chaque
+ *   jeu DEG, « Reprocess DEG » — parti de la lecture. Les jeux DEG versés hors de toute analyse
+ *   ont leur propre bloc.
  * - **Saved genes** : signets, listes de gènes et ensembles de gènes, les trois gestionnaires
  *   que le menu ⋯ du projet ouvrait.
  * - **People and activity** : les membres, au propriétaire seul comme le menu ⋯, et l'historique.
@@ -36,7 +37,11 @@ import { useAnalyses } from '@/hooks/useAnalyses';
 import { useScientificModule } from '@/hooks/useAddOnModules';
 import { findMetadataDataset } from '@/hooks/useComparisonSamples';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { useProjectDatasets, useProjectSummary } from '@/hooks/useProjectData';
+import {
+  useProjectDatasets,
+  useProjectSummary,
+  type ComparisonSummary,
+} from '@/hooks/useProjectData';
 import { useProjectPermissions } from '@/hooks/useProjectPermissions';
 import {
   DatasetStatus,
@@ -46,10 +51,14 @@ import {
   type SelfServiceAnalysis,
 } from '@/types';
 import AnalysisParameters from './AnalysisParameters';
+import DegPatternsAction from './DegPatternsAction';
+import DeleteAnalysisButton from './DeleteAnalysisButton';
 import ReprocessDegAction from './ReprocessDegAction';
 import StudyMembers from './StudyMembers';
 import {
+  analysisDegSources,
   belongsToAnalysis,
+  matrixDatasetOf,
   qcReportOf,
   samplesDatasetOf,
   vstDatasetOf,
@@ -61,6 +70,7 @@ const SCIENCE_LOCKED_HINT = 'Scientific tools add-on — ask an admin to enable 
 
 const EMPTY_DATASETS: Dataset[] = [];
 const EMPTY_ANALYSES: SelfServiceAnalysis[] = [];
+const EMPTY_COMPARISONS: ComparisonSummary[] = [];
 
 /** Les fichiers de données de l'étude, au sens de l'onglet Datasets : matrice et métadonnées. */
 const SOURCE_TYPES: ReadonlySet<DatasetType> = new Set([
@@ -367,6 +377,7 @@ function MethodAndQuality({
           projectId={projectId}
           analysis={analysis}
           datasets={datasets}
+          comparisons={summary?.comparisons ?? EMPTY_COMPARISONS}
           degs={degs}
         />
       ))}
@@ -382,20 +393,43 @@ function MethodAndQuality({
   );
 }
 
-/** Une analyse prête : ses paramètres, sa qualité, ses jeux DEG. Ce que sa page montrait. */
+/**
+ * Une analyse prête : ses paramètres, sa qualité, ses jeux DEG, et deux actions — « DEG patterns »
+ * (quand l'analyse a une matrice et au moins une comparaison, comme sur sa page) et « Delete
+ * analysis » (à qui le serveur l'accorde). Ce que sa page et sa carte offraient.
+ */
 function AnalysisMethod({
   projectId,
   analysis,
   datasets,
+  comparisons,
   degs,
 }: {
   projectId: string;
   analysis: SelfServiceAnalysis;
   datasets: Dataset[];
+  comparisons: ComparisonSummary[];
   degs: Dataset[];
 }) {
+  const matrix = matrixDatasetOf(analysis, datasets);
+  const degSources = analysisDegSources(analysis, comparisons, datasets);
   return (
-    <PanelSection title={analysis.name}>
+    <PanelSection
+      title={analysis.name}
+      action={
+        <span className="flex flex-wrap items-center gap-3">
+          {matrix && degSources.length > 0 && (
+            <DegPatternsAction
+              analysis={analysis}
+              matrixDatasetId={matrix.id}
+              degSources={degSources}
+              samplesDataset={samplesDatasetOf(analysis, datasets)}
+            />
+          )}
+          <DeleteAnalysisButton analysis={analysis} projectId={projectId} />
+        </span>
+      }
+    >
       <p className="text-caption text-muted">
         {`Run on ${new Date(analysis.created_at).toLocaleDateString('en-US', {
           year: 'numeric',

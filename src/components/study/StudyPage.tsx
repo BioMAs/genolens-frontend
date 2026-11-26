@@ -109,7 +109,7 @@ export default function StudyPage({ projectId }: { projectId: string }) {
           <h2 id="study-comparisons" className="text-title font-semibold text-primary">
             Comparisons
           </h2>
-          <StudyStatusLine analyses={analyses} />
+          <StudyStatusLine projectId={projectId} analyses={analyses} />
           {comparisons.length === 0 ? (
             <div className="rounded-card border border-dashed border-line px-6 py-10 text-center">
               <p className="text-body-sm text-secondary">
