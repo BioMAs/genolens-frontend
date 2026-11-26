@@ -180,15 +180,35 @@ describe('StudyComparisonsTable — the rows', () => {
 });
 
 describe('StudyComparisonsTable — the counts', () => {
-  it('shows the ingestion counts at the default thresholds, without fetching a cloud', async () => {
+  // R76 : la lecture recompte toujours le nuage ; la table aussi, seuils par défaut compris. Les
+  // comptes de l'ingestion (`deg_up` 1 200) peuvent ne pas avoir appliqué padj ni log2FC.
+  it('counts every row from its volcano cloud at the default thresholds too, not from ingestion', async () => {
     renderTable();
-    expect(cellsOf('KO_vs_WT').slice(1, 3)).toEqual(['1,200', '80']);
-    expect(cellsOf(SPACED).slice(1, 3)).toEqual(['30', '10']);
-    await waitFor(() => expect(cellsOf('KO_vs_WT')).toContain('Inflammatory response'));
-    expect(mockApi.get).not.toHaveBeenCalledWith(
-      expect.stringContaining('/volcano-plot/'),
-      expect.anything()
+    await waitFor(() => expect(cellsOf('KO_vs_WT').slice(1, 3)).toEqual(['4', '1']));
+    await waitFor(() => expect(cellsOf(SPACED).slice(1, 3)).toEqual(['1', '1']));
+    expect(mockApi.get).toHaveBeenCalledWith('/datasets/deg-1/volcano-plot/KO_vs_WT', expect.anything());
+  });
+
+  it('shows a placeholder while a cloud loads, never the ingestion counts', async () => {
+    const pending = new Promise<never>(() => {});
+    mockApi.get.mockImplementation(async (url: string) => {
+      if (url === '/datasets/project/p1') return { data: DATASETS };
+      if (url.includes('/volcano-plot/')) return pending;
+      if (url.includes('/enrichment-pathways/')) return { data: { pathways: [] } };
+      throw new Error(`unexpected GET ${url}`);
+    });
+    renderTable();
+    await waitFor(() =>
+      expect(mockApi.get).toHaveBeenCalledWith('/datasets/deg-1/volcano-plot/KO_vs_WT', expect.anything())
     );
+    const [, up, down, bar] = cellsOf('KO_vs_WT');
+    expect(up).toContain('…');
+    expect(down).toContain('…');
+    expect(bar).toBe('');
+    expect(screen.queryByText('1,200')).not.toBeInTheDocument();
+    expect(screen.queryByText('80')).not.toBeInTheDocument();
+    const row = screen.getByRole('row', { name: /KO_vs_WT/ });
+    expect(row.querySelector('.bg-up, .bg-down')).toBeNull();
   });
 
   it('recounts every comparison in its volcano cloud at tightened thresholds, as the reading does', async () => {
@@ -338,5 +358,76 @@ describe('StudyComparisonsTable — rows far below the fold (R70)', () => {
     await waitFor(() => expect(cellsOf(SPACED).slice(1, 3)).toEqual(['0', '1']));
     // L'autre ligne, toujours hors de vue, n'a rien demandé.
     expect(mockApi.get).not.toHaveBeenCalledWith('/datasets/deg-1/volcano-plot/KO_vs_WT', expect.anything());
+  });
+});
+
+describe('StudyComparisonsTable — two analyses, one comparison name (R75)', () => {
+  const TWIN_DATASETS: Dataset[] = [
+    dataset({ id: 'samples-1', type: DatasetType.METADATA_SAMPLE }),
+    dataset({
+      id: 'deg-a',
+      type: DatasetType.DEG,
+      dataset_metadata: { analysis_id: 'a1', comparison_name: 'KO_vs_WT' },
+    }),
+    dataset({
+      id: 'deg-b',
+      type: DatasetType.DEG,
+      dataset_metadata: { analysis_id: 'a2', comparison_name: 'KO_vs_WT' },
+    }),
+    // Le premier fichier d'enrichissement est celui de la seconde analyse : sans portée, les deux
+    // lignes le prendraient.
+    dataset({
+      id: 'enr-b',
+      type: DatasetType.ENRICHMENT,
+      dataset_metadata: { analysis_id: 'a2', comparison_name: 'KO_vs_WT' },
+    }),
+    dataset({
+      id: 'enr-a',
+      type: DatasetType.ENRICHMENT,
+      dataset_metadata: { analysis_id: 'a1', comparison_name: 'KO_vs_WT' },
+    }),
+  ];
+  const TWINS: ComparisonSummary[] = [
+    { ...comparisons[0], dataset_id: 'deg-a' },
+    { ...comparisons[0], dataset_id: 'deg-b' },
+  ];
+
+  beforeEach(() => {
+    mockApi.get.mockImplementation(async (url: string) => {
+      if (url === '/datasets/project/p1') return { data: TWIN_DATASETS };
+      if (url.includes('/volcano-plot/')) return { data: { points: KO_CLOUD } };
+      const pathway = (name: string) => ({
+        data: { pathways: [{ pathway_id: name, pathway_name: name, padj: 0.001, regulation: 'UP' }] },
+      });
+      if (url === '/datasets/enr-a/enrichment-pathways/KO_vs_WT') return pathway('Inflammatory response');
+      if (url === '/datasets/enr-b/enrichment-pathways/KO_vs_WT') return pathway('Keratinization');
+      throw new Error(`unexpected GET ${url}`);
+    });
+  });
+
+  it('links each row through its own analysis and names its own leading process', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <StudyComparisonsTable
+          projectId="p1"
+          comparisons={TWINS}
+          thresholds={DEFAULT_THRESHOLDS}
+          onCompare={onCompare}
+        />
+      </QueryClientProvider>
+    );
+    // Les jeux arrivent : les liens passent alors par l'analyse.
+    await waitFor(() =>
+      expect(screen.getAllByRole('link', { name: 'KO_vs_WT' }).map((a) => a.getAttribute('href'))).toEqual([
+        '/projects/p1/analyses/a1/comparisons/KO_vs_WT?datasetId=deg-a',
+        '/projects/p1/analyses/a2/comparisons/KO_vs_WT?datasetId=deg-b',
+      ])
+    );
+    const [rowA, rowB] = screen
+      .getAllByRole('link', { name: 'KO_vs_WT' })
+      .map((link) => link.closest('tr') as HTMLElement);
+    await waitFor(() => expect(within(rowA).getByText('Inflammatory response')).toBeInTheDocument());
+    await waitFor(() => expect(within(rowB).getByText('Keratinization')).toBeInTheDocument());
   });
 });

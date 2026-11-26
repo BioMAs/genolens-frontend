@@ -55,6 +55,23 @@ interface Params {
 }
 
 /**
+ * Scope candidate datasets to the current analysis (when known) so comparisons
+ * from OTHER analyses sharing the same name don't bleed in ("mélange entre
+ * analyses"). Falls back to the full project list if the analysis has none.
+ *
+ * Moved out of the hook verbatim so the study table scopes a row exactly as the reading it links
+ * to (`/analyses/{aid}/comparisons/{name}`) will.
+ */
+export function scopeToAnalysis(datasets: Dataset[], analysisId: string | undefined): Dataset[] {
+  if (!datasets || datasets.length === 0) return [];
+  if (analysisId) {
+    const inAnalysis = datasets.filter((d) => d.dataset_metadata?.analysis_id === analysisId);
+    if (inAnalysis.length > 0) return inAnalysis;
+  }
+  return datasets;
+}
+
+/**
  * The enrichment dataset of a comparison, among `datasets` (already scoped by the caller).
  *
  * Moved out of the hook verbatim so the study table can name a comparison's leading process
@@ -105,17 +122,10 @@ export function useComparisonContext({
 
   const decodedName = useMemo(() => decodeURIComponent(comparisonName), [comparisonName]);
 
-  // Scope candidate datasets to the current analysis (when known) so comparisons
-  // from OTHER analyses sharing the same name don't bleed in ("mélange entre
-  // analyses"). Falls back to the full project list if the analysis has none.
-  const scopedDatasets = useMemo(() => {
-    if (!datasets || datasets.length === 0) return [];
-    if (analysisId) {
-      const inAnalysis = datasets.filter((d) => d.dataset_metadata?.analysis_id === analysisId);
-      if (inAnalysis.length > 0) return inAnalysis;
-    }
-    return datasets;
-  }, [datasets, analysisId]);
+  const scopedDatasets = useMemo(
+    () => scopeToAnalysis(datasets, analysisId),
+    [datasets, analysisId]
+  );
 
   const degDataset = useMemo(() => {
     if (globalDatasetId) {

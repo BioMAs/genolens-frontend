@@ -9,17 +9,24 @@
  * qui ne s'ouvre qu'à deux cases (`aria-disabled` en dessous, et non `disabled` : le bouton reste
  * atteignable au clavier, et sa phrase dit ce qui manque).
  *
- * **Les comptes suivent les seuils de l'étude, comme la lecture.** Aux seuils par défaut, ce sont
- * ceux de l'ingestion (`deg_up` / `deg_down`), sans requête. Resserrés, chaque ligne recompte son
- * nuage de volcano (`deriveSignificance`) : la même requête que la lecture, la même clé de cache,
- * si bien qu'ouvrir la comparaison ensuite ne refait rien.
+ * **Les comptes sont ceux de la lecture.** Chaque ligne recompte son nuage de volcano
+ * (`deriveSignificance`) aux seuils de l'étude, seuils par défaut compris : la même requête que la
+ * lecture, la même clé de cache, si bien qu'ouvrir la comparaison ensuite ne refait rien. Jamais
+ * les comptes de l'ingestion (`deg_up` / `deg_down`), qui peuvent n'avoir appliqué ni padj ni
+ * log2FC : la table contredirait la lecture sous une légende qui dit le contraire. Tant que le
+ * nuage n'est pas là, la ligne affiche « … » et une barre vide.
  *
  * **Rien n'est demandé pour une ligne loin de l'écran** (`useNearViewport`) : son nuage et son
  * enrichissement attendent qu'elle approche. Celles qu'on voit à l'arrivée chargent aussitôt.
  *
+ * **Une ligne dont le jeu DEG appartient à une analyse** (sa métadonnée `analysis_id`) mène à la
+ * lecture dans cette analyse (`/analyses/{aid}/comparisons/{nom}`), et son processus en tête est
+ * cherché dans cette analyse seule (`scopeToAnalysis`) : deux analyses qui portent une comparaison
+ * du même nom n'ont pas le même enrichissement.
+ *
  * **Le processus en tête** est la première voie de `useTopPathways`, lue dans le fichier
- * d'enrichissement que la lecture ouvrira (`findEnrichmentDataset`, la règle de
- * `useComparisonContext`) : la table et le chapitre 3 nomment la même voie. **Les réplicats**
+ * d'enrichissement que la lecture ouvrira (`findEnrichmentDataset` sur les jeux de l'analyse, la
+ * règle de `useComparisonContext`) : la table et le chapitre 3 nomment la même voie. **Les réplicats**
  * viennent de la feuille d'échantillons, partagée par toutes les lignes, découpée comme l'en-tête
  * de la lecture le fait (`selectComparisonSamples`).
  */
@@ -28,14 +35,17 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
-import { findEnrichmentDataset } from '@/components/comparison/useComparisonContext';
+import {
+  findEnrichmentDataset,
+  scopeToAnalysis,
+} from '@/components/comparison/useComparisonContext';
 import { formatCount } from '@/components/reading/answers';
 import { findMetadataDataset, selectComparisonSamples } from '@/hooks/useComparisonSamples';
 import { useProjectDatasets, type ComparisonSummary } from '@/hooks/useProjectData';
 import { useSampleConditionMap } from '@/hooks/useSampleConditionMap';
 import { useTopPathways } from '@/hooks/useTopPathways';
 import { useVolcanoPoints } from '@/hooks/useVisualizations';
-import { deriveSignificance, isDefaultThresholds, type VolcanoThresholds } from '@/utils/volcano';
+import { deriveSignificance, type VolcanoThresholds } from '@/utils/volcano';
 import type { Dataset } from '@/types';
 import { studyComparisonHref } from './studyRoutes';
 import { useNearViewport } from './useNearViewport';
@@ -117,14 +127,20 @@ export default function StudyComparisonsTable({
           <tbody>
             {comparisons.map((comparison) => {
               const key = keyOf(comparison);
+              const analysisId = analysisIdOf(datasets, comparison.dataset_id);
               return (
                 <ComparisonRow
                   key={key}
                   projectId={projectId}
                   comparison={comparison}
+                  analysisId={analysisId}
                   thresholds={thresholds}
                   enrichmentDatasetId={
-                    findEnrichmentDataset(datasets, comparison.name, comparison.name)?.id
+                    findEnrichmentDataset(
+                      scopeToAnalysis(datasets, analysisId),
+                      comparison.name,
+                      comparison.name
+                    )?.id
                   }
                   conditionMap={conditionMap}
                   selected={selected.includes(key)}
@@ -162,6 +178,8 @@ export default function StudyComparisonsTable({
 interface ComparisonRowProps {
   projectId: string;
   comparison: ComparisonSummary;
+  /** L'analyse du jeu DEG de la ligne, quand il en a une : le lien et l'enrichissement la suivent. */
+  analysisId: string | undefined;
   thresholds: VolcanoThresholds;
   enrichmentDatasetId: string | undefined;
   conditionMap: Record<string, string> | undefined;
@@ -172,6 +190,7 @@ interface ComparisonRowProps {
 function ComparisonRow({
   projectId,
   comparison,
+  analysisId,
   thresholds,
   enrichmentDatasetId,
   conditionMap,
@@ -208,7 +227,7 @@ function ComparisonRow({
       </td>
       <th scope="row" className="px-3 py-2.5 text-left font-medium">
         <Link
-          href={studyComparisonHref(projectId, comparison)}
+          href={studyComparisonHref(projectId, comparison, analysisId)}
           className="text-primary underline-offset-4 hover:underline"
         >
           {comparison.name}
@@ -221,8 +240,15 @@ function ComparisonRow({
         {counts ? formatCount(counts.down) : <Pending failed={countsFailed} />}
       </td>
       <td className="hidden px-3 py-2.5 sm:table-cell">
-        {/* Décoratif : les deux chiffres à gauche disent déjà la part. */}
-        <span aria-hidden className="flex h-1.5 w-24 overflow-hidden rounded-pill bg-[var(--gl-ns)]">
+        {/* Décoratif : les deux chiffres à gauche disent déjà la part. Piste seule, qui pulse, tant
+            que le nuage est en route. */}
+        <span
+          aria-hidden
+          className={cn(
+            'flex h-1.5 w-24 overflow-hidden rounded-pill bg-[var(--gl-ns)]',
+            !counts && !countsFailed && 'animate-pulse motion-reduce:animate-none'
+          )}
+        >
           {total > 0 && counts && (
             <>
               <span className="block h-full bg-up" style={{ width: `${(counts.up / total) * 100}%` }} />
@@ -265,23 +291,24 @@ function Pending({ failed = false }: { failed?: boolean }) {
 }
 
 /**
- * Up et down de la ligne : ceux de l'ingestion aux seuils par défaut, sinon recomptés dans le
- * nuage — demandé seulement quand la ligne est près de l'écran (`near`). `counts` vaut `null` tant
- * que le nuage n'est pas là, et `failed` dit qu'il ne viendra pas.
+ * Up et down de la ligne, recomptés dans son nuage aux seuils de l'étude, comme la lecture — le
+ * nuage n'est demandé que quand la ligne est près de l'écran (`near`). `counts` vaut `null` tant
+ * qu'il n'est pas là, et `failed` dit qu'il ne viendra pas.
  */
 function useRowCounts(comparison: ComparisonSummary, thresholds: VolcanoThresholds, near: boolean) {
-  const tightened = !isDefaultThresholds(thresholds);
-  const { data, isError } = useVolcanoPoints(
-    comparison.dataset_id,
-    comparison.name,
-    tightened && near
-  );
+  const { data, isError } = useVolcanoPoints(comparison.dataset_id, comparison.name, near);
   const points = data?.points;
-  const counts = useMemo(() => {
-    if (!tightened) return { up: comparison.deg_up, down: comparison.deg_down };
-    return points ? deriveSignificance(points, thresholds) : null;
-  }, [tightened, comparison.deg_up, comparison.deg_down, points, thresholds]);
-  return { counts, failed: tightened && isError };
+  const counts = useMemo(
+    () => (points ? deriveSignificance(points, thresholds) : null),
+    [points, thresholds]
+  );
+  return { counts, failed: isError };
+}
+
+/** L'analyse à laquelle appartient le jeu DEG d'une ligne, d'après ses métadonnées. */
+function analysisIdOf(datasets: Dataset[], datasetId: string): string | undefined {
+  const analysisId = datasets.find((d) => d.id === datasetId)?.dataset_metadata?.analysis_id;
+  return typeof analysisId === 'string' && analysisId !== '' ? analysisId : undefined;
 }
 
 /** « 3 vs 2 » : les échantillons de chaque côté, quand le nom se lit `A_vs_B` et que les deux en ont. */

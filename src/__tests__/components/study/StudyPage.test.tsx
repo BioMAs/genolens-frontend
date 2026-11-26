@@ -146,6 +146,7 @@ function routeApi() {
     if (url === '/analyses') return { data: { items: analyses, total: analyses.length } };
     if (url === '/datasets/project/p1') return { data: DATASETS };
     if (url === '/projects/p1/members') return { data: { members: [] } };
+    if (url.includes('/volcano-plot/')) return { data: { points: [] } };
     throw new Error(`unexpected GET ${url}`);
   });
   mockApi.post.mockResolvedValue({ data: {} });
@@ -289,6 +290,23 @@ describe('StudyPage — analyses that are not ready (R61)', () => {
     }
     expect(within(failed).getByRole('button', { name: 'Delete analysis, Broken run' })).toBeInTheDocument();
     expect(within(failed).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+  });
+
+  it('lists a cancelled analysis as finished, with Delete analysis and no Cancel (R77)', async () => {
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+    mockApi.delete.mockResolvedValue({ data: {} });
+    analyses = [analysis('a5', 'Stopped run', SelfServiceAnalysisStatus.CANCELLED)];
+    const user = userEvent.setup();
+    renderStudy();
+    const line = await screen.findByRole('list', { name: 'Analyses not ready' });
+    const [item] = within(line).getAllByRole('listitem');
+    expect(item).toHaveTextContent(/Stopped run.*Cancelled/);
+    expect(within(item).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+
+    await user.click(within(item).getByRole('button', { name: 'Delete analysis, Stopped run' }));
+    expect(confirm).toHaveBeenCalledWith('Delete analysis "Stopped run"?');
+    expect(mockApi.delete).toHaveBeenCalledWith('/analyses/a5');
+    confirm.mockRestore();
   });
 
   it('offers no deletion in the status line without the permission (R68)', async () => {
