@@ -26,7 +26,6 @@ let mockExportProps: Record<string, unknown> | null = null;
 const mockFetchAllDegGenes = jest.fn();
 const mockDownloadDegStats = jest.fn();
 const mockRequest = jest.fn();
-const mockReprocessStart = jest.fn();
 
 function mockStub(testId: string) {
   return function Stub(props: Record<string, unknown>) {
@@ -155,7 +154,6 @@ const withMatrix: FocusContext = {
   },
   sampleConditionMap: { s1: 'KO', s2: 'KO', s3: 'WT', s4: 'WT' },
   geneMap: { genes: ['G1', 'G2'], nameByGene: { G1: 'TP53', G2: 'MYC' } },
-  reprocess: { reprocessing: false, error: null, start: mockReprocessStart },
 };
 
 const withoutMatrix: FocusContext = {
@@ -228,7 +226,6 @@ beforeEach(() => {
   mockExportProps = null;
   mockRequested = [];
   mockRequest.mockReset();
-  mockReprocessStart.mockReset();
   mockFetchAllDegGenes.mockReset();
   mockDownloadDegStats.mockReset();
 });
@@ -607,46 +604,12 @@ describe('FocusDialog — the gene table export', () => {
   });
 });
 
-describe('FocusDialog — reprocessing from the methods view', () => {
-  it('offers Reprocess DEG above the method statistics', () => {
+describe('FocusDialog — the methods view', () => {
+  // Le retraitement DEG est parti dans le volet « Method and quality » de l'étude (lot 4) : la vue
+  // ne porte plus que les statistiques des méthodes.
+  it('no longer offers Reprocess DEG', () => {
     renderFocus({ kind: 'methods' });
-    const button = screen.getByRole('button', { name: 'Reprocess DEG' });
-    const panel = screen.getByTestId('method-stats-panel');
-    expect(button.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Discret : pas d'aplat d'accent.
-    expect(button.className).not.toMatch(/bg-accent/);
-  });
-
-  it('starts the reprocessing on a click', async () => {
-    renderFocus({ kind: 'methods' });
-    await userEvent.click(screen.getByRole('button', { name: 'Reprocess DEG' }));
-    expect(mockReprocessStart).toHaveBeenCalledTimes(1);
-  });
-
-  it('says it is reprocessing, and does not start a second one', async () => {
-    renderFocus({
-      kind: 'methods',
-      context: { ...withMatrix, reprocess: { reprocessing: true, error: null, start: mockReprocessStart } },
-    });
-    const button = screen.getByRole('button', { name: 'Reprocessing…' });
-    expect(button).toBeDisabled();
-    await userEvent.click(button);
-    expect(mockReprocessStart).not.toHaveBeenCalled();
-  });
-
-  it('shows the error of the last reprocessing', () => {
-    renderFocus({
-      kind: 'methods',
-      context: {
-        ...withMatrix,
-        reprocess: { reprocessing: false, error: 'Heatmap regeneration failed', start: mockReprocessStart },
-      },
-    });
-    expect(screen.getByText('Heatmap regeneration failed')).toBeInTheDocument();
-  });
-
-  it('is only in the methods view', () => {
-    renderFocus({ kind: 'volcano' });
-    expect(screen.queryByRole('button', { name: 'Reprocess DEG' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('method-stats-panel')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Reprocess/ })).not.toBeInTheDocument();
   });
 });

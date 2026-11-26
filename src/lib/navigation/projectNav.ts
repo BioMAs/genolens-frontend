@@ -6,6 +6,11 @@
  * ceux de la sidebar, repris a l'identique : c'est un deplacement, pas une
  * reecriture.
  *
+ * Depuis le lot 4, trois de ces routes redirigent (`legacyProjectRoutes.ts`) :
+ * Analyses vers l'etude, Multi-comparison et Contrast scatter vers Comparer. Leurs
+ * liens visent directement la destination, sans detour par la redirection. La
+ * barre n'est plus rendue (la page d'etude la remplace) ; le lot 7 la supprime.
+ *
  * Ce module porte aussi DEUX regles de route, parce qu'elles ne sont pas
  * interchangeables :
  *
@@ -44,15 +49,16 @@ const SCIENCE_LOCK_REASON = 'Scientific tools add-on — ask an admin to enable 
 
 /**
  * Dans l'ordre d'affichage. `suffix` se colle apres `/projects/<id>`.
- * Les cles de route (`multi-comparison`) et les cles de section (`multi`) different
- * volontairement : la seconde est un identifiant court, la premiere une URL.
+ * Les suffixes de route (`/compare`) et les cles de section (`multi`) different
+ * volontairement : la seconde est un identifiant court, le premier une URL — et deux
+ * sections peuvent desormais viser la meme page.
  */
 const SECTIONS: ReadonlyArray<{ key: ProjectNavKey; suffix: string; label: string }> = [
   { key: 'overview', suffix: '', label: 'Overview' },
   { key: 'setup', suffix: '/setup', label: 'Setup' },
-  { key: 'analyses', suffix: '/analyses', label: 'Analyses' },
-  { key: 'multi', suffix: '/multi-comparison', label: 'Multi-comparison' },
-  { key: 'scatter', suffix: '/contrast-scatter', label: 'Contrast scatter' },
+  { key: 'analyses', suffix: '', label: 'Analyses' },
+  { key: 'multi', suffix: '/compare', label: 'Multi-comparison' },
+  { key: 'scatter', suffix: '/compare', label: 'Contrast scatter' },
 ];
 
 export function buildProjectNav(projectId: string, gates: ProjectNavGates): ProjectNavItem[] {

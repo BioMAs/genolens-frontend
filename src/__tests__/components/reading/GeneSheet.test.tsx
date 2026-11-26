@@ -56,7 +56,6 @@ const context: FocusContext = {
   },
   sampleConditionMap: { s1: 'KO', s2: 'KO', s3: 'WT' },
   geneMap: { genes: ['ENSG1', 'IL6'], nameByGene: { ENSG1: 'TP53' } },
-  reprocess: { reprocessing: false, error: null, start: jest.fn() },
 };
 
 const result = (over: Partial<GeneSearchResult>): GeneSearchResult => ({

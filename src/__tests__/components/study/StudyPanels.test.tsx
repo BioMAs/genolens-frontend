@@ -1,0 +1,340 @@
+/**
+ * Les quatre volets de l'étude, repliés : ce que l'onglet Datasets, la page d'analyse, le menu ⋯
+ * et l'onglet History montraient, rangé en quatre questions.
+ *
+ * Les hooks de données sont réels, `api` est simulé et routé par URL. Les gestionnaires montés
+ * (signets, listes, ensembles, historique, ACP) sont des témoins qui affichent leurs propriétés.
+ */
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import StudyPanels from '@/components/study/StudyPanels';
+import type { ComparisonSummary } from '@/hooks/useProjectData';
+import api from '@/utils/api';
+import {
+  DatasetStatus,
+  DatasetType,
+  SelfServiceAnalysisStatus,
+  type Dataset,
+  type SelfServiceAnalysis,
+} from '@/types';
+
+jest.mock('@/utils/api');
+const mockApi = api as jest.Mocked<typeof api>;
+
+jest.mock('@/hooks/useCurrentUser', () => ({
+  useCurrentUser: () => ({ user: { id: 'u1', email: 'owner@example.com' }, loading: false }),
+}));
+let mockScienceUnlocked = true;
+jest.mock('@/hooks/useAddOnModules', () => ({
+  useScientificModule: () => ({ unlocked: mockScienceUnlocked }),
+}));
+
+function mockStub(testId: string) {
+  return function Stub(props: Record<string, unknown>) {
+    return <div data-testid={testId} data-props={JSON.stringify(props)} />;
+  };
+}
+jest.mock('@/components/PCAPlot', () => ({ __esModule: true, default: mockStub('pca-plot') }));
+jest.mock('@/components/ProjectHistory', () => ({ __esModule: true, default: mockStub('project-history') }));
+jest.mock('@/components/BookmarkManager', () => ({ __esModule: true, default: mockStub('bookmarks') }));
+jest.mock('@/components/GeneListManager', () => ({ __esModule: true, default: mockStub('gene-lists') }));
+jest.mock('@/components/CustomGeneSetManager', () => ({
+  __esModule: true,
+  default: mockStub('custom-gene-sets'),
+}));
+
+const propsOf = (testId: string) =>
+  JSON.parse(screen.getByTestId(testId).getAttribute('data-props') ?? '{}');
+
+function dataset(partial: Partial<Dataset> & Pick<Dataset, 'id' | 'type' | 'name'>): Dataset {
+  return {
+    project_id: 'p1',
+    status: DatasetStatus.READY,
+    created_at: '2026-11-20T00:00:00Z',
+    updated_at: '2026-11-20T00:00:00Z',
+    ...partial,
+  } as Dataset;
+}
+
+const QC_REPORT = {
+  total_input_samples: 6,
+  samples_passed: 5,
+  samples_removed: 1,
+  removed_sample_ids: ['s6'],
+  genes_before_filter: 20000,
+  genes_after_filter: 14000,
+  genes_removed: 6000,
+  min_reads_threshold: 100000,
+  min_genes_threshold: 500,
+  min_count_threshold: 10,
+  min_reps_threshold: 2,
+  design_formula: '~ condition',
+  has_batch_correction: false,
+};
+
+const DATASETS: Dataset[] = [
+  dataset({ id: 'matrix-1', name: 'counts.tsv', type: DatasetType.MATRIX }),
+  dataset({ id: 'samples-1', name: 'samples.tsv', type: DatasetType.METADATA_SAMPLE }),
+  dataset({
+    id: 'contrasts-1',
+    name: 'contrasts.tsv',
+    type: DatasetType.METADATA_CONTRAST,
+    status: DatasetStatus.PROCESSING,
+  }),
+  dataset({
+    id: 'vst-1',
+    name: 'VST matrix',
+    type: DatasetType.MATRIX,
+    dataset_metadata: { source: 'vst', analysis_id: 'a1', qc_report: QC_REPORT },
+  }),
+  dataset({
+    id: 'deg-1',
+    name: 'DEG KO vs WT',
+    type: DatasetType.DEG,
+    dataset_metadata: { analysis_id: 'a1', comparison_name: 'KO_vs_WT' },
+  }),
+  dataset({ id: 'deg-2', name: 'Uploaded DEG', type: DatasetType.DEG }),
+];
+
+const COMPARISONS: ComparisonSummary[] = [
+  {
+    name: 'KO_vs_WT',
+    deg_up: 10,
+    deg_down: 5,
+    deg_total: 15,
+    has_enrichment: false,
+    dataset_id: 'deg-1',
+    dataset_type: 'SINGLE',
+  },
+  {
+    name: 'Treated_vs_Control',
+    deg_up: 3,
+    deg_down: 2,
+    deg_total: 5,
+    has_enrichment: false,
+    dataset_id: 'deg-2',
+    dataset_type: 'SINGLE',
+  },
+];
+
+function analysis(id: string, name: string, status: SelfServiceAnalysisStatus): SelfServiceAnalysis {
+  return {
+    id,
+    project_id: 'p1',
+    name,
+    data_type: 'transcriptomics',
+    status,
+    matrix_dataset_id: 'matrix-1',
+    samples_dataset_id: 'samples-1',
+    comparisons_dataset_id: 'contrasts-1',
+    params: {
+      design: 'auto',
+      fdr: 0.05,
+      min_log2fc: 0.58,
+      min_reads: 100000,
+      min_genes: 500,
+      min_count: 10,
+      min_reps: 'auto',
+      threads: 2,
+      de_method: 'deseq2',
+    },
+    result_dataset_ids: [],
+    intermediate_dataset_ids: id === 'a1' ? { vst: 'vst-1' } : {},
+    celery_task_id: null,
+    current_step: null,
+    progress_log: [],
+    error_message: null,
+    user_id: 'u1',
+    created_at: '2026-11-20T00:00:00Z',
+    updated_at: '2026-11-20T00:00:00Z',
+  };
+}
+
+const ANALYSES = [
+  analysis('a1', 'First run', SelfServiceAnalysisStatus.DONE),
+  analysis('a2', 'Second run', SelfServiceAnalysisStatus.RUNNING),
+];
+
+const SAMPLE_ROWS = [
+  { sample_id: 's1', condition: 'KO', batch: 'B1' },
+  { sample_id: 's2', condition: 'KO', batch: 'B2' },
+  { sample_id: 's3', condition: 'WT', batch: 'B1' },
+  { sample_id: 's4', condition: 'WT', batch: 'B2' },
+  { sample_id: 's5', condition: 'WT', batch: 'B1' },
+];
+
+let ownerId = 'u1';
+
+function routeApi() {
+  mockApi.get.mockImplementation(async (url: string) => {
+    if (url === '/projects/p1/summary') {
+      return {
+        data: {
+          project: { id: 'p1', name: 'Skin Study', owner_id: ownerId },
+          stats: { processing_count: 0 },
+          comparisons: COMPARISONS,
+          original_files: [],
+        },
+      };
+    }
+    if (url === '/analyses') return { data: { items: ANALYSES, total: ANALYSES.length } };
+    if (url === '/datasets/project/p1') return { data: DATASETS };
+    if (url === '/projects/p1/members') {
+      return {
+        data: {
+          members: [
+            { user_id: 'u1', user_email: 'owner@example.com', access_level: 'ADMIN' },
+            { user_id: 'u3', user_email: 'reader@example.com', access_level: 'USER' },
+          ],
+        },
+      };
+    }
+    throw new Error(`unexpected GET ${url}`);
+  });
+  mockApi.post.mockImplementation(async (url: string) => {
+    if (url === '/datasets/samples-1/query') return { data: { data: SAMPLE_ROWS } };
+    if (url.endsWith('/reprocess')) return { data: {} };
+    throw new Error(`unexpected POST ${url}`);
+  });
+}
+
+function renderPanels() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <StudyPanels projectId="p1" />
+    </QueryClientProvider>
+  );
+}
+
+/** Ouvre un volet par son titre et rend son contenu. */
+async function open(title: string) {
+  const user = userEvent.setup();
+  const summary = screen.getByText(title);
+  await user.click(summary);
+  const panel = summary.closest('details') as HTMLElement;
+  expect(panel).toHaveAttribute('open');
+  return within(panel);
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockScienceUnlocked = true;
+  ownerId = 'u1';
+  routeApi();
+});
+
+describe('StudyPanels — Samples and design', () => {
+  it('gives the groups, their replicates and their batches', async () => {
+    renderPanels();
+    const panel = await open('Samples and design');
+    const groups = await panel.findByRole('table', { name: 'Sample groups' });
+    await waitFor(() => expect(within(groups).getAllByRole('row')).toHaveLength(3));
+    const rows = within(groups)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getAllByRole('cell').map((c) => c.textContent));
+    expect(rows).toEqual([
+      ['KO', '2', 'B1, B2'],
+      ['WT', '3', 'B1, B2'],
+    ]);
+  });
+
+  it('draws the PCA of each ready analysis, from its normalized matrix and its samples', async () => {
+    renderPanels();
+    await open('Samples and design');
+    const props = await waitFor(() => propsOf('pca-plot'));
+    expect(props.dataset.id).toBe('vst-1');
+    expect(props.metadataDataset.id).toBe('samples-1');
+    expect(screen.getAllByTestId('pca-plot')).toHaveLength(1);
+  });
+
+  it('lists the data files with their type and status, and an Upload link (R62)', async () => {
+    renderPanels();
+    const panel = await open('Samples and design');
+    const files = await panel.findByRole('list', { name: 'Data files' });
+    await waitFor(() => expect(within(files).getByText('counts.tsv')).toBeInTheDocument());
+    const contrast = within(files).getByText('contrasts.tsv').closest('li') as HTMLElement;
+    expect(contrast).toHaveTextContent('METADATA_CONTRAST');
+    expect(contrast).toHaveTextContent('PROCESSING');
+    expect(within(files).getByText('samples.tsv')).toBeInTheDocument();
+    // Les résultats ne sont pas des fichiers de données.
+    expect(within(files).queryByText('DEG KO vs WT')).not.toBeInTheDocument();
+    expect(panel.getByRole('link', { name: /Upload/ })).toHaveAttribute('href', '/projects/p1/setup');
+  });
+});
+
+describe('StudyPanels — Method and quality', () => {
+  it('gives the parameters and the quality of each ready analysis, one block each', async () => {
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    expect(within(block).getByText('DEA method')).toBeInTheDocument();
+    expect(within(block).getByText('deseq2')).toBeInTheDocument();
+    await waitFor(() => expect(within(block).getByText(/5 of 6 samples passed QC/)).toBeInTheDocument());
+    // Une analyse en cours n'a ni paramètres retenus ni qualité à montrer ici.
+    expect(panel.queryByRole('region', { name: 'Second run' })).not.toBeInTheDocument();
+  });
+
+  it('offers Reprocess DEG once per DEG dataset, and reprocesses only that one (R64)', async () => {
+    const user = userEvent.setup();
+    renderPanels();
+    const panel = await open('Method and quality');
+    const first = await panel.findByRole('button', { name: 'Reprocess DEG, DEG KO vs WT' });
+    const second = panel.getByRole('button', { name: 'Reprocess DEG, Uploaded DEG' });
+    // Le jeu d'une analyse est rangé dans son bloc.
+    expect(within(panel.getByRole('region', { name: 'First run' })).getByRole('button', {
+      name: 'Reprocess DEG, DEG KO vs WT',
+    })).toBe(first);
+
+    await user.click(second);
+    expect(mockApi.post).toHaveBeenCalledWith('/datasets/deg-2/reprocess');
+    expect(mockApi.post).not.toHaveBeenCalledWith('/datasets/deg-1/reprocess');
+    await waitFor(() =>
+      expect(panel.getByRole('button', { name: 'Reprocessing…, Uploaded DEG' })).toBeDisabled()
+    );
+    expect(first).toBeEnabled();
+  });
+});
+
+describe('StudyPanels — Saved genes (R63)', () => {
+  it('holds the bookmarks, the gene lists and the custom gene sets of the study', async () => {
+    renderPanels();
+    await open('Saved genes');
+    expect(propsOf('bookmarks')).toEqual({ projectId: 'p1' });
+    expect(propsOf('gene-lists')).toEqual({ projectId: 'p1' });
+    expect(propsOf('custom-gene-sets')).toEqual({ projectId: 'p1' });
+  });
+
+  it('locks the custom gene sets without the scientific tools', async () => {
+    mockScienceUnlocked = false;
+    renderPanels();
+    const panel = await open('Saved genes');
+    expect(screen.queryByTestId('custom-gene-sets')).not.toBeInTheDocument();
+    expect(panel.getByText(/Scientific tools add-on/)).toBeInTheDocument();
+  });
+});
+
+describe('StudyPanels — People and activity (R63)', () => {
+  it('shows the members to the owner, and the history', async () => {
+    renderPanels();
+    const panel = await open('People and activity');
+    expect(await panel.findByText('reader@example.com')).toBeInTheDocument();
+    expect(panel.getByRole('heading', { name: 'Members' })).toBeInTheDocument();
+    expect(propsOf('project-history')).toEqual({ projectId: 'p1' });
+  });
+
+  it('keeps the members to the owner, as the ⋯ menu did', async () => {
+    ownerId = 'u2';
+    renderPanels();
+    // Les actions de retraitement suivent le résumé : quand elles sont là, il est arrivé, et la
+    // page sait que l'utilisateur n'est pas propriétaire.
+    const method = await open('Method and quality');
+    await method.findByRole('button', { name: 'Reprocess DEG, Uploaded DEG' });
+    const panel = await open('People and activity');
+    expect(panel.getByTestId('project-history')).toBeInTheDocument();
+    expect(panel.queryByRole('heading', { name: 'Members' })).not.toBeInTheDocument();
+    expect(panel.queryByText('reader@example.com')).not.toBeInTheDocument();
+  });
+});

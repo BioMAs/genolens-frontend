@@ -55,10 +55,11 @@ it("ne capte pas un slug de guide contenant un mot-clé d'analyse", () => {
   expect(trail()).toEqual(['Documentation', 'Multi comparison']);
 });
 
-it("situe la page d'analyse elle-même sous son projet", () => {
-  usePathname.mockReturnValue('/projects/p1/multi-comparison');
+it('situe la page Comparer sous son étude', () => {
+  // `/multi-comparison` redirige vers `/compare` depuis le lot 4.
+  usePathname.mockReturnValue('/projects/p1/compare');
   render(<PageBreadcrumb />);
-  expect(trail()).toEqual(['Projects', 'Project', 'Multi-comparison']);
+  expect(trail()).toEqual(['Projects', 'Project', 'Compare']);
 });
 
 it('ne lie pas la page courante', () => {
@@ -73,12 +74,14 @@ it('replie les miettes du milieu au-delà de trois niveaux', () => {
   // Garde la racine et les deux dernières : ce sont elles qui portent
   // l'information. Sans repliement, un nom de comparaison long pousse la barre
   // hors de l'écran.
-  usePathname.mockReturnValue('/projects/p1/analyses/a1/comparisons/KO_vs_WT');
+  // Une comparaison lue dans une analyse n'a plus que trois niveaux (la page d'analyse redirige
+  // vers l'étude) : la vue d'un jeu en a quatre.
+  usePathname.mockReturnValue('/projects/p1/datasets/d1/clustering');
   render(<PageBreadcrumb />);
   const labels = trail();
   expect(labels[0]).toBe('Projects');
   expect(labels).toContain('…');
-  expect(labels[labels.length - 1]).toBe('KO vs WT');
+  expect(labels[labels.length - 1]).toBe('Clustering');
 });
 
 describe('la ligne du fil d’Ariane', () => {

@@ -26,15 +26,33 @@ describe('resolveBreadcrumb', () => {
     expect(crumbs[crumbs.length - 1].href).toBeUndefined();
   });
 
-  it('garde l’analyse dans le chemin quand la comparaison passe par elle', () => {
-    // La route la plus spécifique doit gagner : sans ça, /analyses/a1/comparisons/x
-    // tomberait sur la route projet→comparaison et perdrait l'analyse.
+  it('ramène une comparaison lue dans une analyse à l’étude, la page d’analyse n’existant plus', () => {
+    // La page d'analyse redirige vers l'étude : une miette « Analysis » y renverrait par détour.
     expect(labels('/projects/p1/analyses/a1/comparisons/KO_vs_WT')).toEqual([
       'Projects',
       'Project',
-      'Analysis',
       'KO vs WT',
     ]);
+    expect(resolveBreadcrumb('/projects/p1/analyses/a1/comparisons/KO_vs_WT')[1].href).toBe(
+      '/projects/p1'
+    );
+  });
+
+  it('situe la page Comparer sous l’étude', () => {
+    expect(labels('/projects/p1/compare')).toEqual(['Projects', 'Project', 'Compare']);
+    expect(resolveBreadcrumb('/projects/p1/compare')[1].href).toBe('/projects/p1');
+  });
+
+  it.each([
+    '/projects/p1/analyses/a1/comparisons/KO_vs_WT',
+    '/projects/p1/comparisons/KO_vs_WT',
+    '/projects/p1/compare',
+    '/projects/p1/datasets/d1/clustering',
+    '/projects/p1/setup',
+    '/projects/p1',
+  ])('ne lie aucune miette de %s vers une route redirigée', (path) => {
+    const hrefs = resolveBreadcrumb(path).map((c) => c.href ?? '');
+    expect(hrefs.filter((h) => /\/(analyses|multi-comparison|contrast-scatter)(\/|$)/.test(h))).toEqual([]);
   });
 
   it('rend lisible un nom de comparaison', () => {
@@ -47,7 +65,7 @@ describe('resolveBreadcrumb', () => {
 
   it('reconstruit les href avec les identifiants BRUTS, pas embellis', () => {
     // Un href embelli pointerait vers une route inexistante.
-    const crumbs = resolveBreadcrumb('/projects/abc-123/analyses');
+    const crumbs = resolveBreadcrumb('/projects/abc-123/datasets/d-1');
     expect(crumbs.find((c) => c.label === 'Project')?.href).toBe('/projects/abc-123');
   });
 

@@ -1108,26 +1108,13 @@ describe('ReadingPage — the sheet', () => {
 });
 
 describe('ReadingPage — reprocessing', () => {
-  it('reprocesses the DEG dataset from the methods view', async () => {
-    jest.mocked(api.post).mockResolvedValue({ data: {} });
-    const user = userEvent.setup();
+  // Le retraitement DEG vit désormais dans le volet « Method and quality » de l'étude (lot 4).
+  it('no longer reprocesses from the methods view', () => {
     setLocation(`${PATH}?focus=methods`);
     renderReading();
     const dialog = within(screen.getByRole('dialog', { name: 'Methods, KO_vs_WT' }));
-    await user.click(dialog.getByRole('button', { name: 'Reprocess DEG' }));
-    expect(api.post).toHaveBeenCalledWith('/datasets/deg-1/reprocess');
-    expect(dialog.getByRole('button', { name: 'Reprocessing…' })).toBeDisabled();
-  });
-
-  it('remembers the reprocessing when the methods view is closed and opened again', async () => {
-    jest.mocked(api.post).mockResolvedValue({ data: {} });
-    const user = userEvent.setup();
-    setLocation(`${PATH}?focus=methods`);
-    renderReading();
-    await user.click(screen.getByRole('button', { name: 'Reprocess DEG' }));
-    await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('button', { name: 'Method statistics' }));
-    expect(screen.getByRole('button', { name: 'Reprocessing…' })).toBeDisabled();
+    expect(dialog.queryByRole('button', { name: /Reprocess/ })).not.toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
   });
 });
 
@@ -1382,7 +1369,7 @@ describe('ReadingPage — the answers', () => {
 });
 
 describe('ReadingPage — header and deep links', () => {
-  it('gives the header the stored key, the analysis and the two conditions with their samples', () => {
+  it('gives the header the stored key and the two conditions, but not the analysis, whose page is gone', () => {
     renderReading({
       analysisId: 'a1',
       context: { decodedName: 'DEG Analysis KO vs WT', actualComparisonName: 'KO_vs_WT' },
@@ -1392,7 +1379,6 @@ describe('ReadingPage — header and deep links', () => {
       project,
       decodedName: 'DEG Analysis KO vs WT',
       actualComparisonName: 'KO_vs_WT',
-      analysisId: 'a1',
       conditions: { a: 'KO', na: 2, b: 'WT', nb: 1 },
       access: allAccess,
       degDatasetId: 'deg-1',
@@ -1575,15 +1561,13 @@ describe('ReadingPage — states', () => {
     expect(screen.getByText('Project not found')).toBeInTheDocument();
   });
 
-  it('says there is no DEG dataset, with a way back to the analysis', () => {
+  it('says there is no DEG dataset, with a way back to the study, even from inside an analysis', () => {
     renderReading({ analysisId: 'a1', context: { degDataset: undefined } });
     expect(
       screen.getByText('No Differential Expression (DEG) dataset found for this comparison.')
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Back to Analysis/ })).toHaveAttribute(
-      'href',
-      '/projects/p1/analyses/a1'
-    );
+    // La page d'analyse redirige vers l'étude : le lien y va directement.
+    expect(screen.getByRole('link', { name: /Back to Project/ })).toHaveAttribute('href', '/projects/p1');
   });
 
   it('does not rewrite the URL before there is a reading to land on', () => {

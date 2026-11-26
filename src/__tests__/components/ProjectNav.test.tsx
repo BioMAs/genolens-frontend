@@ -82,9 +82,10 @@ describe('ProjectNav on a project-level route', () => {
     expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
       ['Overview', '/projects/p1'],
       ['Setup', '/projects/p1/setup'],
-      ['Analyses', '/projects/p1/analyses'],
-      ['Multi-comparison', '/projects/p1/multi-comparison'],
-      ['Contrast scatter', '/projects/p1/contrast-scatter'],
+      // Les trois anciennes routes redirigent (lot 4) : leurs liens visent la destination.
+      ['Analyses', '/projects/p1'],
+      ['Multi-comparison', '/projects/p1/compare'],
+      ['Contrast scatter', '/projects/p1/compare'],
     ]);
   });
 

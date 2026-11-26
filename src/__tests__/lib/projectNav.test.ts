@@ -78,12 +78,14 @@ describe('buildProjectNav', () => {
   const open = { canMulti: true, canScatter: true };
 
   it('lists the five sections in order, with their labels and routes', () => {
+    // Analyses, Multi-comparison et Contrast scatter redirigent depuis le lot 4 : leurs liens
+    // visent directement la page qui les remplace (l'étude, Comparer).
     expect(buildProjectNav('p1', open).map(({ key, label, href }) => [key, label, href])).toEqual([
       ['overview', 'Overview', '/projects/p1'],
       ['setup', 'Setup', '/projects/p1/setup'],
-      ['analyses', 'Analyses', '/projects/p1/analyses'],
-      ['multi', 'Multi-comparison', '/projects/p1/multi-comparison'],
-      ['scatter', 'Contrast scatter', '/projects/p1/contrast-scatter'],
+      ['analyses', 'Analyses', '/projects/p1'],
+      ['multi', 'Multi-comparison', '/projects/p1/compare'],
+      ['scatter', 'Contrast scatter', '/projects/p1/compare'],
     ]);
   });
 

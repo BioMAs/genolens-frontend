@@ -54,6 +54,43 @@ interface Params {
   globalDatasetId?: string | null;
 }
 
+/**
+ * The enrichment dataset of a comparison, among `datasets` (already scoped by the caller).
+ *
+ * Moved out of the hook verbatim so the study table can name a comparison's leading process
+ * from the very file its reading will open — one rule, not two that drift. A dataset named after
+ * the comparison wins over one that merely lists it in `enrichment_comparisons`; a READY one wins
+ * over a failed or superseded duplicate.
+ */
+export function findEnrichmentDataset(
+  datasets: Dataset[],
+  decodedName: string,
+  actualComparisonName: string
+): Dataset | undefined {
+  if (datasets.length === 0) return undefined;
+
+  const byName = datasets.filter(
+    (d) =>
+      d.type === DatasetType.ENRICHMENT &&
+      (d.dataset_metadata?.comparison_name === actualComparisonName ||
+        d.dataset_metadata?.comparison_name === decodedName ||
+        d.name === decodedName)
+  );
+
+  // Also match enrichment files via enrichment_comparisons metadata
+  const byComparisons = datasets.filter(
+    (d) =>
+      d.type === DatasetType.ENRICHMENT &&
+      Array.isArray(d.dataset_metadata?.enrichment_comparisons) &&
+      ((d.dataset_metadata.enrichment_comparisons as unknown[]).includes(actualComparisonName) ||
+        (d.dataset_metadata.enrichment_comparisons as unknown[]).includes(decodedName))
+  );
+
+  const matches = byName.length > 0 ? byName : byComparisons;
+  // Prefer a READY dataset so failed/old duplicates are never picked.
+  return matches.find((d) => d.status === DatasetStatus.READY) ?? matches[0];
+}
+
 export function useComparisonContext({
   projectId,
   comparisonName,
@@ -109,30 +146,10 @@ export function useComparisonContext({
     return decodedName;
   }, [degDataset, decodedName]);
 
-  const enrichmentDataset = useMemo(() => {
-    if (scopedDatasets.length === 0) return undefined;
-
-    const byName = scopedDatasets.filter(
-      (d) =>
-        d.type === DatasetType.ENRICHMENT &&
-        (d.dataset_metadata?.comparison_name === actualComparisonName ||
-          d.dataset_metadata?.comparison_name === decodedName ||
-          d.name === decodedName)
-    );
-
-    // Also match enrichment files via enrichment_comparisons metadata
-    const byComparisons = scopedDatasets.filter(
-      (d) =>
-        d.type === DatasetType.ENRICHMENT &&
-        Array.isArray(d.dataset_metadata?.enrichment_comparisons) &&
-        ((d.dataset_metadata.enrichment_comparisons as unknown[]).includes(actualComparisonName) ||
-          (d.dataset_metadata.enrichment_comparisons as unknown[]).includes(decodedName))
-    );
-
-    const matches = byName.length > 0 ? byName : byComparisons;
-    // Prefer a READY dataset so failed/old duplicates are never picked.
-    return matches.find((d) => d.status === DatasetStatus.READY) ?? matches[0];
-  }, [scopedDatasets, decodedName, actualComparisonName]);
+  const enrichmentDataset = useMemo(
+    () => findEnrichmentDataset(scopedDatasets, decodedName, actualComparisonName),
+    [scopedDatasets, decodedName, actualComparisonName]
+  );
 
   const matrixDataset = useMemo(() => {
     if (!datasets || datasets.length === 0) return undefined;

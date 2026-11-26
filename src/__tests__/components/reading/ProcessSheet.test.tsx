@@ -59,7 +59,6 @@ const context: FocusContext = {
   samples: { sampleIds: [], conditionMap: {}, conditions: null },
   sampleConditionMap: {},
   geneMap: { genes: [], nameByGene: {} },
-  reprocess: { reprocessing: false, error: null, start: jest.fn() },
 };
 
 const term: FocusedTerm = {

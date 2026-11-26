@@ -4,8 +4,8 @@
  * Le retraitement DEG d'une comparaison : la requête, le sondage, l'état.
  *
  * Le même geste que `ComparisonDetail` (`handleReprocessDEG`) offrait dans le menu de son en-tête,
- * sorti dans un hook pour la lecture, qui le porte dans la vue « Methods » jusqu'à ce que le lot 4
- * le range dans la page de l'étude. Mêmes requête (`POST /datasets/{id}/reprocess`), sondage
+ * sorti dans un hook ; la page d'étude le porte, un par jeu DEG, dans son volet « Method and
+ * quality » (`ReprocessDegAction`). Mêmes requête (`POST /datasets/{id}/reprocess`), sondage
  * (`GET /datasets/{id}` toutes les 5 s, 120 fois au plus), invalidation et messages ; pas de
  * confirmation, l'ancien menu n'en demandait pas.
  *
@@ -13,8 +13,8 @@
  * s'arrête quand la page s'en va (l'ancien tournait jusqu'à dix minutes après), et un nouveau
  * départ efface le message d'échec du précédent.
  *
- * L'état vit dans la page, pas dans la vue agrandie : fermer puis rouvrir « Methods » pendant un
- * retraitement montre toujours « Reprocessing… ».
+ * L'état vit dans l'action, que le volet garde montée une fois ouvert : le refermer puis le
+ * rouvrir pendant un retraitement montre toujours « Reprocessing… ».
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';

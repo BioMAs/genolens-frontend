@@ -51,7 +51,6 @@ import { readFocusedGene, readGeneListId } from '@/components/comparison/explore
 import type { ComparisonSamples } from '@/hooks/useComparisonSamples';
 import { useLocationHash } from '@/hooks/useLocationHash';
 import { useModuleAccess } from '@/hooks/useModuleAccess';
-import { useReprocessDeg } from '@/hooks/useReprocessDeg';
 import { useStudyThresholds } from '@/hooks/useStudyThresholds';
 import { normalizeGeneKey } from '@/utils/geneKeys';
 import FocusDialog, { type FocusContext } from './FocusDialog';
@@ -196,11 +195,12 @@ function ReadingResolver({ projectId, comparisonName, analysisId }: ReadingPageP
     return (
       <div className="py-8">
         <div className="page-container">
+          {/* Vers l'étude, même lue dans une analyse : la page d'analyse redirige vers elle. */}
           <Link
-            href={analysisId ? `/projects/${projectId}/analyses/${analysisId}` : `/projects/${projectId}`}
+            href={`/projects/${projectId}`}
             className="mb-4 inline-flex items-center text-body-sm text-secondary hover:text-primary"
           >
-            <ArrowLeft className="mr-1 h-4 w-4" /> {analysisId ? 'Back to Analysis' : 'Back to Project'}
+            <ArrowLeft className="mr-1 h-4 w-4" /> Back to Project
           </Link>
           <div className="mt-4 rounded-sm bg-warning-soft p-4">
             <p className="text-warning-ink">
@@ -246,7 +246,6 @@ function Reading({ projectId, analysisId, globalDatasetId, context, project, deg
     globalDatasetId,
     access,
   });
-  const reprocess = useReprocessDeg(degDataset.id, projectId);
   const active = useActivePart(PART_IDS);
   const answersHeadingId = useId();
   const readingRef = useRef<HTMLDivElement>(null);
@@ -366,7 +365,6 @@ function Reading({ projectId, analysisId, globalDatasetId, context, project, deg
       samples,
       geneMap,
       sampleConditionMap: samples.conditionMap,
-      reprocess,
     }),
     [
       projectId,
@@ -377,7 +375,6 @@ function Reading({ projectId, analysisId, globalDatasetId, context, project, deg
       actualComparisonName,
       samples,
       geneMap,
-      reprocess,
     ]
   );
 
@@ -389,7 +386,6 @@ function Reading({ projectId, analysisId, globalDatasetId, context, project, deg
           project={project}
           decodedName={decodedName}
           actualComparisonName={actualComparisonName}
-          analysisId={analysisId}
           conditions={conditionsOf(samples)}
           access={access}
           degDatasetId={degDataset.id}

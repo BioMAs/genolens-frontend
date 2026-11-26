@@ -1,0 +1,253 @@
+/**
+ * La table des comparaisons de l'étude : une ligne par comparaison, cocher deux pour comparer.
+ *
+ * Les hooks sont réels ; seul `api` est simulé, routé par URL. Ce qu'on vérifie : le lien de
+ * chaque ligne (la lecture, épinglée à son jeu), la barre de sélection et son bouton `Compare`,
+ * les comptes (ceux de l'ingestion aux seuils par défaut, recomptés dans le nuage du volcano
+ * sinon), le processus en tête et les réplicats.
+ */
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import StudyComparisonsTable from '@/components/study/StudyComparisonsTable';
+import type { ComparisonSummary } from '@/hooks/useProjectData';
+import api from '@/utils/api';
+import { DEFAULT_THRESHOLDS, type VolcanoPoint, type VolcanoThresholds } from '@/utils/volcano';
+import { DatasetStatus, DatasetType, type Dataset } from '@/types';
+
+jest.mock('@/utils/api');
+const mockApi = api as jest.Mocked<typeof api>;
+
+const SPACED = 'UVB 24 h + active vs UVB/2';
+
+const comparisons: ComparisonSummary[] = [
+  {
+    name: 'KO_vs_WT',
+    deg_up: 1200,
+    deg_down: 80,
+    deg_total: 1280,
+    has_enrichment: true,
+    dataset_id: 'deg-1',
+    dataset_type: 'SINGLE',
+  },
+  {
+    name: SPACED,
+    deg_up: 30,
+    deg_down: 10,
+    deg_total: 40,
+    has_enrichment: false,
+    dataset_id: 'deg-2',
+    dataset_type: 'GLOBAL',
+  },
+];
+
+function dataset(partial: Partial<Dataset> & Pick<Dataset, 'id' | 'type'>): Dataset {
+  return {
+    project_id: 'p1',
+    name: partial.id,
+    status: DatasetStatus.READY,
+    created_at: '2026-11-20T00:00:00Z',
+    updated_at: '2026-11-20T00:00:00Z',
+    ...partial,
+  } as Dataset;
+}
+
+const DATASETS: Dataset[] = [
+  dataset({ id: 'samples-1', type: DatasetType.METADATA_SAMPLE }),
+  dataset({
+    id: 'enr-1',
+    type: DatasetType.ENRICHMENT,
+    dataset_metadata: { comparison_name: 'KO_vs_WT' },
+  }),
+  dataset({ id: 'deg-1', type: DatasetType.DEG, dataset_metadata: { comparison_name: 'KO_vs_WT' } }),
+  dataset({ id: 'deg-2', type: DatasetType.DEG }),
+];
+
+const SAMPLE_ROWS = [
+  { sample_id: 's1', condition: 'KO' },
+  { sample_id: 's2', condition: 'KO' },
+  { sample_id: 's3', condition: 'KO' },
+  { sample_id: 's4', condition: 'WT' },
+  { sample_id: 's5', condition: 'WT' },
+];
+
+const point = (gene: string, x: number, padj: number): VolcanoPoint => ({
+  gene,
+  x,
+  y: -Math.log10(padj),
+  padj,
+  is_significant: true,
+});
+
+/** Au seuil resserré (padj < 0,01, |log2FC| > 1) : deux up et un down passent. */
+const KO_CLOUD = [
+  point('A', 2, 0.001),
+  point('B', 1.5, 0.005),
+  point('C', -3, 0.0001),
+  point('D', 0.8, 0.001),
+  point('E', 2, 0.03),
+];
+const SPACED_CLOUD = [point('F', -2, 0.001), point('G', 0.7, 0.04)];
+
+function routeApi() {
+  mockApi.get.mockImplementation(async (url: string) => {
+    if (url === '/datasets/project/p1') return { data: DATASETS };
+    if (url === '/datasets/enr-1/enrichment-pathways/KO_vs_WT') {
+      return {
+        data: {
+          pathways: [
+            { pathway_id: 'GO:1', pathway_name: 'Inflammatory response', padj: 0.001, regulation: 'UP' },
+            { pathway_id: 'GO:2', pathway_name: 'Keratinization', padj: 0.01, regulation: 'DOWN' },
+          ],
+        },
+      };
+    }
+    if (url === '/datasets/deg-1/volcano-plot/KO_vs_WT') return { data: { points: KO_CLOUD } };
+    if (url === `/datasets/deg-2/volcano-plot/${encodeURIComponent(SPACED)}`) {
+      return { data: { points: SPACED_CLOUD } };
+    }
+    throw new Error(`unexpected GET ${url}`);
+  });
+  mockApi.post.mockImplementation(async (url: string) => {
+    if (url === '/datasets/samples-1/query') return { data: { data: SAMPLE_ROWS } };
+    throw new Error(`unexpected POST ${url}`);
+  });
+}
+
+const onCompare = jest.fn();
+
+function renderTable(thresholds: VolcanoThresholds = DEFAULT_THRESHOLDS) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <StudyComparisonsTable
+        projectId="p1"
+        comparisons={comparisons}
+        thresholds={thresholds}
+        onCompare={onCompare}
+      />
+    </QueryClientProvider>
+  );
+}
+
+/** Le texte des cellules de données d'une ligne, dans l'ordre des colonnes. */
+function cellsOf(name: string): string[] {
+  const row = screen.getByRole('row', { name: new RegExp(name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')) });
+  return within(row)
+    .getAllByRole('cell')
+    .map((cell) => cell.textContent ?? '');
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  routeApi();
+});
+
+describe('StudyComparisonsTable — the rows', () => {
+  it('has the columns of the brief', () => {
+    renderTable();
+    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent);
+    expect(headers).toEqual([
+      'Select',
+      'Comparison',
+      'Up',
+      'Down',
+      'Share up and down',
+      'Leading process',
+      'Replicates',
+    ]);
+  });
+
+  it('links each comparison to its reading, pinned to its own dataset', () => {
+    renderTable();
+    expect(screen.getByRole('link', { name: 'KO_vs_WT' })).toHaveAttribute(
+      'href',
+      '/projects/p1/comparisons/KO_vs_WT?datasetId=deg-1'
+    );
+    expect(screen.getByRole('link', { name: SPACED })).toHaveAttribute(
+      'href',
+      `/projects/p1/comparisons/${encodeURIComponent(SPACED)}?datasetId=deg-2`
+    );
+  });
+
+  it('names the leading process and the replicates on each side', async () => {
+    renderTable();
+    await waitFor(() => expect(cellsOf('KO_vs_WT')).toContain('Inflammatory response'));
+    expect(cellsOf('KO_vs_WT')).toContain('3 vs 2');
+    // Pas de fichier d'enrichissement, pas de conditions qui se lisent dans le nom.
+    expect(cellsOf(SPACED)).toContain('None');
+  });
+});
+
+describe('StudyComparisonsTable — the counts', () => {
+  it('shows the ingestion counts at the default thresholds, without fetching a cloud', async () => {
+    renderTable();
+    expect(cellsOf('KO_vs_WT').slice(1, 3)).toEqual(['1,200', '80']);
+    expect(cellsOf(SPACED).slice(1, 3)).toEqual(['30', '10']);
+    await waitFor(() => expect(cellsOf('KO_vs_WT')).toContain('Inflammatory response'));
+    expect(mockApi.get).not.toHaveBeenCalledWith(
+      expect.stringContaining('/volcano-plot/'),
+      expect.anything()
+    );
+  });
+
+  it('recounts every comparison in its volcano cloud at tightened thresholds, as the reading does', async () => {
+    renderTable({ padj: 0.01, logfc: 1 });
+    await waitFor(() => expect(cellsOf('KO_vs_WT').slice(1, 3)).toEqual(['2', '1']));
+    await waitFor(() => expect(cellsOf(SPACED).slice(1, 3)).toEqual(['0', '1']));
+    expect(mockApi.get).toHaveBeenCalledWith('/datasets/deg-1/volcano-plot/KO_vs_WT', expect.anything());
+  });
+
+  it('states the thresholds the counts are taken at', () => {
+    renderTable({ padj: 0.01, logfc: 1 });
+    expect(screen.getByRole('table')).toHaveAccessibleName(/padj < 0\.01, \|log2FC\| > 1/);
+  });
+});
+
+describe('StudyComparisonsTable — ticking to compare', () => {
+  it('shows no selection bar before anything is ticked', () => {
+    renderTable();
+    expect(screen.queryByRole('button', { name: 'Compare' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
+  });
+
+  it('keeps Compare unavailable with one comparison ticked', async () => {
+    const user = userEvent.setup();
+    renderTable();
+    await user.click(screen.getByRole('checkbox', { name: 'Select KO_vs_WT' }));
+
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    expect(screen.getByText('Tick one more to compare')).toBeInTheDocument();
+    const compare = screen.getByRole('button', { name: 'Compare' });
+    expect(compare).toHaveAttribute('aria-disabled', 'true');
+
+    await user.click(compare);
+    expect(onCompare).not.toHaveBeenCalled();
+  });
+
+  it('opens Compare at two, and sends the names in the order they were ticked', async () => {
+    const user = userEvent.setup();
+    renderTable();
+    await user.click(screen.getByRole('checkbox', { name: `Select ${SPACED}` }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select KO_vs_WT' }));
+
+    expect(screen.getByText('2 selected')).toBeInTheDocument();
+    expect(screen.queryByText('Tick one more to compare')).not.toBeInTheDocument();
+    const compare = screen.getByRole('button', { name: 'Compare' });
+    expect(compare).toHaveAttribute('aria-disabled', 'false');
+
+    await user.click(compare);
+    expect(onCompare).toHaveBeenCalledWith([SPACED, 'KO_vs_WT']);
+  });
+
+  it('marks a ticked row as selected, and forgets it when unticked', async () => {
+    const user = userEvent.setup();
+    renderTable();
+    const box = screen.getByRole('checkbox', { name: 'Select KO_vs_WT' });
+    await user.click(box);
+    expect(screen.getByRole('row', { name: /KO_vs_WT/ })).toHaveAttribute('aria-selected', 'true');
+    await user.click(box);
+    expect(screen.getByRole('row', { name: /KO_vs_WT/ })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.queryByRole('button', { name: 'Compare' })).not.toBeInTheDocument();
+  });
+});

@@ -1,7 +1,7 @@
 /**
  * Le retraitement DEG, tel que `ComparisonDetail` le lançait depuis le menu de son en-tête : la
  * même requête (`POST /datasets/{id}/reprocess`), le même sondage (toutes les 5 s, 10 min au plus)
- * et les mêmes messages. La lecture le porte dans la vue « Methods » jusqu'au lot 4.
+ * et les mêmes messages. La page d'étude le porte, un par jeu DEG, dans « Method and quality ».
  */
 import { act, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
