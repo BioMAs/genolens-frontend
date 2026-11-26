@@ -2,7 +2,7 @@
 
 import { useChartPalette } from '@/utils/chartTheme';
 
-import { FC, useMemo, useState } from 'react';
+import { FC, useEffect, useMemo, useRef, useState } from 'react';
 import {
   UpSetJS as UpSetJSImpl,
   extractCombinations,
@@ -55,7 +55,10 @@ interface MultiComparisonVennProps {
   /**
    * Les comparaisons (leurs `key`) cochées à l'ouverture, par exemple celles que la page Comparer
    * a reçues dans son adresse. Lue au montage seulement : ensuite le sélecteur est à l'utilisateur.
-   * Au-delà de cinq, le surplus est écarté, comme au cochage.
+   * Au-delà de cinq, le surplus est écarté, comme au cochage. À deux ou plus, l'analyse part
+   * d'elle-même, une fois, au montage : l'utilisateur l'a déjà demandée en ouvrant Compare, comme
+   * le nuage de contrastes qui se calcule aussitôt. Sans sélection, ou avec une seule, elle attend
+   * « Generate analysis ».
    */
   initialSelected?: string[];
 }
@@ -109,6 +112,10 @@ export default function MultiComparisonVenn({
 
   const enrichment = useIntersectionEnrichment(pathDatasetId);
 
+  // Une fois, au montage, si on a été ouvert avec de quoi comparer. Le drapeau est une référence :
+  // le double montage du mode strict ne relance pas la requête.
+  const runOnMount = useRef(selectedComparisons.length >= 2);
+
   const handleComparisonToggle = (compKey: string) => {
     setSelectedComparisons((prev) => {
       if (prev.includes(compKey)) return prev.filter((c) => c !== compKey);
@@ -150,6 +157,14 @@ export default function MultiComparisonVenn({
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!runOnMount.current) return;
+    runOnMount.current = false;
+    void fetchVennData();
+    // Au montage seulement : la sélection initiale n'est lue qu'une fois.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const setCount = vennData ? Object.keys(vennData.set_genes).length : 0;
 

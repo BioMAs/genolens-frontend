@@ -159,16 +159,21 @@ describe('MultiComparisonVenn pre-selection', () => {
     expect(screen.getByRole('button', { name: 'Generate analysis' })).toBeDisabled();
   });
 
-  it('starts with the given comparisons ticked, ready to generate', async () => {
-    const user = userEvent.setup();
+  it('starts with the given comparisons ticked', () => {
     renderVenn(DEFAULT_THRESHOLDS, ['deg-1::HET_vs_WT', 'deg-1::KO_vs_WT']);
 
     expect(screen.getByRole('checkbox', { name: /KO_vs_WT/ })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: /HET_vs_WT/ })).toBeChecked();
     expect(screen.getByText('Select comparisons (2/5)')).toBeInTheDocument();
+  });
 
-    await user.click(screen.getByRole('button', { name: 'Generate analysis' }));
+  // R88 : l'utilisateur a déjà demandé en appuyant sur Compare. Le nuage de contrastes se calcule
+  // aussitôt ; le Venn n'attend plus un second clic quand on lui donne deux comparaisons ou plus.
+  it('runs once on mount when it is opened with two or more comparisons ticked', async () => {
+    renderVenn(DEFAULT_THRESHOLDS, ['deg-1::HET_vs_WT', 'deg-1::KO_vs_WT']);
+
     await waitFor(() => expect(mockApi.post).toHaveBeenCalledTimes(1));
+    expect(mockApi.post.mock.calls[0][0]).toBe('/datasets/deg-1/venn-analysis');
     // Dans l'ordre de la liste des comparaisons, comme avant : la sélection ne change pas la requête.
     expect(mockApi.post.mock.calls[0][1]).toMatchObject({
       comparison_refs: [
@@ -176,6 +181,36 @@ describe('MultiComparisonVenn pre-selection', () => {
         { dataset_id: 'deg-1', comparison_name: 'HET_vs_WT', label: 'HET_vs_WT' },
       ],
     });
+    expect(await screen.findByTestId('proportional-venn')).toBeInTheDocument();
+  });
+
+  it('does not run a second time when the user generates again', async () => {
+    const user = userEvent.setup();
+    renderVenn(DEFAULT_THRESHOLDS, ['deg-1::HET_vs_WT', 'deg-1::KO_vs_WT']);
+    await screen.findByTestId('proportional-venn');
+    expect(mockApi.post).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Generate analysis' }));
+    await waitFor(() => expect(mockApi.post).toHaveBeenCalledTimes(2));
+  });
+
+  it('still waits for Generate when it is opened without a selection', async () => {
+    const user = userEvent.setup();
+    renderVenn(DEFAULT_THRESHOLDS);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Generate analysis' })).toBeDisabled());
+    expect(mockApi.post).not.toHaveBeenCalled();
+
+    await generate(user);
+    await waitFor(() => expect(mockApi.post).toHaveBeenCalledTimes(1));
+  });
+
+  it('still waits for Generate when only one comparison is given', async () => {
+    renderVenn(DEFAULT_THRESHOLDS, ['deg-1::KO_vs_WT']);
+
+    expect(screen.getByRole('checkbox', { name: /KO_vs_WT/ })).toBeChecked();
+    // Un instant : une requête qui partirait au montage partirait avant.
+    await Promise.resolve();
+    expect(mockApi.post).not.toHaveBeenCalled();
   });
 
   it('keeps its own picker: a pre-selected comparison can still be unticked', async () => {

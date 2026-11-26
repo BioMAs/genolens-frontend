@@ -7,7 +7,8 @@
  * down, leur part en barre, le processus enrichi en tête et les réplicats de chaque côté. Une case
  * par ligne : cocher fait paraître la barre de sélection, collée en bas, et son bouton `Compare`,
  * qui ne s'ouvre qu'à deux cases (`aria-disabled` en dessous, et non `disabled` : le bouton reste
- * atteignable au clavier, et sa phrase dit ce qui manque).
+ * atteignable au clavier, et sa phrase dit ce qui manque). Une étude qui n'a qu'une comparaison
+ * n'a ni cases ni barre : il n'y aurait rien à comparer.
  *
  * **Les comptes sont ceux de la lecture.** Chaque ligne recompte son nuage de volcano
  * (`deriveSignificance`) aux seuils de l'étude, seuils par défaut compris : la même requête que la
@@ -88,6 +89,9 @@ export default function StudyComparisonsTable({
   const byKey = useMemo(() => new Map(comparisons.map((c) => [keyOf(c), c])), [comparisons]);
   const selected = ticked.filter((key) => byKey.has(key));
   const ready = selected.length >= 2;
+  // Comparer demande deux comparaisons : une étude qui n'en a qu'une n'offre ni case ni barre, que
+  // personne ne pourrait satisfaire.
+  const selectable = comparisons.length >= 2;
 
   const compare = () => {
     if (!ready) return;
@@ -109,9 +113,11 @@ export default function StudyComparisonsTable({
           </caption>
           <thead>
             <tr className="border-b border-line text-left text-caption font-medium text-muted">
-              <th scope="col" className="w-10 px-3 py-2">
-                <span className="sr-only">Select</span>
-              </th>
+              {selectable && (
+                <th scope="col" className="w-10 px-3 py-2">
+                  <span className="sr-only">Select</span>
+                </th>
+              )}
               <th scope="col" className="px-3 py-2">
                 Comparison
               </th>
@@ -151,6 +157,7 @@ export default function StudyComparisonsTable({
                     )?.id
                   }
                   conditionMap={conditionMap}
+                  selectable={selectable}
                   selected={selected.includes(key)}
                   onToggle={() => toggle(key)}
                 />
@@ -160,7 +167,7 @@ export default function StudyComparisonsTable({
         </table>
       </div>
 
-      {selected.length > 0 && (
+      {selectable && selected.length > 0 && (
         // Collée en bas de l'écran tant que la table défile : on coche loin du haut de la page.
         <div className="sticky bottom-4 z-10 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3 shadow-md">
           <p className="text-body-sm font-medium text-primary" aria-live="polite">
@@ -191,6 +198,8 @@ interface ComparisonRowProps {
   thresholds: VolcanoThresholds;
   enrichmentDatasetId: string | undefined;
   conditionMap: Record<string, string> | undefined;
+  /** Une case par ligne — seulement quand l'étude a de quoi comparer (deux comparaisons ou plus). */
+  selectable: boolean;
   selected: boolean;
   onToggle: () => void;
 }
@@ -202,6 +211,7 @@ function ComparisonRow({
   thresholds,
   enrichmentDatasetId,
   conditionMap,
+  selectable,
   selected,
   onToggle,
 }: ComparisonRowProps) {
@@ -219,20 +229,23 @@ function ComparisonRow({
   const total = counts ? counts.up + counts.down : 0;
 
   return (
+    // Pas d'`aria-selected` : ce n'est pas un état de la ligne d'une table simple, et la case porte
+    // déjà la sélection.
     <tr
       ref={rowRef}
-      aria-selected={selected}
       className={cn('border-b border-line last:border-b-0', selected && 'bg-plum-soft')}
     >
-      <td className="px-3 py-2.5">
-        <input
-          type="checkbox"
-          checked={selected}
-          onChange={onToggle}
-          aria-label={`Select ${comparison.name}`}
-          className="h-4 w-4 accent-[var(--gl-plum)]"
-        />
-      </td>
+      {selectable && (
+        <td className="px-3 py-2.5">
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={onToggle}
+            aria-label={`Select ${comparison.name}`}
+            className="h-4 w-4 accent-[var(--gl-plum)]"
+          />
+        </td>
+      )}
       <th scope="row" className="px-3 py-2.5 text-left font-medium">
         <Link
           href={studyComparisonHref(projectId, comparison, analysisId)}

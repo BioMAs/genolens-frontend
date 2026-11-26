@@ -116,13 +116,16 @@ function routeApi() {
 
 const onCompare = jest.fn();
 
-function renderTable(thresholds: VolcanoThresholds = DEFAULT_THRESHOLDS) {
+function renderTable(
+  thresholds: VolcanoThresholds = DEFAULT_THRESHOLDS,
+  rows: ComparisonSummary[] = comparisons
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <StudyComparisonsTable
         projectId="p1"
-        comparisons={comparisons}
+        comparisons={rows}
         thresholds={thresholds}
         onCompare={onCompare}
       />
@@ -264,15 +267,63 @@ describe('StudyComparisonsTable — ticking to compare', () => {
     ]);
   });
 
-  it('marks a ticked row as selected, and forgets it when unticked', async () => {
+  it('marks a ticked row as selected by its checkbox, and forgets it when unticked', async () => {
     const user = userEvent.setup();
     renderTable();
     const box = screen.getByRole('checkbox', { name: 'Select KO_vs_WT' });
     await user.click(box);
-    expect(screen.getByRole('row', { name: /KO_vs_WT/ })).toHaveAttribute('aria-selected', 'true');
+    expect(box).toBeChecked();
+    expect(screen.getByRole('row', { name: /KO_vs_WT/ })).toHaveClass('bg-plum-soft');
     await user.click(box);
-    expect(screen.getByRole('row', { name: /KO_vs_WT/ })).toHaveAttribute('aria-selected', 'false');
+    expect(box).not.toBeChecked();
+    expect(screen.getByRole('row', { name: /KO_vs_WT/ })).not.toHaveClass('bg-plum-soft');
     expect(screen.queryByRole('button', { name: 'Compare' })).not.toBeInTheDocument();
+  });
+
+  // R88 : `aria-selected` n'est pas un état de la ligne d'une table simple ; la case porte déjà la
+  // sélection, et un lecteur d'écran lirait deux fois la même chose.
+  it('does not put aria-selected on a row of a plain table', async () => {
+    const user = userEvent.setup();
+    renderTable();
+    await user.click(screen.getByRole('checkbox', { name: 'Select KO_vs_WT' }));
+
+    for (const row of screen.getAllByRole('row')) {
+      expect(row).not.toHaveAttribute('aria-selected');
+    }
+  });
+});
+
+// R88 : comparer demande deux comparaisons. Une étude qui n'en a qu'une n'offre pas de case, dont
+// la barre dirait « Tick one more to compare » sans que personne puisse la satisfaire.
+describe('StudyComparisonsTable — a study with fewer than two comparisons (R88)', () => {
+  it('shows no select column, no checkbox and no selection bar for one comparison', () => {
+    renderTable(DEFAULT_THRESHOLDS, [comparisons[0]]);
+
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Comparison',
+      'Up',
+      'Down',
+      'Share up and down',
+      'Leading process',
+      'Replicates',
+    ]);
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Compare' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Tick one more to compare')).not.toBeInTheDocument();
+    // La ligne, elle, reste : son lien mène toujours à la lecture.
+    expect(screen.getByRole('link', { name: 'KO_vs_WT' })).toHaveAttribute(
+      'href',
+      '/projects/p1/comparisons/KO_vs_WT?datasetId=deg-1'
+    );
+  });
+
+  it('brings the select column back with a second comparison', () => {
+    const { unmount } = renderTable(DEFAULT_THRESHOLDS, [comparisons[0]]);
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    unmount();
+
+    renderTable();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(2);
   });
 });
 
