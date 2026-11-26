@@ -4,7 +4,8 @@
  * Ce qu'on sait d'une étude au-delà de ses comparaisons, en quatre volets repliés.
  *
  * - **Samples and design** : les groupes, leurs réplicats et leurs lots (la feuille
- *   d'échantillons), l'ACP de chaque analyse prête, et les fichiers de données de l'étude avec
+ *   d'échantillons), l'ACP (ou l'UMAP, comme sur la page d'analyse) de chaque analyse prête, et
+ *   les fichiers de données de l'étude avec
  *   leur type et leur état, comme l'onglet Datasets les listait, avec le lien `Upload`.
  * - **Method and quality** : un bloc par analyse prête (ses paramètres, son contrôle qualité,
  *   ce que montrait la page d'analyse) et, pour chaque jeu DEG, « Reprocess DEG » — parti de la
@@ -22,8 +23,10 @@ import { useId, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Upload } from 'lucide-react';
 import { buttonClasses } from '@/components/ui/button';
+import { cn } from '@/lib/cn';
 import { Dot } from '@/components/ui/dot';
 import PCAPlot from '@/components/PCAPlot';
+import UMAPPlot from '@/components/UMAPPlot';
 import PreprocessingResults from '@/components/analyses/PreprocessingResults';
 import BookmarkManager from '@/components/BookmarkManager';
 import GeneListManager from '@/components/GeneListManager';
@@ -180,12 +183,7 @@ function SamplesAndDesign({
       {pcas.length > 0 && (
         <PanelSection title="Sample structure">
           {pcas.map(({ analysis, vst, samples }) => (
-            <figure key={analysis.id} className="space-y-2">
-              <PCAPlot dataset={vst} metadataDataset={samples} />
-              <figcaption className="text-caption text-muted">
-                {`${analysis.name}: samples placed by their normalized expression, before any test. Samples of one group should sit together.`}
-              </figcaption>
-            </figure>
+            <SampleStructure key={analysis.id} analysis={analysis} vst={vst} samples={samples} />
           ))}
         </PanelSection>
       )}
@@ -221,6 +219,59 @@ function SamplesAndDesign({
         )}
       </PanelSection>
     </div>
+  );
+}
+
+const PROJECTIONS = [
+  { value: 'pca', label: 'PCA' },
+  { value: 'umap', label: 'UMAP' },
+] as const;
+
+/**
+ * La structure des échantillons d'une analyse : l'ACP de sa matrice normalisée, ou son UMAP,
+ * comme la page d'analyse les proposait. L'UMAP, calculée à la demande, n'est montée que choisie.
+ */
+function SampleStructure({
+  analysis,
+  vst,
+  samples,
+}: {
+  analysis: SelfServiceAnalysis;
+  vst: Dataset;
+  samples: Dataset | undefined;
+}) {
+  const [projection, setProjection] = useState<'pca' | 'umap'>('pca');
+  return (
+    <figure className="space-y-2">
+      <div
+        role="group"
+        aria-label={`Projection, ${analysis.name}`}
+        className="inline-flex gap-1 rounded-control border border-line p-1"
+      >
+        {PROJECTIONS.map(({ value, label }) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={projection === value}
+            onClick={() => setProjection(value)}
+            className={cn(
+              'rounded-control px-2.5 py-1 text-caption font-semibold',
+              projection === value ? 'bg-plum-soft text-plum' : 'text-secondary hover:bg-hover'
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {projection === 'pca' ? (
+        <PCAPlot dataset={vst} metadataDataset={samples} />
+      ) : (
+        <UMAPPlot dataset={vst} metadataDataset={samples} />
+      )}
+      <figcaption className="text-caption text-muted">
+        {`${analysis.name}: samples placed by their normalized expression, before any test. Samples of one group should sit together.`}
+      </figcaption>
+    </figure>
   );
 }
 

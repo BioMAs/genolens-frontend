@@ -46,6 +46,7 @@ function mockStub(testId: string) {
   };
 }
 jest.mock('@/components/PCAPlot', () => ({ __esModule: true, default: mockStub('pca-plot') }));
+jest.mock('@/components/UMAPPlot', () => ({ __esModule: true, default: mockStub('umap-plot') }));
 jest.mock('@/components/ProjectHistory', () => ({ __esModule: true, default: mockStub('project-history') }));
 jest.mock('@/components/BookmarkManager', () => ({ __esModule: true, default: mockStub('bookmarks') }));
 jest.mock('@/components/GeneListManager', () => ({ __esModule: true, default: mockStub('gene-lists') }));

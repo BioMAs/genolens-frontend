@@ -36,6 +36,7 @@ function mockStub(testId: string) {
   };
 }
 jest.mock('@/components/PCAPlot', () => ({ __esModule: true, default: mockStub('pca-plot') }));
+jest.mock('@/components/UMAPPlot', () => ({ __esModule: true, default: mockStub('umap-plot') }));
 jest.mock('@/components/ProjectHistory', () => ({ __esModule: true, default: mockStub('project-history') }));
 jest.mock('@/components/BookmarkManager', () => ({ __esModule: true, default: mockStub('bookmarks') }));
 jest.mock('@/components/GeneListManager', () => ({ __esModule: true, default: mockStub('gene-lists') }));
@@ -248,6 +249,20 @@ describe('StudyPanels — Samples and design', () => {
     expect(props.dataset.id).toBe('vst-1');
     expect(props.metadataDataset.id).toBe('samples-1');
     expect(screen.getAllByTestId('pca-plot')).toHaveLength(1);
+  });
+
+  it('offers the UMAP of the same matrix, as the analysis page did, mounted only when chosen', async () => {
+    const user = userEvent.setup();
+    renderPanels();
+    const panel = await open('Samples and design');
+    await waitFor(() => expect(screen.getByTestId('pca-plot')).toBeInTheDocument());
+    expect(screen.queryByTestId('umap-plot')).not.toBeInTheDocument();
+    expect(panel.getByRole('button', { name: 'PCA' })).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(panel.getByRole('button', { name: 'UMAP' }));
+    expect(propsOf('umap-plot').dataset.id).toBe('vst-1');
+    expect(propsOf('umap-plot').metadataDataset.id).toBe('samples-1');
+    expect(screen.queryByTestId('pca-plot')).not.toBeInTheDocument();
   });
 
   it('lists the data files with their type and status, and an Upload link (R62)', async () => {
