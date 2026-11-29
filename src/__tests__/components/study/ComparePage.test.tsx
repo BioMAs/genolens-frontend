@@ -326,8 +326,8 @@ describe('Comparer — moins de deux comparaisons valides', () => {
     expect(await screen.findByText('Pick two comparisons to compare.')).toBeInTheDocument();
     expect(first()).toHaveDisplayValue('Choose a comparison');
     expect(second()).toHaveDisplayValue('Choose a comparison');
-    expect(screen.queryByTestId('venn')).not.toBeInTheDocument();
     expect(scatterCalls()).toHaveLength(0);
+    expect(mockApi.post).not.toHaveBeenCalled();
   });
 
   it('keeps the one comparison it has, and asks for the other', async () => {
@@ -374,6 +374,119 @@ describe('Comparer — moins de deux comparaisons valides', () => {
     expect(await screen.findByText(/at least two comparisons/)).toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Back to the study/ })).toHaveAttribute('href', '/projects/p1');
+  });
+});
+
+describe('Comparer — le Venn depuis une page vide (R84)', () => {
+  const studyLine = 'Tick three to five comparisons on the study page to compare them in a Venn diagram.';
+  const sectionTitle = { level: 2, name: 'Three to five comparisons' } as const;
+
+  it('mounts the Venn with no comparison ticked, for a plan that includes it', async () => {
+    renderCompare([]);
+
+    expect(await screen.findByRole('heading', sectionTitle)).toBeInTheDocument();
+    const props = vennProps();
+    // Rien de coché : l'ancienne page Venn s'ouvrait ainsi, et l'analyse attend « Generate ».
+    expect(props.initialSelected).toBeUndefined();
+    expect(props.available).toHaveLength(6);
+    expect(props.pathDatasetId).toBe('deg-1');
+    expect(props.thresholds).toEqual(DEFAULT_THRESHOLDS);
+    expect(mockApi.post).not.toHaveBeenCalled();
+    expect(screen.queryByRole('link', { name: studyLine })).not.toBeInTheDocument();
+  });
+
+  it('gives the Venn the study thresholds', async () => {
+    window.localStorage.setItem('gl-thresholds:p1', JSON.stringify({ padj: 0.01, logfc: 1 }));
+    renderCompare([]);
+
+    await screen.findByTestId('venn');
+    expect(vennProps().thresholds).toEqual({ padj: 0.01, logfc: 1 });
+  });
+
+  it('keeps it beside the two scatter selectors, whatever the scientific module', async () => {
+    profile = { role: 'USER', subscription_plan: 'TEAM', has_scientific_module: false };
+    renderCompare([]);
+
+    await screen.findByTestId('venn');
+    expect(first()).toHaveDisplayValue('Choose a comparison');
+    expect(screen.getByText('Pick two comparisons to compare.')).toBeInTheDocument();
+  });
+
+  it('is there for an admin whatever the plan', async () => {
+    profile = { role: 'ADMIN', subscription_plan: 'STARTER', has_scientific_module: false };
+    renderCompare([]);
+
+    expect(await screen.findByTestId('venn')).toBeInTheDocument();
+  });
+
+  it('is there with one comparison picked and a name the study does not know', async () => {
+    renderCompare(['KO_vs_WT', 'Ghost_vs_WT']);
+
+    expect(await screen.findByRole('heading', sectionTitle)).toBeInTheDocument();
+    expect(vennProps().initialSelected).toBeUndefined();
+  });
+
+  it('is a line that links to the study on a plan without it, mounting and fetching nothing', async () => {
+    profile = { role: 'USER', subscription_plan: 'STARTER', has_scientific_module: true };
+    renderCompare([]);
+
+    expect(await screen.findByRole('link', { name: studyLine })).toHaveAttribute('href', '/projects/p1');
+    expect(screen.queryByTestId('venn')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', sectionTitle)).not.toBeInTheDocument();
+    expect(mockApi.post).not.toHaveBeenCalled();
+  });
+
+  it('says the same line when the profile cannot be read, and mounts nothing', async () => {
+    mockApi.get.mockImplementation(async (url: string) => {
+      if (url === '/projects/p1') return { data: { id: 'p1', name: 'Skin Study' } };
+      if (url === '/datasets/project/p1') return { data: datasets };
+      if (url === '/analyses') return { data: { items: [], total: 0 } };
+      throw new Error(`unreachable ${url}`);
+    });
+    renderCompare([]);
+
+    // `useUserProfile` retente une fois, après une seconde : on laisse le temps.
+    expect(await screen.findByRole('link', { name: studyLine }, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.queryByTestId('venn')).not.toBeInTheDocument();
+    expect(mockApi.post).not.toHaveBeenCalled();
+  }, 10000);
+
+  it('mounts nothing and says nothing while the profile is on its way', async () => {
+    let release: (value?: unknown) => void = () => {};
+    profileRequest = new Promise((resolve) => {
+      release = resolve;
+    });
+    renderCompare([]);
+
+    await screen.findByRole('combobox', { name: /First comparison/ });
+    expect(screen.queryByTestId('venn')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: studyLine })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', sectionTitle)).not.toBeInTheDocument();
+
+    release();
+    expect(await screen.findByTestId('venn')).toBeInTheDocument();
+  });
+
+  it('is not added once two or more comparisons are compared', async () => {
+    const { unmount } = renderCompare(['KO_vs_WT', 'HET_vs_WT']);
+    await plot();
+    expect(screen.queryByRole('heading', sectionTitle)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('venn')).not.toBeInTheDocument();
+    unmount();
+
+    renderCompare(['KO_vs_WT', 'HET_vs_WT', SPACED]);
+    await screen.findByTestId('venn');
+    expect(screen.queryByRole('heading', sectionTitle)).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('venn')).toHaveLength(1);
+  });
+
+  it('is not offered in a study with fewer than two comparisons', async () => {
+    datasets = [degDataset('deg-1', 'Analysis A', ['KO_vs_WT'])];
+    renderCompare([]);
+
+    expect(await screen.findByText(/at least two comparisons/)).toBeInTheDocument();
+    expect(screen.queryByTestId('venn')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: studyLine })).not.toBeInTheDocument();
   });
 });
 

@@ -18,10 +18,12 @@
  *     Les chiffres et le nuage lisent la même réponse (`useContrastScatter`) : une requête. Sans le
  *     module scientifique mais avec un plan qui inclut la multi-comparaison, c'est le Venn à deux
  *     ensembles, ouvert avec elles cochées, comme l'ancienne page Venn le permettait (R81) ;
- *   - trois à cinq : le Venn, ouvert avec elles cochées, et son sélecteur à lui. Au-delà de cinq,
- *     seules les cinq premières comptent ;
+ *   - trois à cinq : le Venn, ouvert avec elles cochées — son analyse part seule au montage —, et
+ *     son sélecteur à lui. Au-delà de cinq, seules les cinq premières comptent ;
  *   - moins de deux : les deux sélecteurs et « Pick two comparisons to compare. ». Un nom que
- *     l'étude ne connaît pas le dit dans son sélecteur.
+ *     l'étude ne connaît pas le dit dans son sélecteur. Dessous, « Three to five comparisons » :
+ *     le Venn ouvert sur rien, à qui a le plan (un ancien lien `/multi-comparison` arrive ici), ou
+ *     une ligne qui renvoie à la table de l'étude à qui ne l'a pas (`VennEntry`).
  *
  * **Deux comparaisons du même nom** (deux analyses d'une étude, dont le pipeline nomme le jeu d'après
  * la comparaison) se distinguent dans les sélecteurs, les axes et la requête par le nom de leur
@@ -42,7 +44,7 @@
  * arrivé, rien n'est monté ni verrouillé.
  */
 
-import { useMemo } from 'react';
+import { useId, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { buttonClasses } from '@/components/ui/button';
@@ -234,6 +236,12 @@ export default function ComparePage({ projectId, names, datasetIds = NO_DATASET_
               </section>
             )}
 
+            {/* Un ancien lien vers le Venn (`/multi-comparison`) arrive ici sans comparaison : le Venn
+                reste à portée, ouvert sur rien. */}
+            {mode === 'pick' && (
+              <VennEntry projectId={projectId} refs={refs} thresholds={thresholds} />
+            )}
+
             {mode !== 'pick' && unresolved.length > 0 && (
               <p className="text-body-sm text-muted">
                 {`Not in this study, left out: ${unresolved.join(', ')}.`}
@@ -313,6 +321,52 @@ function ComparisonSelect({
         ))}
       </select>
     </div>
+  );
+}
+
+/**
+ * Le Venn depuis une page sans comparaison : les anciens liens `/multi-comparison` y arrivent, et
+ * sans lui le Venn n'aurait pour porte que la table de l'étude. Avec un plan qui inclut la
+ * multi-comparaison, la section « Three to five comparisons » monte le Venn sans rien de coché (il
+ * ne demande rien avant son propre « Generate analysis »). Sans ce plan, une ligne renvoie à la
+ * table, et rien n'est monté ni demandé. Tant que le profil n'est pas arrivé, ni l'un ni l'autre.
+ */
+function VennEntry({
+  projectId,
+  refs,
+  thresholds,
+}: {
+  projectId: string;
+  refs: ComparisonRef[];
+  thresholds: VolcanoThresholds;
+}) {
+  const headingId = useId();
+  const { data: profile, isLoading } = useUserProfile();
+  if (isLoading) return null;
+  if (!canUseMultiComparison(profile)) {
+    return (
+      <p className="text-body-sm">
+        <Link
+          href={`/projects/${projectId}`}
+          className="text-secondary underline underline-offset-4 hover:text-primary"
+        >
+          Tick three to five comparisons on the study page to compare them in a Venn diagram.
+        </Link>
+      </p>
+    );
+  }
+  return (
+    <section aria-labelledby={headingId} className="space-y-3">
+      <h2 id={headingId} className="text-title font-semibold text-primary">
+        Three to five comparisons
+      </h2>
+      <MultiComparisonVenn
+        projectId={projectId}
+        pathDatasetId={refs[0].datasetId}
+        comparisons={refs}
+        thresholds={thresholds}
+      />
+    </section>
   );
 }
 
