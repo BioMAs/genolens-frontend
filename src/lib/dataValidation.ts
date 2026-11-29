@@ -112,7 +112,8 @@ function lowSampleIssue(
       detail:
         `${listSamples(names)}. With the default settings the pipeline removes ` +
         `${plural(low.length, 'this sample', 'these samples')} before the analysis. ` +
-        `Check the library, or lower "${setting}" (Advanced mode) in the next step if this depth is expected.`,
+        `Check the library, or lower "${setting}" under Method settings in the Comparisons block ` +
+        `if this depth is expected.`,
       blocking: false,
     };
   }
@@ -122,7 +123,8 @@ function lowSampleIssue(
       title: `At least one sample has fewer than ${fmt(threshold)} ${what}`,
       detail:
         `Lowest value: ${fmt(min)}. With the default settings the pipeline removes such samples ` +
-        `before the analysis. Check the library, or lower "${setting}" (Advanced mode) in the next step.`,
+        `before the analysis. Check the library, or lower "${setting}" under Method settings in the ` +
+        `Comparisons block.`,
       blocking: false,
     };
   }

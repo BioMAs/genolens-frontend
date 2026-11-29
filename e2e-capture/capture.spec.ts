@@ -77,7 +77,5 @@ test('capture the deck screenshots', async ({ page }) => {
   await shootTab(page, '14-skin-effect', /^Skin effect$/i, 6000)
   await shootTab(page, '15-report', /^Report$/i, 6000)
 
-  // La capture du chat IA vit dans capture-ai.spec.ts : elle dépend d'un appel
-  // LLM lent (Modal en scale-to-zero) et doit pouvoir être relancée seule sans
-  // refaire les dix-sept autres.
+  // Pas de capture du chat IA : l'assistant a été retiré de la page de comparaison.
 })
