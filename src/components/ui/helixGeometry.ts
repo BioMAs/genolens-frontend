@@ -6,21 +6,16 @@
  * cosinus de la meme phase. C'est ce qui donne l'illusion de rotation : on ne
  * fait tourner qu'un angle, les brins se croisent d'eux-memes.
  *
- * Chaque barreau est une paire de bases, et chaque paire est une comparaison :
- * la moitie issue du brin A porte les genes sur-exprimes, celle issue du brin B
- * les sous-exprimes, en proportion. Une paire « fantome » est une place encore
- * libre — la prochaine comparaison viendra s'y loger.
+ * Chaque barreau est une paire de bases : la moitie issue du brin A porte les
+ * genes sur-exprimes, celle issue du brin B les sous-exprimes, en proportion.
+ * Sans donnee, la paire est une place libre, partagee a parts egales.
  *
  * Tout est pur et sans DOM : le composant n'a qu'a poser les attributs.
  */
 
 export interface HelixPair {
-  /** Cle stable — `${project_id}::${comparison}` pour une vraie paire. */
-  key: string;
   up: number;
   down: number;
-  /** Place libre : pas de donnees, dessinee en pointille. */
-  ghost?: boolean;
 }
 
 export interface HelixLayout {
@@ -80,7 +75,7 @@ export function layoutFor(width: number, height: number, slots: number): HelixLa
 }
 
 /** Abscisse du barreau `i`, centree dans sa case. */
-export function rungX(layout: HelixLayout, i: number): number {
+function rungX(layout: HelixLayout, i: number): number {
   const usable = layout.width - layout.padX * 2;
   return layout.padX + ((i + 0.5) * usable) / layout.slots;
 }
@@ -92,7 +87,7 @@ function angleAt(layout: HelixLayout, x: number): number {
 }
 
 /** Part « up » d'une paire, dans [0, 1]. Une paire vide se partage a parts egales. */
-export function upShare(pair: Pick<HelixPair, 'up' | 'down'>): number {
+function upShare(pair: HelixPair): number {
   const total = pair.up + pair.down;
   return total > 0 ? pair.up / total : 0.5;
 }
@@ -136,7 +131,7 @@ function strand(layout: HelixLayout, phase: number, sign: 1 | -1, samples: numbe
 export function computeFrame(
   layout: HelixLayout,
   phase: number,
-  pairs: ReadonlyArray<Pick<HelixPair, 'up' | 'down'>>,
+  pairs: ReadonlyArray<HelixPair>,
   samples = 160,
 ): HelixFrame {
   const cy = layout.height / 2;
@@ -167,57 +162,3 @@ export function computeFrame(
     rungs,
   };
 }
-
-/**
- * Phase a atteindre pour presenter le barreau `i` de face, la moitie « up »
- * en haut — choisie au plus pres de la phase courante, pour que la rotation
- * prenne le chemin court.
- */
-export function phaseToFace(layout: HelixLayout, i: number, current: number): number {
-  // sin(theta) = -1 met le brin A en haut (y = cy - R) : la part up se lit en
-  // premier, de haut en bas.
-  const base = -Math.PI / 2 - angleAt(layout, rungX(layout, i));
-  const k = Math.round((current - base) / TAU);
-  return base + k * TAU;
-}
-
-export interface HelixComparison {
-  project_id: string;
-  name: string;
-  deg_up: number;
-  deg_down: number;
-  updated_at?: string | null;
-}
-
-export function pairKey(c: Pick<HelixComparison, 'project_id' | 'name'>): string {
-  return `${c.project_id}::${c.name}`;
-}
-
-/**
- * Les comparaisons, de la plus ancienne a la plus recente, puis les places
- * libres. L'helice se « synthetise » de gauche a droite : la derniere vraie
- * paire est le front de synthese, la premiere place libre la suivante.
- *
- * Au-dela de `slots`, seules les plus recentes restent.
- */
-export function comparisonsToPairs(
-  comparisons: ReadonlyArray<HelixComparison>,
-  slots: number,
-): HelixPair[] {
-  const time = (c: HelixComparison) => (c.updated_at ? new Date(c.updated_at).getTime() : 0);
-  const chronological = [...comparisons].sort((a, b) => time(a) - time(b)).slice(-slots);
-
-  const pairs: HelixPair[] = chronological.map((c) => ({
-    key: pairKey(c),
-    up: Math.max(0, c.deg_up || 0),
-    down: Math.max(0, c.deg_down || 0),
-  }));
-  for (let i = pairs.length; i < slots; i++) {
-    pairs.push({ key: `ghost-${i}`, up: 0, down: 0, ghost: true });
-  }
-  return pairs;
-}
-
-/** Courbes d'animation partagees — decelerations, jamais de rebond. */
-export const easeOutQuint = (t: number) => 1 - Math.pow(1 - t, 5);
-export const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);

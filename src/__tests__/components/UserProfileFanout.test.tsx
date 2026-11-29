@@ -52,7 +52,7 @@ function renderComparisonReaders() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, retryDelay: 0 } },
   });
-  return render(
+  const result = render(
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <AIInterpretationPanel datasetId={DATASET_ID} comparisonName={COMPARISON} />
@@ -60,6 +60,7 @@ function renderComparisonReaders() {
       </ThemeProvider>
     </QueryClientProvider>,
   );
+  return { ...result, queryClient };
 }
 
 const profileCalls = () => mockApi.get.mock.calls.filter(([url]) => url === '/users/me');
@@ -108,10 +109,16 @@ describe('profile readers on the comparison page', () => {
   it('keeps the previous fallbacks when /users/me fails', async () => {
     serveGets(() => Promise.reject(new Error('500')));
 
-    renderComparisonReaders();
+    const { queryClient } = renderComparisonReaders();
+
+    // The barrier is the failure itself: a pending profile also leaves the radar locked and the
+    // panel hidden, so asserting before the query has errored would pass without ever taking the
+    // failure path (with `/users/me` pending forever, this wait times out).
+    await waitFor(() =>
+      expect(queryClient.getQueryState(['userProfile'])?.status).toBe('error'),
+    );
 
     // The radar locks AI, the panel stays hidden.
-    await waitFor(() => expect(profileCalls()).toHaveLength(1));
     expect(await screen.findByRole('button', { name: /AI Select/ })).toBeDisabled();
     expect(screen.queryByText('AI Biological Interpretation')).not.toBeInTheDocument();
   });

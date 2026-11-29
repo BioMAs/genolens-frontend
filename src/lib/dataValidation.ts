@@ -198,7 +198,7 @@ export function buildValidationReport({
       title: `The "${conditionColumn}" column is not in the sample sheet`,
       detail:
         `Your comparisons were built on the "${conditionColumn}" column, and the analysis stops ` +
-        `if the sample sheet does not have it. ${header} Go back and build the comparisons again ` +
+        `if the sample sheet does not have it. ${header} Build the comparisons again ` +
         `on the current sample sheet.`,
       blocking: false,
     });
@@ -209,7 +209,7 @@ export function buildValidationReport({
       detail:
         `With an uploaded contrast file, the pipeline looks for a column named condition, ` +
         `group, groupe, treatment or genotype (any case) and stops without one. ${header} ` +
-        `Go back and build the comparisons in the wizard on the column holding the ` +
+        `Build the comparisons in the Comparisons block on the column holding the ` +
         `experimental groups, or rename that column and upload the sheet again.`,
       blocking: false,
     });

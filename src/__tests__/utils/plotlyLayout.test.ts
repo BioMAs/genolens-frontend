@@ -1,10 +1,9 @@
 import {
-  buildPlotlyConfig,
   buildPlotlyLayout,
   mergePlotlyLayout,
   withDemoImageExport,
 } from '@/utils/plotlyLayout';
-import type { ModeBarButton } from 'plotly.js';
+import type { Config, ModeBarButton } from 'plotly.js';
 import type { ChartTheme } from '@/utils/chartTheme';
 import { getPalette } from '@/utils/chartPalettes';
 
@@ -193,7 +192,13 @@ describe('withDemoImageExport — export image d’un compte demo', () => {
    * canvas passe par `Plotly.toImage`, que jsdom ne peut pas executer ; ce qui
    * se verifie ici est la configuration produite.
    */
-  const base = buildPlotlyConfig({ filename: 'volcano_A_vs_B' });
+  const base: Partial<Config> = {
+    displayModeBar: true,
+    displaylogo: false,
+    responsive: true,
+    modeBarButtonsToRemove: ['select2d', 'lasso2d'],
+    toImageButtonOptions: { format: 'png', filename: 'volcano_A_vs_B', height: 600, width: 900, scale: 2 },
+  };
 
   it('rend la configuration INCHANGEE hors compte demo — meme reference', () => {
     expect(withDemoImageExport(base, false, 'volcano')).toBe(base);

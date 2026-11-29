@@ -130,6 +130,9 @@ describe('sample sheet columns', () => {
   it('warns when no condition column is recognised (uploaded contrast file)', () => {
     const r = report(sheet(CLEAN_ROWS, ['sample', 'cohort']));
     expect(r.issues.map(i => i.id)).toEqual(['no-condition-column']);
+    // The advice points at the block of the one-page new analysis, not at a wizard that is gone.
+    expect(r.issues[0].detail).toContain('Build the comparisons in the Comparisons block');
+    expect(r.issues[0].detail).not.toMatch(/wizard/i);
   });
 
   it('recognises "groupe" and "name", like the pipeline', () => {

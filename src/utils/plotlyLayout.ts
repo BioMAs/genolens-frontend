@@ -165,27 +165,6 @@ function defaultColorway(theme: ChartTheme): string[] {
   return getPalette('standard', theme.mode ?? 'light').categorical;
 }
 
-export function buildPlotlyConfig(opts: {
-  filename: string;
-  interactive?: boolean;
-}): Partial<Config> {
-  return {
-    displayModeBar: true,
-    displaylogo: false,
-    responsive: true,
-    // `select2d` et `lasso2d` ne servent qu'aux traces ou une selection a un
-    // sens — le nuage de volcan. Ailleurs ils encombrent la barre d'outils.
-    modeBarButtonsToRemove: opts.interactive ? [] : ['select2d', 'lasso2d'],
-    toImageButtonOptions: {
-      format: 'png',
-      filename: opts.filename,
-      height: 600,
-      width: 900,
-      scale: 2,
-    },
-  };
-}
-
 /**
  * Icone appareil photo de Plotly (`Plotly.Icons.camera`), recopiee telle
  * quelle : l'importer chargerait Plotly au niveau du module, donc dans le rendu

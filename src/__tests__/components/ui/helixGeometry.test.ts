@@ -1,73 +1,11 @@
 /**
- * L'helice de donnees : la geometrie et la traduction des comparaisons en
- * paires de bases.
+ * L'helice de donnees : la geometrie que l'etat vide dessine, calculee sans DOM.
  *
  * Teste sans DOM, parce que c'est la que vivent les erreurs qui ne se voient
- * pas a l'oeil : une paire « up » dessinee du mauvais cote, une rotation qui
- * prend le chemin long, une comparaison recente qui tombe hors de l'helice.
+ * pas a l'oeil : une paire « up » dessinee du mauvais cote, un barreau qui
+ * sort de la largeur utile, un brin qui n'a pas de face arriere.
  */
-import {
-  comparisonsToPairs,
-  computeFrame,
-  layoutFor,
-  pairKey,
-  phaseToFace,
-  rungX,
-  upShare,
-} from '@/components/ui/helixGeometry';
-
-const cmp = (name: string, up: number, down: number, updated_at: string, project_id = 'p1') => ({
-  project_id,
-  name,
-  deg_up: up,
-  deg_down: down,
-  updated_at,
-});
-
-describe('comparisonsToPairs', () => {
-  it('orders the pairs oldest to newest, then pads with free slots', () => {
-    const pairs = comparisonsToPairs(
-      [cmp('B', 1, 1, '2026-10-02T00:00:00Z'), cmp('A', 1, 1, '2026-10-01T00:00:00Z')],
-      4,
-    );
-    expect(pairs.map((p) => p.key)).toEqual(['p1::A', 'p1::B', 'ghost-2', 'ghost-3']);
-    expect(pairs.filter((p) => p.ghost)).toHaveLength(2);
-  });
-
-  it('keeps only the most recent comparisons when there are more than slots', () => {
-    const pairs = comparisonsToPairs(
-      [
-        cmp('old', 1, 1, '2026-01-01T00:00:00Z'),
-        cmp('mid', 1, 1, '2026-06-01T00:00:00Z'),
-        cmp('new', 1, 1, '2026-10-01T00:00:00Z'),
-      ],
-      2,
-    );
-    expect(pairs.map((p) => p.key)).toEqual(['p1::mid', 'p1::new']);
-  });
-
-  it('never draws a negative half', () => {
-    const [pair] = comparisonsToPairs([cmp('X', -5, 3, '2026-10-01T00:00:00Z')], 1);
-    expect(pair.up).toBe(0);
-    expect(pair.down).toBe(3);
-  });
-
-  it('keys a pair by project AND comparison — the same name exists in many projects', () => {
-    expect(pairKey({ project_id: 'p1', name: 'KO_vs_WT' })).not.toBe(
-      pairKey({ project_id: 'p2', name: 'KO_vs_WT' }),
-    );
-  });
-});
-
-describe('upShare', () => {
-  it('is the up proportion of the response', () => {
-    expect(upShare({ up: 300, down: 100 })).toBe(0.75);
-  });
-
-  it('splits an empty pair evenly rather than dividing by zero', () => {
-    expect(upShare({ up: 0, down: 0 })).toBe(0.5);
-  });
-});
+import { computeFrame, layoutFor } from '@/components/ui/helixGeometry';
 
 describe('computeFrame', () => {
   const layout = layoutFor(600, 200, 12);
@@ -87,6 +25,14 @@ describe('computeFrame', () => {
     }
   });
 
+  it('splits an empty pair evenly rather than dividing by zero', () => {
+    const frame = computeFrame(layout, 0.4, Array.from({ length: 12 }, () => ({ up: 0, down: 0 })));
+    for (const r of frame.rungs) {
+      expect(Number.isFinite(r.ySplit)).toBe(true);
+      expect(r.ySplit).toBeCloseTo((r.yA + r.yB) / 2, 6);
+    }
+  });
+
   it('keeps every rung inside the usable width', () => {
     const frame = computeFrame(layout, 0, []);
     expect(frame.rungs[0].x).toBeGreaterThan(layout.padX);
@@ -99,25 +45,5 @@ describe('computeFrame', () => {
       expect(s.front).toMatch(/^M/);
       expect(s.back).toMatch(/^M/);
     }
-  });
-});
-
-describe('phaseToFace', () => {
-  const layout = layoutFor(600, 200, 12);
-
-  it('turns the chosen rung face-on, up half on top', () => {
-    for (const i of [0, 5, 11]) {
-      const phase = phaseToFace(layout, i, 0);
-      const r = computeFrame(layout, phase, []).rungs[i];
-      expect(r.face).toBeCloseTo(1, 6);
-      expect(r.yA).toBeLessThan(r.yB); // brin A (up) en haut
-      expect(r.x).toBeCloseTo(rungX(layout, i), 6);
-    }
-  });
-
-  it('takes the short way round from the current phase', () => {
-    const current = 40;
-    const phase = phaseToFace(layout, 3, current);
-    expect(Math.abs(phase - current)).toBeLessThanOrEqual(Math.PI);
   });
 });

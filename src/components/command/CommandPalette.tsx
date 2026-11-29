@@ -220,13 +220,14 @@ function CommandPaletteDialog() {
 
   return (
     <div
-      /* z-10003 et non z-100 : le bandeau de licence monte a z-9999, et une
-         modale recouverte par une banniere n'est plus une modale. Les boites
-         (`ui/dialog`) sont a z-10000 ; la fiche de la lecture, modale au-dessus
-         d'une vue agrandie, a z-10001 (voile) et z-10002 (panneau) : ⌘K s'ouvre
-         PAR-DESSUS, sinon la palette tiendrait le focus sous le voile. Il
-         n'existe pas d'echelle de z-index dans le produit — c'est une dette, et
-         ces valeurs la rendent visible plutot que de la repartir. */
+      /* z-10003 et non z-100 : une modale recouverte n'est plus une modale (le
+         bandeau de licence, jadis a z-9999, est colle a z-30 sous la barre
+         depuis). Les boites (`ui/dialog`) sont a z-10000 ; la fiche de la
+         lecture, modale au-dessus d'une vue agrandie, a z-10001 (voile) et
+         z-10002 (panneau) : ⌘K s'ouvre PAR-DESSUS, sinon la palette tiendrait le
+         focus sous le voile. Il n'existe pas d'echelle de z-index dans le
+         produit — c'est une dette, et ces valeurs la rendent visible plutot que
+         de la repartir. */
       className="fixed inset-0 z-[10003] flex items-start justify-center p-4 pt-[12vh]"
       role="presentation"
     >

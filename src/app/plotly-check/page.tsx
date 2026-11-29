@@ -69,9 +69,9 @@ export default function PlotlyCheckPage() {
       </p>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* 1. DEGBarChart — barres horizontales, couleurs de direction */}
+        {/* 1. Barres des DEG — barres horizontales, couleurs de direction */}
         <Panel
-          title="1 · DEGBarChart"
+          title="1 · Barres des DEG"
           data={[{
             type: 'bar', orientation: 'h',
             x: [2.4, 1.8, 1.1, -1.3, -2.0, -2.7], y: GENES,
@@ -229,12 +229,12 @@ export default function PlotlyCheckPage() {
           }) as Partial<Layout>}
         />
 
-        {/* 8. chat/PlotlyFigure — mise en page HOSTILE, via mergePlotlyLayout */}
+        {/* 8. mergePlotlyLayout — mise en page HOSTILE */}
         <Panel
-          title="8 · chat/PlotlyFigure (mise en page de l’agent)"
+          title="8 · mergePlotlyLayout (mise en page hostile)"
           data={[{ type: 'bar', x: ['A', 'B', 'C'], y: [3, 5, 2] } as Partial<Data> as Data]}
           layout={mergePlotlyLayout(t, {
-            // Ce que l'agent peut emettre, et que la chrome doit ecarter.
+            // Une mise en page arbitraire, que la chrome doit ecarter.
             height: 300,
             paper_bgcolor: 'white',
             plot_bgcolor: '#ffffff',
