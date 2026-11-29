@@ -11,7 +11,7 @@
  * seuils (lus dans l'URL par le vrai `ComparisonSelectionProvider`) sont donc calculés pour de
  * vrai. Les modules lourds et l'en-tête sont des témoins qui affichent leurs propriétés.
  */
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect } from 'react';
@@ -25,7 +25,8 @@ import {
 } from '@/contexts/ComparisonSelectionContext';
 import type { ModuleAccess } from '@/hooks/useModuleAccess';
 import { useVolcanoPoints } from '@/hooks/useVisualizations';
-import { useTopPathways } from '@/hooks/useTopPathways';
+import { useGeneSearch } from '@/hooks/useGeneSearch';
+import { useTopPathways, type TopPathway } from '@/hooks/useTopPathways';
 import { useSavedInterpretation } from '@/hooks/useSavedInterpretation';
 import { useCosmOmicsNova } from '@/hooks/useCosmOmicsNova';
 import api from '@/utils/api';
@@ -97,6 +98,7 @@ jest.mock('@/hooks/useTopPathways', () => ({
   ...jest.requireActual('@/hooks/useTopPathways'),
   useTopPathways: jest.fn(),
 }));
+jest.mock('@/hooks/useGeneSearch', () => ({ useGeneSearch: jest.fn() }));
 jest.mock('@/hooks/useSavedInterpretation', () => ({
   ...jest.requireActual('@/hooks/useSavedInterpretation'),
   useSavedInterpretation: jest.fn(),
@@ -139,6 +141,53 @@ function MockGeneListDeepLink(props: Record<string, unknown>) {
   return <div data-testid="gene-list-deep-link" data-props={JSON.stringify(props)} />;
 }
 
+/**
+ * Une vue agrandie où l'on peut pointer un gène, comme un point du volcano ou une ligne de la table :
+ * le même appel `selectGenes` que ces modules font, sans leur dessin. Des déclarations de fonction,
+ * hissées : les fabriques de `jest.mock` tournent avant les `const` du fichier.
+ */
+function MockPicker({
+  testId,
+  label,
+  source,
+  props,
+}: {
+  testId: string;
+  label: string;
+  source: 'volcano' | 'table';
+  props: Record<string, unknown>;
+}) {
+  const { selectGenes } = useComparisonActions();
+  return (
+    <div data-testid={testId} data-props={JSON.stringify(props)}>
+      <button type="button" onClick={() => selectGenes(['IL6'], source)}>
+        {label}
+      </button>
+    </div>
+  );
+}
+function MockVolcanoPanel(props: Record<string, unknown>) {
+  return <MockPicker testId="volcano-panel" label="Pick IL6 on the volcano" source="volcano" props={props} />;
+}
+/**
+ * La table des gènes : le clic simple (`selectGenes`) et le geste Maj/Cmd-clic (`toggleGene`), les
+ * deux appels que `DEGTable` fait sur une ligne.
+ */
+function MockDegTable(props: Record<string, unknown>) {
+  const { toggleGene } = useComparisonActions();
+  return (
+    <>
+      <MockPicker testId="deg-table" label="Pick IL6 in the table" source="table" props={props} />
+      <button type="button" onClick={() => toggleGene('IL6', 'table')}>
+        Toggle IL6 in the table
+      </button>
+      <button type="button" onClick={() => toggleGene('KRT1', 'table')}>
+        Toggle KRT1 in the table
+      </button>
+    </>
+  );
+}
+
 jest.mock('@/components/reading/ReadingHeader', () => ({
   __esModule: true,
   default: MockReadingHeader,
@@ -151,13 +200,17 @@ jest.mock('@/components/comparison/explorer/SelectionCard', () => ({
   __esModule: true,
   default: mockStub('selection-card'),
 }));
+jest.mock('@/components/comparison/explorer/GeneDetailCard', () => ({
+  __esModule: true,
+  default: mockStub('gene-detail-card'),
+}));
 jest.mock('@/components/report/ReportCustomizationPanel', () => ({
   __esModule: true,
   default: mockStub('report-customization-panel'),
 }));
 jest.mock('@/components/comparison/explorer/VolcanoPanel', () => ({
   __esModule: true,
-  default: mockStub('volcano-panel'),
+  default: MockVolcanoPanel,
 }));
 jest.mock('@/components/comparison/explorer/ThresholdControl', () => ({
   __esModule: true,
@@ -167,7 +220,7 @@ jest.mock('@/components/AIInterpretationPanel', () => ({
   __esModule: true,
   default: mockStub('ai-interpretation-panel'),
 }));
-jest.mock('@/components/DEGTable', () => ({ __esModule: true, default: mockStub('deg-table') }));
+jest.mock('@/components/DEGTable', () => ({ __esModule: true, default: MockDegTable }));
 jest.mock('@/components/ExportMenu', () => ({ __esModule: true, default: mockStub('export-menu') }));
 jest.mock('@/components/comparison/explorer/HeatmapSection', () => ({
   __esModule: true,
@@ -381,6 +434,11 @@ beforeEach(() => {
     scrolled.push(this);
   };
   jest.mocked(useTopPathways).mockReturnValue({ pathways: [], isLoading: false, isError: false });
+  jest.mocked(useGeneSearch).mockReturnValue({
+    data: { results: [], total: 0, query: '' },
+    isLoading: false,
+    isError: false,
+  } as unknown as ReturnType<typeof useGeneSearch>);
   jest.mocked(useSavedInterpretation).mockReturnValue({ text: null, isLoading: false });
   jest
     .mocked(useCosmOmicsNova)
@@ -565,15 +623,6 @@ describe('ReadingPage — the selection', () => {
   /** Une liste enregistrée : son id a la forme que `readGeneListId` accepte. */
   const LIST_ID = '0a1b2c3d-0000-4000-8000-000000000001';
 
-  it('opens the volcano, with the selection card, on a gene of the top genes', async () => {
-    const user = userEvent.setup();
-    renderReading();
-    const genes = within(screen.getByRole('region', { name: 'Which genes matter most?' }));
-    await user.click(genes.getByRole('button', { name: 'IL6' }));
-    expect(window.location.search).toContain('focus=volcano');
-    const dialog = screen.getByRole('dialog', { name: 'Volcano, KO_vs_WT' });
-    expect(within(dialog).getByTestId('selection-card')).toBeInTheDocument();
-  });
 
   it('opens the volcano once a ?geneList= link has selected its genes', () => {
     mockGeneList = { id: LIST_ID, name: 'Saved list', genes: ['IL6', 'KRT1'] };
@@ -596,6 +645,440 @@ describe('ReadingPage — the selection', () => {
     renderReading();
     expect(screen.getByRole('dialog', { name: 'Heatmap, KO_vs_WT' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Volcano, KO_vs_WT' })).not.toBeInTheDocument();
+  });
+});
+
+describe('ReadingPage — the sheet', () => {
+  const genesRegion = () => within(screen.getByRole('region', { name: 'Which genes matter most?' }));
+  const processesRegion = () => within(screen.getByRole('region', { name: 'Which processes move?' }));
+
+  const INFLAMMATION: TopPathway = {
+    id: 'GO:0006954',
+    name: 'Inflammatory response',
+    padj: 1e-8,
+    geneCount: 2,
+    genes: ['IL6', 'KRT1'],
+    direction: 'up',
+  };
+  const withProcess = () =>
+    jest
+      .mocked(useTopPathways)
+      .mockReturnValue({ pathways: [INFLAMMATION], isLoading: false, isError: false });
+
+  it('opens the gene sheet on a gene of the top genes, not the volcano', async () => {
+    const user = userEvent.setup();
+    renderReading();
+    await user.click(genesRegion().getByRole('button', { name: 'IL6' }));
+    const sheet = screen.getByRole('dialog', { name: 'IL6' });
+    expect(within(sheet).getByTestId('gene-detail-card')).toBeInTheDocument();
+    expect(propsOf('gene-detail-card')).toMatchObject({ gene: 'IL6', comparisonName: 'KO_vs_WT' });
+    expect(window.location.search).not.toContain('focus=');
+    expect(screen.queryByRole('dialog', { name: 'Volcano, KO_vs_WT' })).not.toBeInTheDocument();
+  });
+
+  it('opens on load for a ?gene= link, on that gene', () => {
+    setLocation(`${PATH}?gene=IL6`);
+    renderReading();
+    expect(screen.getByRole('dialog', { name: 'IL6' })).toBeInTheDocument();
+    expect(propsOf('gene-detail-card').gene).toBe('IL6');
+  });
+
+  // R42 : la carte des gènes arrive après la page ; le titre de la fiche passe de l'accession au
+  // symbole, c'est le même gène, et le focus qu'on a mis ailleurs n'est pas repris.
+  it('does not take the focus back when the symbol of its gene resolves late', () => {
+    const accession = 'ENSG00000136244';
+    setLocation(`${PATH}?gene=${accession}`);
+    const { refresh } = renderReading({ context: { geneMap: { genes: [accession], nameByGene: {} } } });
+    expect(screen.getByRole('dialog', { name: accession })).toHaveFocus();
+    const elsewhere = screen.getByRole('button', { name: 'All genes' });
+    elsewhere.focus();
+
+    mockContext.mockReturnValue({
+      ...CONTEXT,
+      geneMap: { genes: [accession], nameByGene: { [accession]: 'IL6' } },
+    });
+    refresh();
+    expect(screen.getByRole('dialog', { name: 'IL6' })).toBeInTheDocument();
+    expect(elsewhere).toHaveFocus();
+  });
+
+  it('is not there without a gene or a process in focus', () => {
+    renderReading();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('closes on Escape, hands the focus back to the gene that opened it, and drops ?gene=', async () => {
+    const user = userEvent.setup();
+    renderReading();
+    const gene = genesRegion().getByRole('button', { name: 'IL6' });
+    await user.click(gene);
+    await waitFor(() => expect(window.location.search).toContain('gene=IL6'));
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(gene).toHaveFocus();
+    await waitFor(() => expect(window.location.search).not.toContain('gene='));
+  });
+
+  it('reads the other comparisons of the project for the gene it shows', async () => {
+    setLocation(`${PATH}?gene=IL6`);
+    renderReading();
+    expect(useGeneSearch).toHaveBeenCalledWith({
+      query: 'IL6',
+      projectId: 'p1',
+      limit: 50,
+      enabled: true,
+    });
+  });
+
+  it('opens the process sheet on a bar of the processes, named after it', async () => {
+    withProcess();
+    const user = userEvent.setup();
+    renderReading();
+    await user.click(processesRegion().getByRole('button', { name: /Inflammatory response/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Inflammatory response' });
+    expect(within(sheet).getByText('GO:0006954')).toBeInTheDocument();
+    expect(within(sheet).getByText('2 genes')).toBeInTheDocument();
+    expect(window.location.search).not.toContain('focus=');
+  });
+
+  it('prints on the process sheet the FDR of the bar it was opened from', async () => {
+    withProcess();
+    const user = userEvent.setup();
+    renderReading();
+    await user.click(processesRegion().getByRole('button', { name: /Inflammatory response/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Inflammatory response' });
+    expect(within(sheet).getByText(/FDR/)).toHaveTextContent('FDR 1.0e-8');
+  });
+
+  it('swaps the process for a gene sheet when a gene of the process is clicked', async () => {
+    withProcess();
+    const user = userEvent.setup();
+    renderReading();
+    await user.click(processesRegion().getByRole('button', { name: /Inflammatory response/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Inflammatory response' });
+    await user.click(within(sheet).getByRole('button', { name: 'IL6' }));
+    expect(screen.queryByRole('dialog', { name: 'Inflammatory response' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'IL6' })).toBeInTheDocument();
+    // Une seule fiche à la fois, et le focus reste dans elle.
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByRole('dialog', { name: 'IL6' })).toHaveFocus();
+  });
+
+  it('selects the genes of the process, closes the sheet and opens the volcano with them', async () => {
+    withProcess();
+    const user = userEvent.setup();
+    renderReading();
+    await user.click(processesRegion().getByRole('button', { name: /Inflammatory response/ }));
+    await user.click(screen.getByRole('button', { name: 'Select these genes' }));
+    expect(screen.queryByRole('dialog', { name: 'Inflammatory response' })).not.toBeInTheDocument();
+    expect(window.location.search).toContain('focus=volcano');
+    const dialog = screen.getByRole('dialog', { name: 'Volcano, KO_vs_WT' });
+    expect(within(dialog).getByTestId('selection-card')).toBeInTheDocument();
+    // La sélection nommée d'après la voie : c'est elle que la carte multi-gènes décrit.
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  });
+
+  it('closes the process sheet on Escape, and hands the focus back to the bar that opened it', async () => {
+    withProcess();
+    const user = userEvent.setup();
+    renderReading();
+    const bar = processesRegion().getByRole('button', { name: /Inflammatory response/ });
+    await user.click(bar);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(bar).toHaveFocus();
+  });
+
+  it('is modal above a focus view: the view stays, Escape closes the sheet first and the view next', async () => {
+    const user = userEvent.setup();
+    setLocation(`${PATH}?gene=IL6`);
+    renderReading();
+    // Non modale tant que rien n'est agrandi : la page reste atteignable.
+    expect(screen.getByRole('dialog', { name: 'IL6' })).not.toHaveAttribute('aria-modal', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'All genes' }));
+    expect(screen.getByRole('dialog', { name: 'Genes, KO_vs_WT' })).toBeInTheDocument();
+    const sheet = screen.getByRole('dialog', { name: 'IL6' });
+    expect(sheet).toHaveAttribute('aria-modal', 'true');
+    expect(sheet).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'IL6' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Genes, KO_vs_WT' })).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  // R37 : ⌘K sur un gène de la comparaison qu'on lit pousse le MÊME chemin avec `?gene=` ; Next garde
+  // l'état de la page quand seule la requête change, le fournisseur ne relit donc pas l'URL. La
+  // page suit la valeur de `?gene=` dans l'URL (la précédente est retenue dans une ref, jamais
+  // comparée à l'état : l'écriture différée de l'URL rouvrirait une fiche que le lecteur vient de
+  // fermer).
+  describe('a ?gene= that changes while the page stays (⌘K on the comparison being read)', () => {
+    it('opens the sheet of the gene the URL now names', () => {
+      renderReading();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      act(() => setLocation(`${PATH}?gene=IL6`));
+      expect(screen.getByRole('dialog', { name: 'IL6' })).toBeInTheDocument();
+      expect(propsOf('gene-detail-card').gene).toBe('IL6');
+    });
+
+    it('swaps the sheet when the URL names another gene', () => {
+      setLocation(`${PATH}?gene=IL6`);
+      renderReading();
+      expect(screen.getByRole('dialog', { name: 'IL6' })).toBeInTheDocument();
+      act(() => setLocation(`${PATH}?gene=KRT1`));
+      expect(screen.queryByRole('dialog', { name: 'IL6' })).not.toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: 'KRT1' })).toBeInTheDocument();
+      expect(propsOf('gene-detail-card').gene).toBe('KRT1');
+    });
+
+    it('does not reopen a sheet the reader closed when the URL is rewritten with the same gene', async () => {
+      const user = userEvent.setup();
+      setLocation(`${PATH}?gene=IL6`);
+      renderReading();
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      // L'écriture différée n'a pas encore retiré `?gene=` : une réécriture qui garde le même gène
+      // (un seuil qui bouge) ne change pas la valeur de l'URL, la fiche ne revient pas.
+      act(() => setLocation(`${PATH}?gene=IL6&padj=0.04`));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('opens the sheet again for a gene named after the URL let go of the first one', async () => {
+      const user = userEvent.setup();
+      setLocation(`${PATH}?gene=IL6`);
+      renderReading();
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(window.location.search).not.toContain('gene='));
+      act(() => setLocation(`${PATH}?gene=IL6`));
+      expect(screen.getByRole('dialog', { name: 'IL6' })).toBeInTheDocument();
+    });
+
+    // L'écriture différée de l'URL met `?gene=` au gène regardé : ce n'est pas une navigation, et la
+    // rejouer comme telle réduirait une sélection de plusieurs gènes au seul gène regardé.
+    it('does not take the echo of its own URL write for a navigation', async () => {
+      const user = userEvent.setup();
+      setLocation(`${PATH}?focus=table`);
+      renderReading();
+      await user.click(screen.getByRole('button', { name: 'Toggle IL6 in the table' }));
+      await user.click(screen.getByRole('button', { name: 'Toggle KRT1 in the table' }));
+      await waitFor(() => expect(window.location.search).toContain('gene=KRT1'));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      // Deux gènes sélectionnés : aucune fiche, ni avant l'écho ni après.
+      expect(screen.queryByRole('dialog', { name: /^(IL6|KRT1)$/ })).not.toBeInTheDocument();
+    });
+  });
+
+  // R39 : « Select these genes » ferme la fiche, qui lâche la voie regardée, puis le volcano se ferme :
+  // la voie ne survit que comme la sélection nommée d'après elle. La vue du score de signature
+  // doit y puiser, sinon le chemin « voie → score de signature » de la lecture précédente est perdu.
+  describe('from a process to the signature score', () => {
+    const selectProcessThenCloseVolcano = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(processesRegion().getByRole('button', { name: /Inflammatory response/ }));
+      await user.click(screen.getByRole('button', { name: 'Select these genes' }));
+      expect(screen.getByRole('dialog', { name: 'Volcano, KO_vs_WT' })).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    };
+
+    it('seeds the signature view with the genes of the process that was selected, once the volcano is closed', async () => {
+      withProcess();
+      const user = userEvent.setup();
+      renderReading();
+      await selectProcessThenCloseVolcano(user);
+      await user.click(screen.getByRole('button', { name: 'Score samples' }));
+      const view = screen.getByRole('dialog', { name: 'Signature score, KO_vs_WT' });
+      expect(within(view).getByTestId('signature-score-panel')).toBeInTheDocument();
+      expect(propsOf('signature-score-panel')).toMatchObject({
+        initialGenes: ['IL6', 'KRT1'],
+        initialLabel: 'Inflammatory response',
+      });
+    });
+
+    it('seeds nothing from a selection that did not come from a process', async () => {
+      const user = userEvent.setup();
+      renderReading();
+      await user.click(genesRegion().getByRole('button', { name: 'IL6' }));
+      await user.keyboard('{Escape}');
+      await user.click(screen.getByRole('button', { name: 'Score samples' }));
+      const props = propsOf('signature-score-panel');
+      expect(props.initialGenes).toBeUndefined();
+      expect(props.initialLabel).toBeUndefined();
+    });
+
+    it('still seeds it from the process in focus when its sheet is open under the view', async () => {
+      withProcess();
+      const user = userEvent.setup();
+      renderReading();
+      await user.click(processesRegion().getByRole('button', { name: /Inflammatory response/ }));
+      await user.click(screen.getByRole('button', { name: 'Score samples' }));
+      expect(propsOf('signature-score-panel')).toMatchObject({
+        initialGenes: ['IL6', 'KRT1'],
+        initialLabel: 'Inflammatory response',
+      });
+    });
+  });
+
+  // R41 (étend R31) : la fiche d'un gène ne s'ouvre que pour un gène seul. Maj/Cmd-clic construit une
+  // sélection : à chaque gène ajouté, une fiche modale et son voile couvriraient la table.
+  describe('building a selection with the toggle gesture', () => {
+    it('opens the sheet for the first gene, then none once the selection holds two', async () => {
+      const user = userEvent.setup();
+      setLocation(`${PATH}?focus=table`);
+      renderReading();
+      await user.click(screen.getByRole('button', { name: 'Toggle IL6 in the table' }));
+      expect(screen.getByRole('dialog', { name: 'IL6' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Toggle KRT1 in the table' }));
+      expect(screen.queryByRole('dialog', { name: 'IL6' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: 'KRT1' })).not.toBeInTheDocument();
+      expect(screen.getAllByRole('dialog')).toHaveLength(1);
+      expect(screen.getByRole('dialog', { name: 'Genes, KO_vs_WT' })).toBeInTheDocument();
+    });
+
+    it('opens no sheet for a gene added after the first one was closed', async () => {
+      const user = userEvent.setup();
+      setLocation(`${PATH}?focus=table`);
+      renderReading();
+      await user.click(screen.getByRole('button', { name: 'Toggle IL6 in the table' }));
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog', { name: 'IL6' })).not.toBeInTheDocument();
+      // La sélection garde IL6 : en ajouter un autre en fait deux, et la fiche ne revient pas.
+      await user.click(screen.getByRole('button', { name: 'Toggle KRT1 in the table' }));
+      expect(screen.queryByRole('dialog', { name: /^(IL6|KRT1)$/ })).not.toBeInTheDocument();
+    });
+
+    it('still opens the sheet for a plain click on a gene, whatever was selected before', async () => {
+      const user = userEvent.setup();
+      setLocation(`${PATH}?focus=table`);
+      renderReading();
+      await user.click(screen.getByRole('button', { name: 'Toggle IL6 in the table' }));
+      await user.click(screen.getByRole('button', { name: 'Toggle KRT1 in the table' }));
+      expect(screen.queryByRole('dialog', { name: /^(IL6|KRT1)$/ })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Pick IL6 in the table' }));
+      expect(screen.getByRole('dialog', { name: 'IL6' })).toBeInTheDocument();
+    });
+  });
+
+  // R35 : l'ouverture d'une vue sous une fiche ouverte ne doit pas faire perdre le focus. La fermeture
+  // de la fiche (cachée par le volcano) rendait le focus à la boîte fraîchement montée, qui retenait
+  // alors son propre panneau comme point de retour : à la fermeture, le focus tombait sur le corps.
+  it('gives the focus back to the button that opened the volcano, with a sheet open under it', async () => {
+    const user = userEvent.setup();
+    setLocation(`${PATH}?gene=IL6`);
+    renderReading();
+    expect(screen.getByRole('dialog', { name: 'IL6' })).toBeInTheDocument();
+    const opener = screen.getByRole('button', { name: 'Open the volcano' });
+    await user.click(opener);
+    expect(screen.getByRole('dialog', { name: 'Volcano, KO_vs_WT' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+  });
+
+  // R31 : la vue volcano a sa propre carte de sélection, la fiche ne la double pas.
+  describe('over the volcano view', () => {
+    const LIST_ID = '0a1b2c3d-0000-4000-8000-000000000001';
+
+    it('opens no sheet for a gene picked while the volcano is open: its selection card shows it', async () => {
+      const user = userEvent.setup();
+      setLocation(`${PATH}?focus=volcano`);
+      renderReading();
+      // Le chapitre des comptes monte aussi un volcano : on pointe celui de la vue agrandie.
+      const view = within(screen.getByRole('dialog', { name: 'Volcano, KO_vs_WT' }));
+      await user.click(view.getByRole('button', { name: 'Pick IL6 on the volcano' }));
+      expect(view.getByTestId('selection-card')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: 'IL6' })).not.toBeInTheDocument();
+      expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    });
+
+    it('opens the sheet, modal on top, for the same pick in another view', async () => {
+      const user = userEvent.setup();
+      setLocation(`${PATH}?focus=table`);
+      renderReading();
+      await user.click(screen.getByRole('button', { name: 'Pick IL6 in the table' }));
+      expect(screen.getByRole('dialog', { name: 'Genes, KO_vs_WT' })).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: 'IL6' })).toHaveAttribute('aria-modal', 'true');
+    });
+
+    it('opens no sheet for a ?gene= link that names the volcano', () => {
+      setLocation(`${PATH}?focus=volcano&gene=IL6`);
+      renderReading();
+      expect(screen.getByRole('dialog', { name: 'Volcano, KO_vs_WT' })).toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: 'IL6' })).not.toBeInTheDocument();
+    });
+
+    // R34 : la vue volcano porte la fiche de ce qu'on y pointe ; la fermer lâche le gène (et la
+    // voie) regardés, sinon la fiche surgirait à la fermeture. La sélection multi-gènes reste.
+    it('does not pop the sheet open when the volcano closes after a pick', async () => {
+      const user = userEvent.setup();
+      setLocation(`${PATH}?focus=volcano`);
+      renderReading();
+      const view = within(screen.getByRole('dialog', { name: 'Volcano, KO_vs_WT' }));
+      await user.click(view.getByRole('button', { name: 'Pick IL6 on the volcano' }));
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('lets go of the gene of a ?gene= link when the volcano closes', async () => {
+      const user = userEvent.setup();
+      setLocation(`${PATH}?focus=volcano&gene=IL6`);
+      renderReading();
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await waitFor(() => expect(window.location.search).not.toContain('gene='));
+    });
+
+    it('lets go of the process in focus too, when the volcano opened over its sheet', async () => {
+      withProcess();
+      const user = userEvent.setup();
+      renderReading();
+      await user.click(processesRegion().getByRole('button', { name: /Inflammatory response/ }));
+      expect(screen.getByRole('dialog', { name: 'Inflammatory response' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Open the volcano' }));
+      expect(screen.queryByRole('dialog', { name: 'Inflammatory response' })).not.toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('keeps a multi-gene selection when the volcano closes', async () => {
+      mockGeneList = { id: LIST_ID, name: 'Saved list', genes: ['IL6', 'KRT1'] };
+      setLocation(`${PATH}?geneList=${LIST_ID}`);
+      const user = userEvent.setup();
+      renderReading();
+      expect(screen.getByRole('dialog', { name: 'Volcano, KO_vs_WT' })).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      // L'URL suit la sélection avec un délai : si la liste avait été lâchée, `geneList=` partirait.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      });
+      expect(window.location.search).toContain(`geneList=${LIST_ID}`);
+    });
+
+    it('does not let go of the gene when another view closes', async () => {
+      const user = userEvent.setup();
+      setLocation(`${PATH}?focus=table&gene=IL6`);
+      renderReading();
+      // La fiche modale se ferme d'abord, et lâche le gène : la vue, elle, reste.
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog', { name: 'IL6' })).not.toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: 'Genes, KO_vs_WT' })).toBeInTheDocument();
+    });
+
+    it('hides a sheet that is open when the volcano opens over it', async () => {
+      const user = userEvent.setup();
+      setLocation(`${PATH}?gene=IL6`);
+      renderReading();
+      expect(screen.getByRole('dialog', { name: 'IL6' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Open the volcano' }));
+      expect(screen.getByRole('dialog', { name: 'Volcano, KO_vs_WT' })).toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: 'IL6' })).not.toBeInTheDocument();
+    });
   });
 });
 
