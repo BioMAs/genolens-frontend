@@ -46,10 +46,10 @@ const SCROLL_THRESHOLD = 4;
  * Le contenu est centre dans 1360px (gouttieres de 16px puis 40px), la mesure de
  * la maquette. La barre tient sur UNE ligne a toutes les largeurs, hauteur fixe :
  * c'est la condition pour que `--sticky-top` dise vrai. Sous 60rem le fil
- * d'Ariane et l'aide quittent la barre (le fil se retire, l'aide passe dans le
- * tiroir de `MobileNavToggle`) et « New analysis » ne garde que son icone ; la
- * marque, la recherche, « New analysis » et le compte restent. Le solde IA passe
- * dans le tiroir sous 40rem.
+ * d'Ariane et l'aide quittent la barre (le fil ne laisse que le lien « ← parent »,
+ * l'aide passe dans le tiroir de `MobileNavToggle`) et « New analysis » ne garde
+ * que son icone ; la marque, la recherche, « New analysis » et le compte restent.
+ * Le solde IA passe dans le tiroir sous 40rem.
  *
  * « New analysis » est l'action primaire de la barre : l'aplat prune des boutons
  * pleins (`buttonClasses`), 36px comme les autres controles. UN seul lien de ce
@@ -118,9 +118,10 @@ export default function TopNav({ user, userRole = null }: TopNavProps) {
         </Link>
 
         {/* Le fil d'Ariane de la page, entre la marque et la recherche. Il se retire
-            sous 60rem : la barre n'a pas la place de la marque, de la recherche, de
-            « New analysis » ET d'une piste. */}
-        <PageBreadcrumb className="hidden min-[60rem]:block" />
+            sous 60rem (la barre n'a pas la place de la marque, de la recherche, de
+            « New analysis » ET d'une piste) et laisse alors le seul lien « ← parent »
+            — c'est `PageBreadcrumb` qui tient les deux largeurs. */}
+        <PageBreadcrumb />
 
         {/* `ml-auto` repousse la recherche (et ce qui la suit) a droite ; elle
             grossit jusqu'a 460px, puis c'est l'espace libre qui s'allonge. Sa base

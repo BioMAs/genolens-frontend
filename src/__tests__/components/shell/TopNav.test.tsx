@@ -71,16 +71,19 @@ describe('TopNav — sans destinations', () => {
     }
   });
 
-  it('ne garde, hors fil d’Ariane et tiroir, que deux liens : la marque et « New analysis »', () => {
+  it('ne garde, hors fil d’Ariane et tiroir, que la marque, le lien « retour » (sous 60rem) et « New analysis »', () => {
     // Sur un outil, « Tools » est une miette (elle ramene a /tools) : c'est un
     // repere de chemin, pas une destination de la barre. On ecarte donc le fil.
+    // Le lien « retour » est le parent de cette meme piste, sous 60rem seulement.
     renderAt('/tools/power-analysis');
     const links = within(bar())
       .getAllByRole('link')
       .filter((l) => !l.closest('nav[aria-label="Breadcrumb"]') && !l.closest('.app-drawer'));
-    expect(links.map((l) => l.getAttribute('aria-label') ?? l.textContent)).toEqual([
-      'GenoLens home',
-      'New analysis',
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/dashboard', '/tools', '/new']);
+    expect(links).toEqual([
+      screen.getByRole('link', { name: 'GenoLens home' }),
+      screen.getByRole('link', { name: 'Back to Tools' }),
+      screen.getByRole('link', { name: 'New analysis' }),
     ]);
   });
 
@@ -174,6 +177,119 @@ describe('TopNav — le fil d’Ariane est dans la barre', () => {
     expect(wrapper).toHaveClass('hidden', 'min-[60rem]:block');
     // Il peut se raccourcir (miettes tronquees) : il ne doit jamais pousser la barre sur deux lignes.
     expect(wrapper).toHaveClass('min-w-0');
+  });
+});
+
+/**
+ * Sous 60rem le fil d'Ariane se retire (la barre n'a pas la place de la marque, de
+ * la recherche, de « New analysis » ET d'une piste), et il ne laisse pas un
+ * telephone sans issue : une lecture ouverte depuis un lien partage n'a pas
+ * d'historique, et rien d'autre sur la page ne remonte a l'etude. La barre garde
+ * donc le PARENT de la piste (l'avant-derniere miette), seul, en lien compact
+ * « ← parent » ; la piste entiere revient a partir de 60rem. Une page dont la piste
+ * n'a qu'une miette n'a pas de parent : rien de plus.
+ */
+describe('TopNav — sous 60rem, un moyen de remonter', () => {
+  const READING: Crumb[] = [
+    { label: 'Projects', href: '/projects' },
+    { label: 'Skin atlas', href: '/projects/p1' },
+    { label: 'KO_vs_WT' },
+  ];
+
+  function renderWithCrumbs(pathname: string, crumbs: Crumb[]) {
+    mockPathname = pathname;
+    return render(
+      <BreadcrumbProvider>
+        <DeclaresCrumbs crumbs={crumbs} />
+        <TopNav user={USER} />
+      </BreadcrumbProvider>,
+    );
+  }
+  const backLinks = () => screen.queryAllByRole('link', { name: /^Back to / });
+
+  it('mene d’une lecture a son etude, par un lien nomme', () => {
+    renderWithCrumbs('/projects/p1/comparisons/KO_vs_WT', READING);
+    const back = screen.getByRole('link', { name: 'Back to Skin atlas' });
+    expect(back).toHaveAttribute('href', '/projects/p1');
+    // Dans la barre, ni dans le fil (qui se retire) ni dans le tiroir.
+    expect(bar()).toContainElement(back);
+    expect(back.closest('nav[aria-label="Breadcrumb"]')).toBeNull();
+    expect(back.closest('.app-drawer')).toBeNull();
+  });
+
+  it('mene d’une page Comparer a son etude, avec la piste de la table de routes', () => {
+    renderAt('/projects/p1/compare');
+    expect(screen.getByRole('link', { name: 'Back to Project' })).toHaveAttribute('href', '/projects/p1');
+  });
+
+  it('mene d’une etude a son parent declare', () => {
+    renderWithCrumbs('/projects/p1', [{ label: 'Projects', href: '/projects' }, { label: 'Skin atlas' }]);
+    expect(screen.getByRole('link', { name: 'Back to Projects' })).toHaveAttribute('href', '/projects');
+  });
+
+  it('n’est que le PARENT : l’avant-derniere miette, pas la racine', () => {
+    renderWithCrumbs('/projects/p1/comparisons/KO_vs_WT', READING);
+    expect(backLinks().map((l) => l.getAttribute('href'))).toEqual(['/projects/p1']);
+  });
+
+  it('n’existe pas sur une page dont la piste n’a qu’une miette', () => {
+    const { unmount } = renderAt('/dashboard');
+    expect(backLinks()).toHaveLength(0);
+    unmount();
+
+    renderWithCrumbs('/profile', [{ label: 'Profile' }]);
+    expect(backLinks()).toHaveLength(0);
+  });
+
+  it('n’existe pas quand le parent n’a pas d’adresse', () => {
+    renderWithCrumbs('/x', [{ label: 'Somewhere' }, { label: 'Here' }]);
+    expect(backLinks()).toHaveLength(0);
+  });
+
+  it('n’existe pas quand la page declare une piste vide', () => {
+    renderWithCrumbs('/x', []);
+    expect(backLinks()).toHaveLength(0);
+  });
+
+  it('s’efface a partir de 60rem, ou la piste entiere prend le relais', () => {
+    renderWithCrumbs('/projects/p1/comparisons/KO_vs_WT', READING);
+    expect(screen.getByRole('link', { name: 'Back to Skin atlas' })).toHaveClass('min-[60rem]:hidden');
+    // La piste, elle, est `hidden` en dessous : jamais les deux a l'ecran.
+    expect((breadcrumb().parentElement as HTMLElement)).toHaveClass('hidden', 'min-[60rem]:block');
+  });
+
+  it('garde son nom accessible quand le libelle est masque : fleche seule sous 40rem, libelle des 40rem', () => {
+    renderWithCrumbs('/projects/p1/comparisons/KO_vs_WT', READING);
+    const back = screen.getByRole('link', { name: 'Back to Skin atlas' });
+    // Le nom est un texte `sr-only`, toujours present : masquer le libelle visible ne le retire pas.
+    expect(within(back).getByText('Back to Skin atlas')).toHaveClass('sr-only');
+    expect(back.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    // Le libelle visible : cache sous 40rem, absent de l'arbre d'accessibilite (le nom ne se dit pas deux fois).
+    const label = within(back).getByText('Skin atlas');
+    expect(label).toHaveClass('hidden', 'sm:block');
+    expect(label).toHaveAttribute('aria-hidden', 'true');
+    // Un nom de projet peut etre long : le lien est plafonne et le libelle tronque (une seule ligne,
+    // la barre fait 64px). Pas de `not-sr-only`, qui remettrait `white-space: normal` et ferait
+    // passer un nom long sur plusieurs lignes.
+    expect(back.className).toMatch(/sm:max-w-/);
+    expect(label).toHaveClass('min-w-0', 'truncate');
+    expect(label.className).not.toMatch(/not-sr-only/);
+  });
+
+  it('est une cible de 44px sur un telephone : 36px de bouton, le reste en pseudo-element', () => {
+    renderWithCrumbs('/projects/p1/comparisons/KO_vs_WT', READING);
+    const back = screen.getByRole('link', { name: 'Back to Skin atlas' });
+    expect(back).toHaveClass('h-9', 'w-9');
+    expect(back.className).toMatch(/after:-inset-1\b/);
+  });
+
+  it('ne cree pas de second repere « Breadcrumb » : le lien est un lien, pas une navigation', () => {
+    renderWithCrumbs('/projects/p1/comparisons/KO_vs_WT', READING);
+    expect(screen.getAllByRole('navigation', { name: /breadcrumb/i })).toHaveLength(1);
+    expect(screen.getAllByRole('navigation').map((n) => n.getAttribute('aria-label')).sort()).toEqual([
+      'Breadcrumb',
+      'Menu',
+    ]);
   });
 });
 

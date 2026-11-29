@@ -118,10 +118,10 @@ describe('la ligne du fil d’Ariane', () => {
 
   it('se pose dans la barre : une enveloppe qui peut se raccourcir, sans la mesure ni les gouttières de la page', () => {
     usePathname.mockReturnValue('/docs');
-    render(<PageBreadcrumb className="hidden min-[60rem]:block" />);
+    render(<PageBreadcrumb />);
     const wrapper = screen.getByRole('navigation', { name: /breadcrumb/i }).parentElement as HTMLElement;
     // `min-w-0` : la piste se raccourcit (la derniere miette tronque) au lieu de pousser la barre ;
-    // la classe de l'appelant dit a partir de quelle largeur elle s'affiche.
+    // elle ne s'affiche qu'a partir de 60rem, ou le lien « retour » (le parent) lui cede la place.
     expect(wrapper).toHaveClass('min-w-0', 'hidden', 'min-[60rem]:block');
     // Le fil n'est plus une ligne de `main` : ni la mesure de la page, ni ses gouttieres, ni le 1360px de la barre.
     expect(wrapper.className).not.toMatch(/measure-default|page-gutter|1360|md:px-10|\bpt-/);
