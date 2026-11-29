@@ -315,20 +315,19 @@ describe('comparaisons', () => {
     expect(push).toHaveBeenCalledWith('/projects/p-skin/comparisons/Retinol_vs_Vehicle');
   });
 
-  it('propose les dernieres comparaisons avant toute frappe, six au plus, puis la liste complete', () => {
+  it('propose les dernieres comparaisons avant toute frappe, six au plus, sans lien vers une liste complete', () => {
     comparisons = Array.from({ length: 10 }, (_, i) => comparison(`Contrast_${i}_vs_Ctrl`));
     render(<CommandPalette />);
     const options = comparisonOptions();
-    expect(options).toHaveLength(7);
-    expect(options[6]).toHaveTextContent('All comparisons');
-    fireEvent.click(options[6]);
-    expect(push).toHaveBeenCalledWith('/comparisons');
+    expect(options).toHaveLength(6);
+    // `/comparisons` redirige vers l'accueil depuis le lot 5 : la palette n'y mene plus.
+    expect(screen.queryByText('All comparisons')).not.toBeInTheDocument();
   });
 
-  it('range le groupe entre « Go to » et les actions', () => {
+  it('range le groupe entre le compte et les actions', () => {
     render(<CommandPalette />);
     const headings = Array.from(document.querySelectorAll('.eyebrow')).map((h) => h.textContent);
-    expect(headings).toEqual(['Go to', 'Comparisons', 'Actions']);
+    expect(headings).toEqual(['Tools', 'Account', 'Comparisons', 'Actions']);
   });
 
   it('laisse les genes en tete quand le meme texte trouve un gene ET une comparaison', () => {
@@ -350,19 +349,41 @@ describe('comparaisons', () => {
   });
 });
 
-describe('« Go to » dans la palette', () => {
-  it('propose Home, Projects, Tools et Profile & plan — plus Comparisons ni Documentation', () => {
+describe('les outils dans la palette', () => {
+  const groupLabels = (heading: string) => {
+    const group = screen.getByText(heading, { selector: '.eyebrow' }).parentElement!;
+    return Array.from(group.querySelectorAll('[role="option"]')).map((o) => o.textContent);
+  };
+
+  it('propose les trois outils sous « Tools », puis le profil sous « Account »', () => {
     render(<CommandPalette />);
-    const goTo = screen.getByText('Go to', { selector: '.eyebrow' }).parentElement!;
-    const labels = Array.from(goTo.querySelectorAll('[role="option"]')).map((o) => o.textContent);
-    expect(labels).toEqual(['Home', 'Projects', 'Tools', 'Profile & plan']);
-    expect(screen.queryByRole('option', { name: /^Comparisons$/ })).toBeNull();
-    expect(screen.queryByRole('option', { name: /documentation/i })).toBeNull();
+    expect(groupLabels('Tools')).toEqual(['Power analysis', 'Ontology browser', 'Drug discovery']);
+    expect(groupLabels('Account')).toEqual(['Profile & plan']);
   });
 
-  it('Home ouvre le tableau de bord', () => {
+  it('n’a plus de groupe « Go to », ni Home, Projects, Comparisons ou Documentation', () => {
     render(<CommandPalette />);
-    fireEvent.click(screen.getByRole('option', { name: /^Home/ }));
-    expect(push).toHaveBeenCalledWith('/dashboard');
+    expect(screen.queryByText('Go to', { selector: '.eyebrow' })).toBeNull();
+    for (const name of [/^Home/, /^Projects$/, /^Comparisons$/, /documentation/i]) {
+      expect(screen.queryByRole('option', { name })).toBeNull();
+    }
+  });
+
+  it.each([
+    ['Power analysis', '/tools/power-analysis'],
+    ['Ontology browser', '/tools/ontology'],
+    ['Drug discovery', '/tools/drug-discovery'],
+  ])('« %s » ouvre %s', (label, href) => {
+    render(<CommandPalette />);
+    fireEvent.click(screen.getByRole('option', { name: label }));
+    expect(push).toHaveBeenCalledWith(href);
+  });
+
+  it('trouve « Power analysis » en tapant « power », et Entree l’ouvre', () => {
+    render(<CommandPalette />);
+    type('power');
+    expect(screen.getAllByRole('option')).toHaveLength(1);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter' });
+    expect(push).toHaveBeenCalledWith('/tools/power-analysis');
   });
 });

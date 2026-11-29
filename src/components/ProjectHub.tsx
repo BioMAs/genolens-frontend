@@ -150,7 +150,7 @@ export default function ProjectHub({ projectId }: ProjectHubProps) {
       <PageHeader
         // Enrichit le fil d'Ariane avec le vrai nom : la table de routes ne
         // connait que « Project », elle ne peut pas deviner « Skin Study ».
-        crumbs={[{ label: 'Projects', href: '/projects' }, { label: project.name }]}
+        crumbs={[{ label: 'Home', href: '/dashboard' }, { label: project.name }]}
         title={project.name}
         titleVariant="name"
         description={project.description || undefined}

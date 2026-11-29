@@ -274,7 +274,7 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
   const crumbs =
     studyId && studyName
       ? [
-          { label: 'Projects', href: '/projects' },
+          { label: 'Home', href: '/dashboard' },
           { label: studyName, href: `/projects/${encodeURIComponent(studyId)}` },
           { label: 'New analysis' },
         ]

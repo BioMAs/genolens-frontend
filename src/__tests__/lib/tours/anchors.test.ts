@@ -1,12 +1,12 @@
 /**
  * Les ancres d'une visite : lesquelles sont reellement a l'ecran.
  *
- * `data-tour="nav-workspace"` et `help-button` sont dans le DOM a toutes les
- * largeurs, mais `display:none` sous 60rem (leurs entrees vivent alors dans le
- * tiroir). driver.js choisit sa cible par `querySelector` : il la trouve, la
- * mesure a 0x0 et pose la bulle dans le coin de la page. Une etape dont l'ancre
- * existe sans etre visible doit donc etre ignoree, et l'ouverture automatique
- * attendre la premiere ancre VISIBLE.
+ * `data-tour="help-button"` est dans le DOM a toutes les largeurs, mais
+ * `display:none` sous 60rem (son entree vit alors dans le tiroir). driver.js
+ * choisit sa cible par `querySelector` : il la trouve, la mesure a 0x0 et pose la
+ * bulle dans le coin de la page. Une etape dont l'ancre existe sans etre visible
+ * doit donc etre ignoree, et l'ouverture automatique attendre la premiere ancre
+ * VISIBLE.
  *
  * jsdom n'a pas de mise en page : `getClientRects()` y renvoie toujours une liste
  * vide. Ces tests la pilotent donc par element (`layout`), comme un navigateur le

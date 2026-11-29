@@ -19,7 +19,10 @@ export interface AggregatedStats {
   activity_last_7_days: number;
 }
 
-export function useUserDashboardStats(projects: Project[]) {
+export function useUserDashboardStats(
+  projects: Project[],
+  options: { refetchOnMount?: boolean } = {}
+) {
   const statsQueries = useQueries({
     queries: projects.map((p) => ({
       queryKey: ['project-dashboard-stats', p.id] as const,
@@ -30,6 +33,8 @@ export function useUserDashboardStats(projects: Project[]) {
       staleTime: 1000 * 60,
       gcTime: 1000 * 60 * 5,
       enabled: !!p.id,
+      // Voir `useProjects` : le client de l'application ne redemande rien à la montée.
+      ...(options.refetchOnMount !== undefined ? { refetchOnMount: options.refetchOnMount } : {}),
     })),
   });
 

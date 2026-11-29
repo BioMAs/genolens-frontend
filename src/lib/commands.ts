@@ -11,7 +11,6 @@
 import { PARAM_GENE } from '@/components/comparison/explorerUrl';
 import { comparisonTitle } from '@/components/dashboard/format';
 import { comparisonHref } from '@/lib/navigation/comparisonHref';
-import { DESTINATIONS, type DestinationKey } from '@/lib/navigation/destinations';
 import type { UserComparisonItem } from '@/hooks/useAllComparisons';
 import type { GeneSearchResult } from '@/types/gene-search';
 
@@ -39,33 +38,62 @@ export interface CommandGroup {
   items: Command[];
 }
 
-/**
- * Mots-cles des destinations de la barre du haut. Le libelle et l'adresse ne
- * sont PAS repetes ici : ils viennent de `DESTINATIONS`, parce qu'une route
- * retiree de la navigation doit disparaitre d'ici du meme coup. Le `Record`
- * force a en ecrire pour toute destination ajoutee.
- */
-const DESTINATION_KEYWORDS: Record<DestinationKey, string[]> = {
-  home: ['dashboard', 'accueil', 'start'],
-  projects: ['projets', 'datasets', 'studies'],
-  tools: ['ontology', 'power analysis', 'outils'],
-};
+interface RouteEntry {
+  href: string;
+  label: string;
+  keywords: string[];
+}
 
 /**
- * « Go to » : les trois destinations de la barre du haut, puis le profil, qui
- * vit dans le menu du compte. Ni la liste globale des comparaisons (ses lignes
- * sont des resultats de recherche, voir `comparisonCommands`) ni la
- * documentation (menu d'aide) : les proposer ici les ferait reapparaitre par
- * la fenetre apres que la navigation les a retirees.
+ * « Tools » : les trois outils, qui n'ont plus d'autre entree que cette palette.
+ *
+ * La barre du haut n'a plus de destinations (Home / Projects / Tools) : la marque
+ * mene a l'accueil, les etudes sont sur l'accueil, et les outils vivent ici. La
+ * page `/tools` (la liste) reste atteignable par son adresse et par la miette
+ * « Tools » de chaque outil, mais n'est plus proposee : trois lignes valent mieux
+ * qu'une ligne qui ouvre une liste de trois.
+ *
+ * Meme liste POUR TOUT LE MONDE : le catalogue ne lit aucun profil. Chaque outil
+ * garde le verrou qu'il avait, sur sa propre page (Drug discovery est un module en
+ * option, qui s'ouvre sur sa carte de presentation) ; masquer ici une entree
+ * verrouillee ferait croire qu'elle n'existe pas.
  */
-const ROUTES: Array<{ href: string; label: string; keywords: string[] }> = [
-  ...DESTINATIONS.map((d) => ({
-    href: d.href,
-    label: d.label,
-    keywords: DESTINATION_KEYWORDS[d.key],
-  })),
+const TOOLS: RouteEntry[] = [
+  {
+    href: '/tools/power-analysis',
+    label: 'Power analysis',
+    keywords: ['tools', 'outils', 'sample size', 'replicates', 'statistical power', 'puissance'],
+  },
+  {
+    href: '/tools/ontology',
+    label: 'Ontology browser',
+    keywords: ['tools', 'outils', 'gene ontology', 'go', 'terms', 'hierarchy'],
+  },
+  {
+    href: '/tools/drug-discovery',
+    label: 'Drug discovery',
+    keywords: ['tools', 'outils', 'repurposing', 'targets', 'compounds', 'tcga'],
+  },
+];
+
+/**
+ * « Account » : le profil, qui vit aussi dans le menu du compte. Ni la liste
+ * globale des comparaisons (ses lignes sont des resultats de recherche, voir
+ * `comparisonCommands`) ni la documentation (menu d'aide) : les proposer ici les
+ * ferait reapparaitre par la fenetre apres que la navigation les a retirees.
+ */
+const ACCOUNT: RouteEntry[] = [
   { href: '/profile', label: 'Profile & plan', keywords: ['account', 'billing', 'compte', 'quota'] },
 ];
+
+const navigateItems = (entries: RouteEntry[]): Command[] =>
+  entries.map((r) => ({
+    id: `route:${r.href}`,
+    label: r.label,
+    kind: 'navigate' as const,
+    href: r.href,
+    keywords: r.keywords,
+  }));
 
 export interface CommandActions {
   toggleTheme: () => void;
@@ -89,16 +117,8 @@ export function buildCommands(opts: {
   const { projects, comparisons = [], actions } = opts;
 
   const groups: CommandGroup[] = [
-    {
-      heading: 'Go to',
-      items: ROUTES.map((r) => ({
-        id: `route:${r.href}`,
-        label: r.label,
-        kind: 'navigate' as const,
-        href: r.href,
-        keywords: r.keywords,
-      })),
-    },
+    { heading: 'Tools', items: navigateItems(TOOLS) },
+    { heading: 'Account', items: navigateItems(ACCOUNT) },
   ];
 
   if (projects.length) {
@@ -214,19 +234,6 @@ export type ComparisonLike = Pick<
 export const COMPARISON_RESULT_LIMIT = 6;
 
 /**
- * La liste complete des comparaisons, en fin de groupe. La palette ne cherche
- * que dans les 100 plus recentes (le maximum d'une page) : au-dela, c'est cette
- * liste qui retrouve une comparaison, et elle a quitte la barre du haut.
- */
-const ALL_COMPARISONS: Command = {
-  id: 'route:/comparisons',
-  label: 'All comparisons',
-  kind: 'navigate',
-  href: '/comparisons',
-  keywords: ['comparisons', 'comparaisons', 'deg', 'contrasts', 'results'],
-};
-
-/**
  * Les comparaisons que la palette propose pour une requete : six au plus, classees
  * comme les projets (prefixe, puis sous-chaine, puis mot-cle ; a egalite, l'ordre
  * recu — la plus recente d'abord).
@@ -240,9 +247,11 @@ const ALL_COMPARISONS: Command = {
  * identiques.
  *
  * Requete vide : les six premieres, soit les plus recentes — de quoi y revenir
- * sans rien taper, comme la liste des projets. Le groupe se ferme sur la liste
- * complete (`ALL_COMPARISONS`) des qu'il existe une comparaison, et l'ensemble
- * est reclasse pour que `filterCommands` n'en change pas l'ordre.
+ * sans rien taper, comme la liste des projets.
+ *
+ * Le groupe ne se ferme plus sur « All comparisons » : la liste des comparaisons de toutes les
+ * etudes n'existe plus (`/comparisons` redirige vers l'accueil, lot 5). La palette ne cherche que
+ * dans les 100 plus recentes (le maximum d'une page) ; une plus ancienne se retrouve par son etude.
  */
 export function comparisonCommands(comparisons: ComparisonLike[], query: string): Command[] {
   if (!comparisons.length) return [];
@@ -256,10 +265,7 @@ export function comparisonCommands(comparisons: ComparisonLike[], query: string)
     // `project` pour les projets.
     keywords: [comparisonTitle(c.name), c.project_name, 'comparison', 'comparaison'],
   }));
-  return rankCommands(
-    [...rankCommands(items, query).slice(0, COMPARISON_RESULT_LIMIT), ALL_COMPARISONS],
-    query,
-  );
+  return rankCommands(items, query).slice(0, COMPARISON_RESULT_LIMIT);
 }
 
 /**

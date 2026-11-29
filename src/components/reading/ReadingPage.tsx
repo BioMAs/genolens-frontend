@@ -67,6 +67,7 @@ import MeaningChapter from './chapters/MeaningChapter';
 import ApplicationsChapter from './chapters/ApplicationsChapter';
 import { useActivePart } from './useActivePart';
 import { useArrivalScroll } from './useArrivalScroll';
+import { LAST_READING_KEY, finalAnswers, writeLastReading } from './lastReading';
 import { useReadingData } from './useReadingData';
 import {
   partDomId,
@@ -77,11 +78,8 @@ import {
   type ReadingPart,
 } from './readingRoutes';
 
-/**
- * La dernière lecture, que l'accueil reprendra (lot 5) : `{ projectId, comparisonName, at }`, plus
- * `analysisId` quand la comparaison est lue dans une analyse, pour que le lien de reprise y ramène.
- */
-export const LAST_READING_KEY = 'gl-last-reading';
+/** La dernière lecture, que l'accueil reprend : son contenu et sa lecture vivent dans `lastReading`. */
+export { LAST_READING_KEY };
 
 /** L'ancre de l'en-tête : un ancien `?report=1` y amène le lecteur, au bouton du rapport. */
 const HEADER_ID = 'reading-header';
@@ -283,22 +281,28 @@ function Reading({ projectId, analysisId, globalDatasetId, context, project, deg
     }
   }, [arrive]);
 
-  // Retenue pour l'accueil ; un stockage bloqué (navigation privée, réglages) n'empêche pas de lire.
+  // Retenue pour l'accueil : de quoi retrouver la comparaison, les noms, et les réponses 1 et 4 dès
+  // qu'elles sont finales (la carte de reprise les montre sans rien redemander). Chaque texte est une
+  // dépendance : l'entrée se complète quand une réponse arrive, et se corrige quand les seuils
+  // changent. Un stockage bloqué n'empêche pas de lire (`writeLastReading` ne lève pas).
+  const remembered = finalAnswers(answers);
+  const rememberedCounts = remembered?.counts;
+  const rememberedMeaning = remembered?.meaning;
+  const studyName = project.name;
   useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        LAST_READING_KEY,
-        JSON.stringify({
-          projectId,
-          comparisonName: actualComparisonName,
-          ...(analysisId ? { analysisId } : {}),
-          at: new Date().toISOString(),
-        })
-      );
-    } catch {
-      // Rien à faire : l'accueil ne proposera simplement pas de reprendre cette lecture.
-    }
-  }, [projectId, actualComparisonName, analysisId]);
+    const kept = {
+      ...(rememberedCounts ? { counts: rememberedCounts } : {}),
+      ...(rememberedMeaning ? { meaning: rememberedMeaning } : {}),
+    };
+    writeLastReading({
+      projectId,
+      comparisonName: actualComparisonName,
+      ...(analysisId ? { analysisId } : {}),
+      studyName,
+      ...(rememberedCounts || rememberedMeaning ? { answers: kept } : {}),
+      at: new Date().toISOString(),
+    });
+  }, [projectId, actualComparisonName, analysisId, studyName, rememberedCounts, rememberedMeaning]);
 
   /** Ouvre ou ferme une vue agrandie : seul `?focus=` change, la partie et le reste demeurent. */
   const setFocus = useCallback((kind: FocusKind | null) => {

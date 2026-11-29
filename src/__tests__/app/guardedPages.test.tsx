@@ -1,14 +1,14 @@
 /**
- * Les pages gardees (`dashboard`, `projects`, `comparisons`) renvoient un
- * visiteur sans session vers l'accueil, avant de rendre quoi que ce soit.
+ * L'accueil (`/dashboard`) renvoie un visiteur sans session vers la page de
+ * connexion, avant de rendre quoi que ce soit. `/projects` et `/comparisons`
+ * n'ont plus de page : ils renvoient vers l'accueil (voir `homeRedirects.test`),
+ * qui porte la garde.
  *
  * La garde lit le jeton d'acces par `getSessionUser` (verification locale, sans
  * appel a l'API) : une page qui ne montre rien du profil n'a pas besoin du
- * profil. Les vues sont simulees : ce sont des composants clients.
+ * profil. La vue est simulee : c'est un composant client.
  */
 import DashboardPage from '@/app/dashboard/page';
-import ProjectsPage from '@/app/projects/page';
-import ComparisonsPage from '@/app/comparisons/page';
 import { getSessionUser } from '@/utils/auth/server';
 
 jest.mock('next/navigation', () => ({
@@ -19,22 +19,14 @@ jest.mock('next/navigation', () => ({
 
 jest.mock('@/utils/auth/server', () => ({ getSessionUser: jest.fn() }));
 
-jest.mock('@/components/Dashboard', () => ({ __esModule: true, default: () => null }));
-jest.mock('@/components/projects/ProjectsView', () => ({ __esModule: true, default: () => null }));
-jest.mock('@/components/comparisons/AllComparisonsView', () => ({
-  __esModule: true,
-  default: () => null,
-}));
+jest.mock('@/components/home/HomePage', () => ({ __esModule: true, default: () => null }));
 
 import { redirect } from 'next/navigation';
+import HomePage from '@/components/home/HomePage';
 
 const session = getSessionUser as jest.MockedFunction<typeof getSessionUser>;
 
-describe.each([
-  ['dashboard', DashboardPage],
-  ['projects', ProjectsPage],
-  ['comparisons', ComparisonsPage],
-])('/%s', (_name, Page) => {
+describe('/dashboard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
@@ -42,14 +34,15 @@ describe.each([
   it('redirects an anonymous visitor to the landing page', async () => {
     session.mockResolvedValue(null);
 
-    await expect(Page()).rejects.toThrow('NEXT_REDIRECT');
+    await expect(DashboardPage()).rejects.toThrow('NEXT_REDIRECT');
     expect(redirect).toHaveBeenCalledWith('/');
   });
 
-  it('renders for a signed-in user', async () => {
+  it('renders the home page for a signed-in user', async () => {
     session.mockResolvedValue({ sub: 'u1', sid: 's1', amr: ['pwd', 'otp'] });
 
-    await expect(Page()).resolves.toBeTruthy();
+    const page = (await DashboardPage()) as { type: unknown };
+    expect(page.type).toBe(HomePage);
     expect(redirect).not.toHaveBeenCalled();
   });
 });

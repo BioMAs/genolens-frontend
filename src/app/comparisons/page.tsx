@@ -1,15 +1,10 @@
-import { getSessionUser } from '@/utils/auth/server';
 import { redirect } from 'next/navigation';
-import AllComparisonsView from '@/components/comparisons/AllComparisonsView';
 
-export default async function ComparisonsPage() {
-  if (!(await getSessionUser())) {
-    redirect('/');
-  }
-
-  return (
-    <div className="page-container">
-      <AllComparisonsView />
-    </div>
-  );
+/**
+ * La liste des comparaisons de toutes les études n'existe plus : l'accueil reprend la dernière
+ * lecture, et ⌘K retrouve une comparaison par son nom. Aucune garde de session ici, `/dashboard`
+ * a la sienne.
+ */
+export default function ComparisonsPage() {
+  redirect('/dashboard');
 }

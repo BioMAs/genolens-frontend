@@ -180,6 +180,58 @@ describe('signOut', () => {
   });
 });
 
+// L'accueil retient la derniere lecture (le nom d'une etude, une phrase de comptes, la premiere
+// phrase de la lecture IA) dans le stockage du navigateur, qui n'est pas celui d'un compte : la
+// personne qui se connecte ensuite sur le meme navigateur ne doit pas pouvoir la lire.
+describe('signOut and the last reading', () => {
+  const KEY = 'gl-last-reading';
+  const entry = JSON.stringify({
+    projectId: 'p1',
+    comparisonName: 'KO_vs_WT',
+    studyName: 'Skin Study',
+    answers: { counts: '12 up and 3 down', meaning: 'The barrier is reinforced.' },
+    at: '2026-11-24T10:00:00.000Z',
+  });
+
+  beforeEach(() => window.localStorage.clear());
+
+  it('removes the last reading, and only that, whatever the API answered', async () => {
+    window.localStorage.setItem(KEY, entry);
+    window.localStorage.setItem('theme', 'dark');
+    fetchMock.mockResolvedValueOnce(reply(204)).mockResolvedValueOnce(reply(204));
+
+    await signOut();
+
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+    expect(window.localStorage.getItem('theme')).toBe('dark');
+    expect(navigate).toHaveBeenCalledWith('/');
+  });
+
+  it('removes it even when the API could not take the sign-out', async () => {
+    window.localStorage.setItem(KEY, entry);
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(reply(204));
+
+    await signOut();
+
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+    expect(navigate).toHaveBeenCalledWith('/?reauth=1');
+  });
+
+  it('still signs out when the storage refuses the removal', async () => {
+    const removeItem = jest.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    fetchMock.mockResolvedValue(reply(204));
+    try {
+      await expect(signOut()).resolves.toBeUndefined();
+      expect(removeItem).toHaveBeenCalledWith(KEY);
+      expect(navigate).toHaveBeenCalledWith('/');
+    } finally {
+      removeItem.mockRestore();
+    }
+  });
+});
+
 describe('a sign-out left pending', () => {
   it('is not pending by default, nor for another value', () => {
     expect(isLogoutPending()).toBe(false);

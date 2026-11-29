@@ -7,8 +7,9 @@ import { Menu, X } from 'lucide-react';
 /**
  * Le tiroir de navigation sous 60rem, et le bouton qui l'ouvre.
  *
- * Sous 60rem la barre du haut n'a plus la place des trois destinations ni de
- * l'aide : elles passent dans ce tiroir, qui glisse depuis la gauche. Le bouton
+ * Sous 60rem la barre du haut n'a plus la place de l'aide : elle passe dans ce
+ * tiroir (avec le solde IA sous 40rem), qui glisse depuis la gauche. Le tiroir ne
+ * porte plus de destinations — il n'y en a plus dans la barre. Le bouton
  * POSSEDE l'etat et rend le tiroir (son contenu lui est passe en enfants) : il
  * n'y a qu'un endroit ou se decide s'il est ouvert, et le CSS ne lit que
  * `data-state` sur le tiroir lui-meme. L'ancienne sidebar-tiroir etait un frere

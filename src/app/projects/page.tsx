@@ -1,15 +1,9 @@
-import { getSessionUser } from '@/utils/auth/server';
 import { redirect } from 'next/navigation';
-import ProjectsView from '@/components/projects/ProjectsView';
 
-export default async function ProjectsPage() {
-  if (!(await getSessionUser())) {
-    redirect('/');
-  }
-
-  return (
-    <div className="page-container">
-      <ProjectsView />
-    </div>
-  );
+/**
+ * La liste des projets est devenue le tableau des études de l'accueil : un signet vers `/projects`
+ * y arrive. Aucune garde de session ici, `/dashboard` a la sienne.
+ */
+export default function ProjectsPage() {
+  redirect('/dashboard');
 }

@@ -16,7 +16,11 @@ export interface ProjectFilters {
 /**
  * Hook pour récupérer la liste de tous les projets avec pagination optionnelle
  */
-export function useProjects(filters: ProjectFilters = {}, enabled: boolean = true) {
+export function useProjects(
+  filters: ProjectFilters = {},
+  enabled: boolean = true,
+  options: { refetchOnMount?: boolean } = {}
+) {
   return useQuery({
     queryKey: ['projects', filters],
     queryFn: async () => {
@@ -28,6 +32,9 @@ export function useProjects(filters: ProjectFilters = {}, enabled: boolean = tru
     staleTime: 1000 * 60 * 2, // 2 minutes - projets changent occasionnellement
     gcTime: 1000 * 60 * 5, // 5 minutes
     enabled,
+    // Le client de l'application ne redemande rien à la montée (`refetchOnMount: false`) : une page qui
+    // doit se mettre à jour en revenant le demande ici. Absent, le réglage du client s'applique.
+    ...(options.refetchOnMount !== undefined ? { refetchOnMount: options.refetchOnMount } : {}),
   });
 }
 

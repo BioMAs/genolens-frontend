@@ -114,10 +114,10 @@ describe('ReadingHeader — the title and what is compared', () => {
 });
 
 describe('ReadingHeader — the breadcrumb', () => {
-  it('goes Projects, the project, the comparison', () => {
+  it('goes Home, the project, the comparison', () => {
     renderHeader();
     expect(JSON.parse(screen.getByTestId('crumbs').textContent ?? 'null')).toEqual([
-      { label: 'Projects', href: '/projects' },
+      { label: 'Home', href: '/dashboard' },
       { label: 'Skin Study', href: '/projects/p1' },
       { label: 'Treated_vs_Control' },
     ]);

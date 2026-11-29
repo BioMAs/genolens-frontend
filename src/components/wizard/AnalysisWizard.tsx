@@ -101,7 +101,7 @@ export default function AnalysisWizard({ projectId }: AnalysisWizardProps) {
               : 'Select a data type to get started.'
           }
           crumbs={[
-            { label: 'Projects', href: '/projects' },
+            { label: 'Home', href: '/dashboard' },
             { label: projectName, href: `/projects/${projectId}` },
             { label: 'New analysis' },
           ]}

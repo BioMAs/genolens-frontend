@@ -30,7 +30,7 @@ export default function ClusteringPage() {
         title={datasetName || 'Loading…'}
         titleVariant="name"
         crumbs={[
-          { label: 'Projects', href: '/projects' },
+          { label: 'Home', href: '/dashboard' },
           { label: 'Project', href: `/projects/${projectId}` },
           {
             label: datasetName || datasetId,

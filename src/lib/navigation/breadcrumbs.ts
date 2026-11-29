@@ -34,9 +34,9 @@ interface Route {
  * comparaison atteinte directement.
  */
 const ROUTES: Route[] = [
-  { pattern: '/dashboard', crumbs: [{ label: 'Dashboard' }] },
-  { pattern: '/projects', crumbs: [{ label: 'Projects' }] },
-  { pattern: '/comparisons', crumbs: [{ label: 'Comparisons' }] },
+  // L'accueil. `/projects` et `/comparisons` n'ont plus de page (ils redirigent vers lui) : ni
+  // entree ici, ni miette qui y mene. La racine des autres pistes est donc « Home », vers `/dashboard`.
+  { pattern: '/dashboard', crumbs: [{ label: 'Home' }] },
   { pattern: '/profile', crumbs: [{ label: 'Profile' }] },
   { pattern: '/admin', crumbs: [{ label: 'Administration' }] },
   { pattern: '/pricing', crumbs: [{ label: 'Plans' }] },
@@ -76,7 +76,7 @@ const ROUTES: Route[] = [
   {
     pattern: '/projects/:id/analyses/:analysisId/comparisons/:name',
     crumbs: [
-      { label: 'Projects', href: '/projects' },
+      { label: 'Home', href: '/dashboard' },
       { label: 'Project', href: '/projects/$1' },
       { label: '$3' },
     ],
@@ -84,7 +84,7 @@ const ROUTES: Route[] = [
   {
     pattern: '/projects/:id/comparisons/:name',
     crumbs: [
-      { label: 'Projects', href: '/projects' },
+      { label: 'Home', href: '/dashboard' },
       { label: 'Project', href: '/projects/$1' },
       { label: '$2' },
     ],
@@ -94,7 +94,7 @@ const ROUTES: Route[] = [
   {
     pattern: '/projects/:id/compare',
     crumbs: [
-      { label: 'Projects', href: '/projects' },
+      { label: 'Home', href: '/dashboard' },
       { label: 'Project', href: '/projects/$1' },
       { label: 'Compare' },
     ],
@@ -102,7 +102,7 @@ const ROUTES: Route[] = [
   {
     pattern: '/projects/:id/datasets/:datasetId/:view',
     crumbs: [
-      { label: 'Projects', href: '/projects' },
+      { label: 'Home', href: '/dashboard' },
       { label: 'Project', href: '/projects/$1' },
       { label: 'Dataset', href: '/projects/$1/datasets/$2' },
       { label: '$3' },
@@ -111,7 +111,7 @@ const ROUTES: Route[] = [
   {
     pattern: '/projects/:id/datasets/:datasetId',
     crumbs: [
-      { label: 'Projects', href: '/projects' },
+      { label: 'Home', href: '/dashboard' },
       { label: 'Project', href: '/projects/$1' },
       { label: 'Dataset' },
     ],
@@ -119,14 +119,14 @@ const ROUTES: Route[] = [
   {
     pattern: '/projects/:id/setup',
     crumbs: [
-      { label: 'Projects', href: '/projects' },
+      { label: 'Home', href: '/dashboard' },
       { label: 'Project', href: '/projects/$1' },
       { label: 'Setup' },
     ],
   },
   {
     pattern: '/projects/:id',
-    crumbs: [{ label: 'Projects', href: '/projects' }, { label: 'Project' }],
+    crumbs: [{ label: 'Home', href: '/dashboard' }, { label: 'Project' }],
   },
 ];
 
@@ -171,7 +171,7 @@ const expand = (template: string, captures: string[], pretty: boolean) =>
  */
 export function resolveBreadcrumb(pathname: string): Crumb[] {
   const segments = pathname.split('/').filter(Boolean);
-  if (segments.length === 0) return [{ label: 'Dashboard' }];
+  if (segments.length === 0) return [{ label: 'Home' }];
 
   for (const route of ROUTES) {
     const captures = matchRoute(segments, route);

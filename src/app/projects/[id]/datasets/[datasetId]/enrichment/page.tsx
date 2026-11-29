@@ -29,7 +29,7 @@ export default function EnrichmentPage() {
         title="Functional Enrichment Analysis"
         description="Explore enriched pathways and gene sets (GO, KEGG, Reactome) for your differential expression comparisons."
         crumbs={[
-          { label: 'Projects', href: '/projects' },
+          { label: 'Home', href: '/dashboard' },
           { label: 'Project', href: `/projects/${projectId}` },
           {
             label: datasetName || datasetId,

@@ -70,13 +70,15 @@ interface ActivityFeedProps {
   items: WorkspaceActivityEntry[];
   loading: boolean;
   currentUserId?: string;
+  /** Le titre du bloc : l'accueil l'appelle « Latest notes ». */
+  title?: string;
 }
 
-export default function ActivityFeed({ items, loading, currentUserId }: ActivityFeedProps) {
+export default function ActivityFeed({ items, loading, currentUserId, title = 'Activity' }: ActivityFeedProps) {
   return (
     <section aria-labelledby="activity-title">
       <h2 id="activity-title" className="mb-3 text-title text-primary">
-        Activity
+        {title}
       </h2>
 
       {loading && items.length === 0 ? (
