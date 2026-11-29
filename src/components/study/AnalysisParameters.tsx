@@ -4,7 +4,8 @@
  * Les paramètres d'une analyse, et de quoi la relancer avec d'autres.
  *
  * Sortis d'`AnalysisResultsHub` (`AnalysisParams`), avec les mêmes neuf lignes, les mêmes valeurs
- * par défaut et le même lien « Re-run » vers l'assistant : la page d'analyse redirige vers
+ * par défaut et le même lien « Re-run », qui mène désormais droit à la nouvelle analyse (`/new`,
+ * l'étude pré-choisie, l'analyse d'origine dans `?rerun=`) : la page d'analyse redirige vers
  * l'étude, et c'est le volet « Method and quality » qui les montre désormais, un bloc par analyse.
  */
 
@@ -12,6 +13,7 @@ import Link from 'next/link';
 import { RotateCcw } from 'lucide-react';
 import { buttonClasses } from '@/components/ui/button';
 import { formatMinReps } from '@/utils/formatters';
+import { newAnalysisHref } from '@/lib/navigation/newAnalysisRoute';
 import type { SelfServiceAnalysis } from '@/types';
 
 export default function AnalysisParameters({ analysis }: { analysis: SelfServiceAnalysis }) {
@@ -47,7 +49,7 @@ export default function AnalysisParameters({ analysis }: { analysis: SelfService
         ))}
       </dl>
       <Link
-        href={`/projects/${analysis.project_id}/setup?rerun=${analysis.id}`}
+        href={newAnalysisHref(analysis.project_id, analysis.id)}
         className={buttonClasses({ variant: 'outline', size: 'sm' })}
       >
         <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Re-run with new parameters

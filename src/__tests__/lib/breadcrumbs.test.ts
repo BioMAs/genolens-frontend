@@ -55,6 +55,10 @@ describe('resolveBreadcrumb', () => {
     expect(hrefs.filter((h) => /\/(analyses|multi-comparison|contrast-scatter)(\/|$)/.test(h))).toEqual([]);
   });
 
+  it('nomme la page de nouvelle analyse', () => {
+    expect(resolveBreadcrumb('/new')).toEqual([{ label: 'New analysis', href: undefined }]);
+  });
+
   it('rend lisible un nom de comparaison', () => {
     expect(labels('/projects/p1/comparisons/Treated_vs_Control')).toContain('Treated vs Control');
   });

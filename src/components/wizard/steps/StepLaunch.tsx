@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { analysisStepLabel } from '@/utils/analysisSteps';
+import { buildLaunchRequest } from '../launchParams';
+import { refusalText } from '@/components/new-analysis/refusalText';
 
 interface StepLaunchProps {
   projectId: string;
@@ -76,22 +78,21 @@ export default function StepLaunch({
   const handleLaunch = async () => {
     setLaunchError(null);
     try {
-      const result = await createAnalysis.mutateAsync({
-        project_id:              projectId,
-        name:                    analysisName,
-        data_type:               dataType,
-        matrix_dataset_id:       matrixDatasetId,
-        samples_dataset_id:      samplesDatasetId,
-        comparisons_dataset_id:  contrastsDatasetId,
-        params:                  { ...deseq2Params, condition_column: conditionColumn },
-      });
+      const result = await createAnalysis.mutateAsync(buildLaunchRequest({
+        projectId,
+        analysisName,
+        dataType,
+        matrixDatasetId,
+        samplesDatasetId,
+        contrastsDatasetId,
+        conditionColumn,
+        params: deseq2Params,
+      }));
       setAnalysisId(result.id);
       onLaunched(result.id);
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
-        'Failed to launch analysis. Please try again.';
-      setLaunchError(msg);
+      // Un refus peut porter un objet ou une liste : le rendre tel quel ferait tomber l'écran.
+      setLaunchError(refusalText(err, 'Failed to launch analysis. Please try again.'));
     }
   };
 

@@ -1,4 +1,4 @@
-import type { AnalysisParams } from '@/types';
+import type { AnalysisParams, OmicsDataType, SelfServiceAnalysisCreate } from '@/types';
 import type { EnrichmentConfig } from './steps/StepAnalysisSettings';
 
 /**
@@ -19,5 +19,34 @@ export function buildLaunchParams(
     enrichment_databases: enrichmentConfig.databases,
     enrichment_fdr: enrichmentConfig.fdr,
     species,
+  };
+}
+
+export interface LaunchInputs {
+  projectId: string;
+  analysisName: string;
+  dataType: OmicsDataType;
+  matrixDatasetId: string;
+  samplesDatasetId: string;
+  contrastsDatasetId: string;
+  /** Sample-sheet column the comparisons were built on; null lets the pipeline auto-detect. */
+  conditionColumn: string | null;
+  /** The launch params, as `buildLaunchParams` assembles them. */
+  params: AnalysisParams;
+}
+
+/**
+ * The body of `POST /analyses`. The wizard's launch step and the one-page new analysis both send
+ * this, so the two cannot drift apart: the grouping column rides in `params.condition_column`.
+ */
+export function buildLaunchRequest(inputs: LaunchInputs): SelfServiceAnalysisCreate {
+  return {
+    project_id: inputs.projectId,
+    name: inputs.analysisName,
+    data_type: inputs.dataType,
+    matrix_dataset_id: inputs.matrixDatasetId,
+    samples_dataset_id: inputs.samplesDatasetId,
+    comparisons_dataset_id: inputs.contrastsDatasetId,
+    params: { ...inputs.params, condition_column: inputs.conditionColumn },
   };
 }

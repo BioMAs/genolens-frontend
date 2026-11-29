@@ -186,11 +186,11 @@ describe('StudyPage — one page instead of the project tabs', () => {
     expect(page.props).toEqual({ projectId: 'p1' });
   });
 
-  it('carries a New analysis link to the setup', async () => {
+  it('carries a New analysis link straight to the new analysis page, with the study', async () => {
     renderStudy();
     expect(await screen.findByRole('link', { name: /New analysis/ })).toHaveAttribute(
       'href',
-      '/projects/p1/setup'
+      '/new?project=p1'
     );
   });
 

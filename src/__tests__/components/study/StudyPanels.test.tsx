@@ -339,7 +339,7 @@ describe('StudyPanels — Samples and design', () => {
     expect(within(files).getByText('samples.tsv')).toBeInTheDocument();
     // Les résultats ne sont pas des fichiers de données.
     expect(within(files).queryByText('DEG KO vs WT')).not.toBeInTheDocument();
-    expect(panel.getByRole('link', { name: /Upload/ })).toHaveAttribute('href', '/projects/p1/setup');
+    expect(panel.getByRole('link', { name: /Upload/ })).toHaveAttribute('href', '/new?project=p1');
   });
 });
 

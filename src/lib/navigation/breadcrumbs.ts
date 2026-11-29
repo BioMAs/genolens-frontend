@@ -40,6 +40,7 @@ const ROUTES: Route[] = [
   { pattern: '/profile', crumbs: [{ label: 'Profile' }] },
   { pattern: '/admin', crumbs: [{ label: 'Administration' }] },
   { pattern: '/pricing', crumbs: [{ label: 'Plans' }] },
+  { pattern: '/new', crumbs: [{ label: 'New analysis' }] },
 
   { pattern: '/docs', crumbs: [{ label: 'Documentation' }] },
   {

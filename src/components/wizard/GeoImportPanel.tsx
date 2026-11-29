@@ -7,6 +7,7 @@ import {
 import { GEODataset } from '@/types';
 import { useGeoSearch, useImportFromGeo } from '@/hooks/useGeo';
 import { cn } from '@/lib/cn';
+import { refusalText } from '@/components/new-analysis/refusalText';
 
 // Map a GEO organism string to a GenoLens-supported key, or null if unsupported.
 function toOrganismKey(organism: string): 'human' | 'mouse' | null {
@@ -18,11 +19,20 @@ function toOrganismKey(organism: string): 'human' | 'mouse' | null {
 
 interface GeoImportPanelProps {
   projectId: string;
-  /** Called once the two datasets (matrix + samples) have been created. */
-  onImported: (ids: { matrixDatasetId: string; samplesDatasetId: string }) => void;
+  /**
+   * Called once the two datasets (matrix + samples) have been created, with the organism GEO
+   * reports for the series (e.g. "Mus musculus").
+   */
+  onImported: (ids: { matrixDatasetId: string; samplesDatasetId: string; organism: string }) => void;
+  /**
+   * The project to import into, resolved when an import starts (searching needs none). The
+   * one-page new analysis creates a study it only named at that moment; `null` means it could
+   * not, the page says why, and nothing is imported. Without it, the import goes to `projectId`.
+   */
+  resolveProjectId?: () => Promise<string | null>;
 }
 
-export default function GeoImportPanel({ projectId, onImported }: GeoImportPanelProps) {
+export default function GeoImportPanel({ projectId, onImported, resolveProjectId }: GeoImportPanelProps) {
   const [query, setQuery] = useState('');
   const [maxResults, setMaxResults] = useState(10);
   const search = useGeoSearch();
@@ -42,15 +52,18 @@ export default function GeoImportPanel({ projectId, onImported }: GeoImportPanel
     setImportError(null);
     setImportingAcc(ds.accession);
     try {
-      const res = await importGeo.mutateAsync({ projectId, accession: ds.accession, organism });
+      const target = resolveProjectId ? await resolveProjectId() : projectId;
+      if (!target) return;
+      const res = await importGeo.mutateAsync({ projectId: target, accession: ds.accession, organism });
       onImported({
         matrixDatasetId: res.matrix_dataset_id,
         samplesDatasetId: res.samples_dataset_id,
+        organism: ds.organism,
       });
     } catch (e) {
-      const detail =
-        (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-      setImportError(detail || `Import of ${ds.accession} failed. Please try another series.`);
+      // The licence guard refuses with an object detail, a 422 with a list: always text here,
+      // rendering either as-is would crash the page.
+      setImportError(refusalText(e, `Import of ${ds.accession} failed. Please try another series.`));
     } finally {
       setImportingAcc(null);
     }
