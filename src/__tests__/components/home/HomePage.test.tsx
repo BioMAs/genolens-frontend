@@ -315,12 +315,20 @@ describe('HomePage — deleting a study (the one gesture the projects list alone
     mockApi.delete.mockResolvedValue({ data: undefined });
   });
 
+  /** Ouvre le dialogue d'une étude et y tape son nom, prêt à confirmer. */
+  async function confirmDeletionOf(name: string) {
+    await userEvent.click(screen.getByRole('button', { name: `Delete ${name}` }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete study' });
+    await userEvent.type(within(dialog).getByLabelText(new RegExp(`Type ${name} to confirm`)), name);
+    return dialog;
+  }
+
   it('asks for the study name before deleting, then deletes it and refreshes the list', async () => {
     renderHome();
     await studiesTable();
 
     await userEvent.click(screen.getByRole('button', { name: 'Delete Liver atlas' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Delete project' });
+    const dialog = await screen.findByRole('dialog', { name: 'Delete study' });
     const confirm = within(dialog).getByRole('button', { name: 'Delete' });
     expect(confirm).toBeDisabled();
 
@@ -343,6 +351,68 @@ describe('HomePage — deleting a study (the one gesture the projects list alone
 
     expect(mockApi.delete).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('says study, never project: the page says study', async () => {
+    renderHome();
+    await studiesTable();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Delete Skin Study' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete study' });
+
+    expect(dialog).toHaveTextContent(/members of this study will be permanently deleted/);
+    expect(dialog).not.toHaveTextContent(/project/i);
+    expect(screen.getByRole('button', { name: 'Delete Skin Study' })).toHaveAttribute('title', 'Delete study');
+  });
+
+  it('tells the person who cannot delete that only the owner can, instead of inviting a retry', async () => {
+    mockApi.delete.mockRejectedValue({ isAxiosError: true, response: { status: 403, data: {} } });
+    renderHome();
+    await studiesTable();
+
+    const dialog = await confirmDeletionOf('Liver atlas');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Only the study owner can delete it.');
+    expect(within(dialog).queryByText(/try again/i)).not.toBeInTheDocument();
+    // L'étude est toujours là.
+    expect(screen.getByRole('link', { name: 'Liver atlas' })).toBeInTheDocument();
+  });
+
+  it('keeps “Please try again” for a failure a retry can fix', async () => {
+    mockApi.delete.mockRejectedValue({ isAxiosError: true, response: { status: 500, data: {} } });
+    renderHome();
+    await studiesTable();
+
+    const dialog = await confirmDeletionOf('Liver atlas');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Deletion failed. Please try again.');
+  });
+
+  it('keeps “Please try again” when the server could not be reached', async () => {
+    mockApi.delete.mockRejectedValue(new Error('Network Error'));
+    renderHome();
+    await studiesTable();
+
+    const dialog = await confirmDeletionOf('Liver atlas');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Deletion failed. Please try again.');
+  });
+
+  it('is a 44 px target: a 36 px button in a 44 px row, the rest in a pseudo-element', async () => {
+    renderHome();
+    await studiesTable();
+
+    const button = screen.getByRole('button', { name: 'Delete Skin Study' });
+    // Même geste que la barre : le bouton fait 36 px, `after:-inset-1` porte la zone de clic à 44 px, et la
+    // ligne fait 44 px pour que deux zones voisines ne se recouvrent pas.
+    expect(button.className).toMatch(/\bh-9\b/);
+    expect(button.className).toMatch(/\bw-9\b/);
+    expect(button.className).toMatch(/\bafter:-inset-1\b/);
+    expect(button.className).toMatch(/\brelative\b/);
+    expect(button.closest('td')?.className).toMatch(/\bpy-1\b/);
   });
 });
 

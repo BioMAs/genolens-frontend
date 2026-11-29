@@ -12,6 +12,16 @@ interface DeleteProjectModalProps {
   onClose: () => void;
 }
 
+/** Le serveur refuse (403) à qui n'est pas administrateur de l'étude : relancer n'y changerait rien. */
+const NOT_ALLOWED = 'Only the study owner can delete it.';
+const FAILED = 'Deletion failed. Please try again.';
+
+/** Le statut HTTP d'une erreur d'API, sans dépendre d'axios : `undefined` pour une panne réseau ou autre. */
+function statusOf(error: unknown): number | undefined {
+  const response = (error as { response?: { status?: unknown } } | null)?.response;
+  return typeof response?.status === 'number' ? response.status : undefined;
+}
+
 export default function DeleteProjectModal({ project, onClose }: DeleteProjectModalProps) {
   const [confirmName, setConfirmName] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -33,8 +43,8 @@ export default function DeleteProjectModal({ project, onClose }: DeleteProjectMo
     try {
       await deleteMutation.mutateAsync(project.id);
       handleClose();
-    } catch {
-      setError('Deletion failed. Please try again.');
+    } catch (failure) {
+      setError(statusOf(failure) === 403 ? NOT_ALLOWED : FAILED);
     }
   };
 
@@ -44,7 +54,7 @@ export default function DeleteProjectModal({ project, onClose }: DeleteProjectMo
     <Dialog
       open
       onClose={handleClose}
-      title="Delete project"
+      title="Delete study"
       icon={<Trash2 className="mt-1 h-5 w-5 shrink-0 text-danger-ink" aria-hidden />}
       dismissible={!busy}
       footer={
@@ -75,7 +85,7 @@ export default function DeleteProjectModal({ project, onClose }: DeleteProjectMo
         <div className="flex items-start gap-3 rounded-control p-3 bg-danger-soft border border-danger/30">
           <AlertTriangle className="h-4 w-4 text-danger-ink flex-shrink-0 mt-1" aria-hidden />
           <p className="text-body-sm text-danger-ink">
-            This action is <strong>irreversible</strong>. All datasets, comparisons and members of this project will be permanently deleted.
+            This action is <strong>irreversible</strong>. All datasets, comparisons and members of this study will be permanently deleted.
           </p>
         </div>
 

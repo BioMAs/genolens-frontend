@@ -336,13 +336,15 @@ function StudiesTable({
                     <td className="hidden px-3 py-2 text-secondary sm:table-cell">
                       <time dateTime={study.updated_at}>{formatRelative(study.updated_at)}</time>
                     </td>
-                    <td className="px-3 py-2 text-right">
+                    <td className="px-3 py-1 text-right">
                       <button
                         type="button"
                         aria-label={`Delete ${study.name}`}
                         title="Delete study"
                         onClick={() => onDelete(study)}
-                        className="rounded-control p-1 text-muted transition-colors hover:bg-danger-soft hover:text-danger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        // 36 px de bouton, `after:-inset-1` porte la zone de clic à 44 px (comme la barre) ;
+                        // la ligne fait 44 px (`py-1`) pour que deux zones voisines ne se recouvrent pas.
+                        className="relative inline-flex h-9 w-9 items-center justify-center rounded-control text-muted transition-colors after:absolute after:-inset-1 hover:bg-danger-soft hover:text-danger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden />
                       </button>
