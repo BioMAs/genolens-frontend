@@ -12,7 +12,7 @@
 
 import { AnalysisParams } from '@/types';
 import { cn } from '@/lib/cn';
-import type { EnrichmentConfig } from '@/components/wizard/steps/StepAnalysisSettings';
+import type { EnrichmentConfig } from './methodDefaults';
 
 // ─── Expression différentielle ────────────────────────────────────────────────
 

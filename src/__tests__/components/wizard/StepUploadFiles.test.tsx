@@ -15,12 +15,12 @@ jest.mock('@/hooks/useProjectData', () => ({
   useProjectDatasets: () => ({ data: [], refetch: jest.fn() }),
 }));
 
-jest.mock('@/components/wizard/ContrastBuilder', () => ({
+jest.mock('@/components/new-analysis/ContrastBuilder', () => ({
   __esModule: true,
   default: () => <div>contrast builder</div>,
 }));
 
-jest.mock('@/components/wizard/GeoImportPanel', () => ({
+jest.mock('@/components/new-analysis/GeoImportPanel', () => ({
   __esModule: true,
   default: () => <div>geo import</div>,
 }));

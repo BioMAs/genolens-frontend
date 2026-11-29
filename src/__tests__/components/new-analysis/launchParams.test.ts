@@ -4,11 +4,11 @@
  * It used to be edited, summarised on screen and dropped: only the databases were merged into
  * the launch params, so every analysis kept its enriched terms at 0.05.
  */
-import { buildLaunchParams } from '@/components/wizard/launchParams';
+import { buildLaunchParams } from '@/components/new-analysis/launchParams';
 import {
   DEFAULT_DESEQ2_PARAMS,
   DEFAULT_ENRICHMENT,
-} from '@/components/wizard/steps/StepAnalysisSettings';
+} from '@/components/new-analysis/methodDefaults';
 
 describe('buildLaunchParams', () => {
   it('sends the enrichment FDR as the term cut-off', () => {

@@ -8,7 +8,7 @@
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 
-import ContrastBuilder from '@/components/wizard/ContrastBuilder';
+import ContrastBuilder from '@/components/new-analysis/ContrastBuilder';
 
 jest.mock('@/hooks/useDatasets', () => ({ useDatasetQuery: jest.fn() }));
 jest.mock('@/utils/api', () => ({ __esModule: true, default: { post: jest.fn() } }));

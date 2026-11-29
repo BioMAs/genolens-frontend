@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { cn } from '@/lib/cn';
-import { computeFrame, layoutFor } from '@/components/dashboard/helix/helixGeometry';
+import { computeFrame, layoutFor } from '@/components/ui/helixGeometry';
 
 export interface EmptyStateHelixProps
   extends Omit<React.HTMLAttributes<HTMLDivElement>, 'title'> {

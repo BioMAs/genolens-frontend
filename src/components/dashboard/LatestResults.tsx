@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import { ChevronRight, GitCompareArrows } from 'lucide-react';
-import { pairKey } from './helix/helixGeometry';
+import { pairKey } from '@/components/ui/helixGeometry';
 import { useChartPalette } from '@/utils/chartTheme';
-import { formatRelative, comparisonTitle } from './format';
+import { formatRelative, comparisonTitle } from '@/components/home/format';
 import { comparisonHref } from '@/lib/navigation/comparisonHref';
 import type { UserComparisonItem } from '@/hooks/useAllComparisons';
 

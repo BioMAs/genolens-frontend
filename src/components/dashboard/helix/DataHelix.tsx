@@ -16,7 +16,7 @@ import {
   type HelixComparison,
   type HelixLayout,
   type HelixPair,
-} from './helixGeometry';
+} from '@/components/ui/helixGeometry';
 
 /**
  * L'helice de donnees : une paire de bases par comparaison.

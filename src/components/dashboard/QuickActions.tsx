@@ -7,7 +7,7 @@ import { openCommandPalette } from '@/components/command/commandPaletteStore';
 import { useChatMode } from '@/contexts/ChatModeContext';
 import { useQuotas } from '@/hooks/useQuotas';
 import type { UserComparisonItem } from '@/hooks/useAllComparisons';
-import { comparisonTitle } from './format';
+import { comparisonTitle } from '@/components/home/format';
 
 /**
  * Quatre gestes, en liste de commandes plutot qu'en grille de tuiles.

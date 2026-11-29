@@ -11,10 +11,12 @@ import { fireEvent, render, screen } from '@testing-library/react';
 
 import StepAnalysisSettings, {
   DEFAULT_CLUSTERING,
+} from '@/components/wizard/steps/StepAnalysisSettings';
+import {
   DEFAULT_DESEQ2_PARAMS,
   DEFAULT_ENRICHMENT,
-} from '@/components/wizard/steps/StepAnalysisSettings';
-import { buildLaunchParams } from '@/components/wizard/launchParams';
+} from '@/components/new-analysis/methodDefaults';
+import { buildLaunchParams } from '@/components/new-analysis/launchParams';
 import { formatMinReps } from '@/utils/formatters';
 
 jest.mock('@/hooks/useAnalyses', () => ({

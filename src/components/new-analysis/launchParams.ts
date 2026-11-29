@@ -1,5 +1,5 @@
 import type { AnalysisParams, OmicsDataType, SelfServiceAnalysisCreate } from '@/types';
-import type { EnrichmentConfig } from './steps/StepAnalysisSettings';
+import type { EnrichmentConfig } from './methodDefaults';
 
 /**
  * The `params` of `POST /analyses`, assembled from the wizard's separate settings.

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useProjectDatasets } from '@/hooks/useProjectData';
 import { DatasetStatus } from '@/types';
 import { ChevronRight } from 'lucide-react';
-import GeoImportPanel from '../GeoImportPanel';
+import GeoImportPanel from '@/components/new-analysis/GeoImportPanel';
 import ComparisonsInput from '@/components/new-analysis/ComparisonsInput';
 import DatasetUploadCard from '@/components/new-analysis/DatasetUploadCard';
 import FileFormatReference from '@/components/new-analysis/FileFormatReference';

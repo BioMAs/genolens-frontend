@@ -13,7 +13,7 @@
  */
 
 import React, { useState } from 'react';
-import ContrastBuilder from '@/components/wizard/ContrastBuilder';
+import ContrastBuilder from '@/components/new-analysis/ContrastBuilder';
 import { Dataset } from '@/types';
 import DatasetUploadCard from './DatasetUploadCard';
 import { UPLOAD_SLOTS } from './uploadSlots';

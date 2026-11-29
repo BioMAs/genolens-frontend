@@ -10,9 +10,9 @@
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-import ContrastBuilder from '@/components/wizard/ContrastBuilder';
+import ContrastBuilder from '@/components/new-analysis/ContrastBuilder';
 import StepLaunch from '@/components/wizard/steps/StepLaunch';
-import { DEFAULT_DESEQ2_PARAMS } from '@/components/wizard/steps/StepAnalysisSettings';
+import { DEFAULT_DESEQ2_PARAMS } from '@/components/new-analysis/methodDefaults';
 
 jest.mock('@/hooks/useDatasets', () => ({ useDatasetQuery: jest.fn() }));
 jest.mock('@/utils/api', () => ({ __esModule: true, default: { post: jest.fn() } }));

@@ -7,7 +7,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 
 import StepLaunch from '@/components/wizard/steps/StepLaunch';
-import { DEFAULT_DESEQ2_PARAMS } from '@/components/wizard/steps/StepAnalysisSettings';
+import { DEFAULT_DESEQ2_PARAMS } from '@/components/new-analysis/methodDefaults';
 
 jest.mock('@/utils/api', () => ({ __esModule: true, default: { post: jest.fn() } }));
 jest.mock('@/hooks/useAnalyses', () => ({

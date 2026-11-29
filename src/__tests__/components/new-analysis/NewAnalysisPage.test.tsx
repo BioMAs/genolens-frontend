@@ -13,11 +13,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import NewAnalysisPage from '@/components/new-analysis/NewAnalysisPage';
 import StepUploadFiles from '@/components/wizard/steps/StepUploadFiles';
 import StepLaunch from '@/components/wizard/steps/StepLaunch';
-import { buildLaunchParams } from '@/components/wizard/launchParams';
+import { buildLaunchParams } from '@/components/new-analysis/launchParams';
 import {
   DEFAULT_DESEQ2_PARAMS,
   DEFAULT_ENRICHMENT,
-} from '@/components/wizard/steps/StepAnalysisSettings';
+} from '@/components/new-analysis/methodDefaults';
 import api from '@/utils/api';
 import { DatasetStatus, DatasetType, type Dataset, type Project } from '@/types';
 

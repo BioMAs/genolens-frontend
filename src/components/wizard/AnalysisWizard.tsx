@@ -6,15 +6,17 @@ import StepDataType, { DataType } from './steps/StepDataType';
 import StepUploadFiles from './steps/StepUploadFiles';
 import StepDataValidation from './steps/StepDataValidation';
 import StepAnalysisSettings, {
-  DEFAULT_DESEQ2_PARAMS,
   DEFAULT_CLUSTERING,
-  DEFAULT_ENRICHMENT,
   ClusteringConfig,
-  EnrichmentConfig,
 } from './steps/StepAnalysisSettings';
+import {
+  DEFAULT_DESEQ2_PARAMS,
+  DEFAULT_ENRICHMENT,
+  EnrichmentConfig,
+} from '@/components/new-analysis/methodDefaults';
 import StepLaunch from './steps/StepLaunch';
 import StepResults from './steps/StepResults';
-import { buildLaunchParams } from './launchParams';
+import { buildLaunchParams } from '@/components/new-analysis/launchParams';
 import { AnalysisParams } from '@/types';
 import { useProjectSummary } from '@/hooks/useProjectData';
 import { PageHeader } from '@/components/ui/page-header';

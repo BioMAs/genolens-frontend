@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { analysisStepLabel } from '@/utils/analysisSteps';
-import { buildLaunchRequest } from '../launchParams';
+import { buildLaunchRequest } from '@/components/new-analysis/launchParams';
 import { refusalText } from '@/components/new-analysis/refusalText';
 
 interface StepLaunchProps {

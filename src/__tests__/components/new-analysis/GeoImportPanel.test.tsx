@@ -6,7 +6,7 @@
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import GeoImportPanel from '@/components/wizard/GeoImportPanel';
+import GeoImportPanel from '@/components/new-analysis/GeoImportPanel';
 import api from '@/utils/api';
 
 jest.mock('@/utils/api');

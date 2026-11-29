@@ -23,7 +23,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
-import { comparisonTitle, formatRelative } from '@/components/dashboard/format';
+import { comparisonTitle, formatRelative } from '@/components/home/format';
 import {
   LAST_READING_KEY,
   lastReadingHref,
