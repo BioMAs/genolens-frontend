@@ -34,6 +34,7 @@ import { useCosmOmicsNova } from '@/hooks/useCosmOmicsNova';
 import api from '@/utils/api';
 import {
   clampThresholds,
+  DEFAULT_THRESHOLDS,
   deriveSignificance,
   type VolcanoPoint,
   type VolcanoThresholds,
@@ -1511,23 +1512,65 @@ describe('ReadingPage — the study thresholds', () => {
 });
 
 describe('ReadingPage — the last reading', () => {
-  it('remembers the comparison read, under its stored key', () => {
+  const savedEntry = () => JSON.parse(window.localStorage.getItem(LAST_READING_KEY) ?? 'null');
+
+  it('remembers the comparison read and its study, under the stored key', () => {
     renderReading({ context: { decodedName: 'DEG Analysis KO vs WT', actualComparisonName: 'KO_vs_WT' } });
-    const saved = JSON.parse(window.localStorage.getItem(LAST_READING_KEY) ?? 'null');
+    const saved = savedEntry();
     expect(LAST_READING_KEY).toBe('gl-last-reading');
-    expect(saved).toEqual({ projectId: 'p1', comparisonName: 'KO_vs_WT', at: expect.any(String) });
+    expect(saved).toMatchObject({
+      projectId: 'p1',
+      comparisonName: 'KO_vs_WT',
+      studyName: 'Project',
+      at: expect.any(String),
+    });
+    expect(saved).not.toHaveProperty('analysisId');
     expect(new Date(saved.at).toISOString()).toBe(saved.at);
   });
 
   it('remembers the analysis too, when the comparison is read inside one', () => {
     renderReading({ analysisId: 'a1' });
-    const saved = JSON.parse(window.localStorage.getItem(LAST_READING_KEY) ?? 'null');
-    expect(saved).toEqual({
-      projectId: 'p1',
-      comparisonName: 'KO_vs_WT',
-      analysisId: 'a1',
-      at: expect.any(String),
+    expect(savedEntry()).toMatchObject({ projectId: 'p1', comparisonName: 'KO_vs_WT', analysisId: 'a1' });
+  });
+
+  it('writes the texts of answers 1 and 4 once they are final', () => {
+    jest.mocked(useSavedInterpretation).mockReturnValue({
+      text: '## Reading\n\nThe barrier is **reinforced**. Then more.',
+      isLoading: false,
     });
+    renderReading();
+    expect(savedEntry().answers).toEqual({
+      counts: countsAt(DEFAULT_THRESHOLDS),
+      meaning: 'The barrier is reinforced.',
+    });
+  });
+
+  it('writes the names only while the answers are pending', () => {
+    jest.mocked(useSavedInterpretation).mockReturnValue({ text: null, isLoading: true });
+    renderReading({ points: null });
+    const saved = savedEntry();
+    expect(saved).toMatchObject({ projectId: 'p1', comparisonName: 'KO_vs_WT', studyName: 'Project' });
+    expect(saved).not.toHaveProperty('answers');
+  });
+
+  it('does not write the placeholder that says the counts could not be loaded', () => {
+    renderReading({ points: null, volcanoFailed: true });
+    expect(savedEntry()).not.toHaveProperty('answers');
+  });
+
+  it('does not write a reading the model has not written', () => {
+    renderReading({ access: { ...allAccess, ai: false } });
+    expect(savedEntry().answers).toEqual({ counts: countsAt(DEFAULT_THRESHOLDS) });
+  });
+
+  it('completes the entry when the answers arrive after the first paint', () => {
+    const view = renderReading({ points: null });
+    expect(savedEntry()).not.toHaveProperty('answers');
+
+    jest.mocked(useVolcanoPoints).mockReturnValue(volcano(fixturePoints));
+    view.refresh();
+
+    expect(savedEntry().answers).toEqual({ counts: countsAt(DEFAULT_THRESHOLDS) });
   });
 
   it('still reads when the storage is blocked', () => {
