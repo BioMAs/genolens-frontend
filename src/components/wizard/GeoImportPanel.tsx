@@ -18,8 +18,11 @@ function toOrganismKey(organism: string): 'human' | 'mouse' | null {
 
 interface GeoImportPanelProps {
   projectId: string;
-  /** Called once the two datasets (matrix + samples) have been created. */
-  onImported: (ids: { matrixDatasetId: string; samplesDatasetId: string }) => void;
+  /**
+   * Called once the two datasets (matrix + samples) have been created, with the organism GEO
+   * reports for the series (e.g. "Mus musculus").
+   */
+  onImported: (ids: { matrixDatasetId: string; samplesDatasetId: string; organism: string }) => void;
   /**
    * The project to import into, resolved when an import starts (searching needs none). The
    * one-page new analysis creates a study it only named at that moment; `null` means it could
@@ -54,6 +57,7 @@ export default function GeoImportPanel({ projectId, onImported, resolveProjectId
       onImported({
         matrixDatasetId: res.matrix_dataset_id,
         samplesDatasetId: res.samples_dataset_id,
+        organism: ds.organism,
       });
     } catch (e) {
       const detail =

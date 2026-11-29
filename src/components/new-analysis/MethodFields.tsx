@@ -107,6 +107,7 @@ export function EnrichmentFields({
   loading,
   onChangeSpecies,
   onChangeEnrichment,
+  showSpecies = true,
 }: {
   species: string;
   enrichment: EnrichmentConfig;
@@ -115,6 +116,8 @@ export function EnrichmentFields({
   loading: boolean;
   onChangeSpecies: (species: string) => void;
   onChangeEnrichment: (cfg: EnrichmentConfig) => void;
+  /** La ligne d'espèce ; la nouvelle analyse la montre hors des réglages repliés. */
+  showSpecies?: boolean;
 }) {
   const toggleDb = (id: string) => {
     const current = enrichment.databases;
@@ -142,10 +145,12 @@ export function EnrichmentFields({
 
   return (
     <div className="p-4 space-y-4">
-      <div className="flex items-center gap-2 rounded-sm bg-info-soft border border-info/30 px-3 py-2 text-caption text-info-ink">
-        <span className="font-semibold shrink-0">Species:</span>
-        <SpeciesSelect value={species} onChange={onChangeSpecies} />
-      </div>
+      {showSpecies && (
+        <div className="flex items-center gap-2 rounded-sm bg-info-soft border border-info/30 px-3 py-2 text-caption text-info-ink">
+          <span className="font-semibold shrink-0">Species:</span>
+          <SpeciesSelect value={species} onChange={onChangeSpecies} />
+        </div>
+      )}
       <div>
         <div className="flex items-center justify-between mb-2">
           <p className="text-caption font-medium text-secondary">
@@ -264,6 +269,22 @@ export const SPECIES_OPTIONS = [
   { value: 'zebrafish', label: 'Danio rerio (Zebrafish)' },
   { value: 'pig',       label: 'Sus scrofa (Pig)' },
 ];
+
+/**
+ * L'espèce proposée qui correspond à un organisme (celui d'une série GEO) : son nom scientifique
+ * ou son nom courant, tels que les libellés les donnent (« Mus musculus (Mouse) »), sans tenir
+ * compte de la casse. `null` quand aucune ne correspond, ou plusieurs (une série mixte) : l'espèce
+ * choisie ne change alors pas.
+ */
+export function speciesFromOrganism(organism: string | undefined): string | null {
+  const name = (organism ?? '').trim().toLowerCase();
+  if (!name) return null;
+  const matches = SPECIES_OPTIONS.filter(({ label }) => {
+    const [, scientific = '', common = ''] = label.match(/^(.*) \((.*)\)$/) ?? [];
+    return name.includes(scientific.toLowerCase()) || name === common.toLowerCase();
+  });
+  return matches.length === 1 ? matches[0].value : null;
+}
 
 export function SpeciesSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (

@@ -10,8 +10,8 @@
  *   2. `Samples and groups` — la feuille d'échantillons et sa vérification contre les comptes ;
  *      actif une fois la table de comptes reçue ;
  *   3. `Comparisons` — proposées par `ContrastBuilder` à partir des groupes de la feuille (ou un
- *      fichier de contrastes), le nom de l'analyse et les réglages de méthode, repliés ; actif une
- *      fois la feuille reçue.
+ *      fichier de contrastes), le nom de l'analyse, l'espèce (en vue, pré-remplie par une série
+ *      GEO) et les autres réglages de méthode, repliés ; actif une fois la feuille reçue.
  * Puis `Start the analysis`, jamais grisé faute d'un fichier : il dit ce qui manque, à côté du
  * champ concerné, et y porte le focus. Sinon il envoie la requête de l'assistant
  * (`buildLaunchRequest`, paramètres de `buildLaunchParams`) et ouvre l'étude, dont la ligne d'état
@@ -53,10 +53,17 @@ import ComparisonsInput from './ComparisonsInput';
 import { DataCheckSummary, useDataCheck } from './DataCheck';
 import DatasetUploadCard from './DatasetUploadCard';
 import FileFormatReference from './FileFormatReference';
-import { DEA_METHOD_OPTIONS, Deseq2Fields, EnrichmentFields, SPECIES_OPTIONS } from './MethodFields';
+import {
+  DEA_METHOD_OPTIONS,
+  Deseq2Fields,
+  EnrichmentFields,
+  SPECIES_OPTIONS,
+  speciesFromOrganism,
+} from './MethodFields';
 import SourceToggle, { type SourceMode } from './SourceToggle';
 import StudyPicker from './StudyPicker';
 import { UPLOAD_SLOTS } from './uploadSlots';
+import { refusalText } from './refusalText';
 import { useStudyChoice } from './useStudyChoice';
 
 type Field = 'counts' | 'samples' | 'comparisons' | 'name';
@@ -121,6 +128,7 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
   const comparisonsRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const nameId = useId();
+  const speciesId = useId();
 
   const createAnalysis = useCreateAnalysis();
   const quotaBlocked = useAnalysisQuotaBlocked();
@@ -169,10 +177,17 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
     setConditionColumn(column);
     refreshDatasets(studyId);
   };
-  // `useImportFromGeo` redemande déjà les jeux de l'étude importée.
-  const handleGeoImported = (ids: { matrixDatasetId: string; samplesDatasetId: string }) => {
+  // `useImportFromGeo` redemande déjà les jeux de l'étude importée. L'organisme de la série
+  // pré-remplit l'espèce quand il correspond à une espèce proposée ; sinon elle ne change pas.
+  const handleGeoImported = (ids: {
+    matrixDatasetId: string;
+    samplesDatasetId: string;
+    organism: string;
+  }) => {
     setMatrixId(ids.matrixDatasetId);
     setSamplesId(ids.samplesDatasetId);
+    const reported = speciesFromOrganism(ids.organism);
+    if (reported) setSpecies(reported);
     setSourceMode('upload');
   };
 
@@ -247,10 +262,8 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
       setLaunched(true);
       router.push(`/projects/${encodeURIComponent(studyId)}`);
     } catch (err: unknown) {
-      setLaunchError(
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
-          'Failed to launch analysis. Please try again.'
-      );
+      // Un refus peut porter un objet (licence) ou une liste (422) : toujours du texte ici.
+      setLaunchError(refusalText(err, 'Failed to launch analysis. Please try again.'));
     }
   };
 
@@ -268,7 +281,6 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
       : [{ label: 'New analysis' }];
 
   const methodSummary = [
-    SPECIES_OPTIONS.find((o) => o.value === species)?.label.replace(/^.*\((.*)\)$/, '$1') ?? species,
     DEA_METHOD_OPTIONS.find((o) => o.value === (deseq2Params.de_method ?? 'all'))?.label.replace(
       / \(recommended\)$/,
       ''
@@ -300,7 +312,7 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
             studies={studiesData?.items ?? []}
             selected={selectedStudy}
             problem={study.problem}
-            locked={filesSent || study.creating}
+            locked={study.bound || filesSent || study.creating}
             nameInputRef={study.nameInputRef}
           />
           <SourceToggle mode={sourceMode} onChange={setSourceMode} />
@@ -390,18 +402,39 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
             {shown?.field === 'comparisons' && <FieldProblem>{shown.message}</FieldProblem>}
           </div>
 
-          <div className="max-w-md">
-            <label htmlFor={nameId} className="mb-1 block text-body-sm font-medium text-primary">
-              Analysis name
-            </label>
-            <Input
-              id={nameId}
-              ref={nameRef}
-              value={analysisName}
-              onChange={(e) => setAnalysisName(e.target.value)}
-              placeholder="e.g. Treatment A vs Control — Batch 1"
-            />
-            {shown?.field === 'name' && <FieldProblem>{shown.message}</FieldProblem>}
+          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+            <div>
+              <label htmlFor={nameId} className="mb-1 block text-body-sm font-medium text-primary">
+                Analysis name
+              </label>
+              <Input
+                id={nameId}
+                ref={nameRef}
+                value={analysisName}
+                onChange={(e) => setAnalysisName(e.target.value)}
+                placeholder="e.g. Treatment A vs Control — Batch 1"
+              />
+              {shown?.field === 'name' && <FieldProblem>{shown.message}</FieldProblem>}
+            </div>
+            {/* L'espèce reste en vue : elle décide de la base d'enrichissement, et une série GEO
+                la pré-remplit. Les autres réglages restent repliés. */}
+            <div>
+              <label htmlFor={speciesId} className="mb-1 block text-body-sm font-medium text-primary">
+                Species
+              </label>
+              <select
+                id={speciesId}
+                value={species}
+                onChange={(e) => setSpecies(e.target.value)}
+                className="block h-9 w-full rounded-control border border-line bg-surface px-3 text-body-sm text-primary focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed"
+              >
+                {SPECIES_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <details
@@ -427,6 +460,7 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
                 loading={anno.isLoading}
                 onChangeSpecies={setSpecies}
                 onChangeEnrichment={setEnrichment}
+                showSpecies={false}
               />
             </div>
           </details>

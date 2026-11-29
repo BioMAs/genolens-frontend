@@ -93,6 +93,8 @@ const GEO_SEARCH = {
 };
 
 let projects: Project[];
+/** Les séries que la recherche GEO renvoie ; remplacées par le test de l'espèce. */
+let geoSearch: typeof GEO_SEARCH;
 let datasets: Dataset[];
 /** La réponse à `POST /projects/` ; remplacée par un test d'échec. */
 let createProject: (body: { name: string }) => Promise<{ data: Project }>;
@@ -116,7 +118,7 @@ function routeApi() {
     if (project) return { data: project };
     const listed = url.match(/^\/datasets\/project\/(.+)$/);
     if (listed) return { data: datasets.filter((d) => d.project_id === listed[1]) };
-    if (url === '/integrations/geo/search') return { data: GEO_SEARCH };
+    if (url === '/integrations/geo/search') return { data: geoSearch };
     throw new Error(`unexpected GET ${url}`);
   });
   mockApi.post.mockImplementation(async (url: string, body?: unknown) => {
@@ -155,6 +157,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   window.localStorage.clear();
   projects = [projectOf('p1', 'Skin Study'), projectOf('p2', 'Liver Study')];
+  geoSearch = GEO_SEARCH;
   datasets = [];
   createProject = async ({ name }) => {
     const created = projectOf('p-new', name);
@@ -228,6 +231,28 @@ async function fillPage(analysisName = 'KO vs WT') {
  * longtemps que cette lecture, mais le faux serveur répond tout de suite.
  */
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+/** Retient la réponse aux `POST url` jusqu'à `release()` : l'envoi est parti, le serveur se tait. */
+function holdReplies(url: string) {
+  const route = mockApi.post.getMockImplementation()!;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  mockApi.post.mockImplementation(async (called: string, body?: unknown) => {
+    if (called === url) await gate;
+    return route(called, body);
+  });
+  return () => release();
+}
+
+/** Cherche dans GEO depuis le premier bloc et importe la première série trouvée. */
+async function importFromGeo() {
+  fireEvent.click(within(block('Your counts')).getByRole('button', { name: /Import from GEO/ }));
+  fireEvent.change(screen.getByPlaceholderText(/breast cancer RNA-seq/), { target: { value: 'liver' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  fireEvent.click(await screen.findByRole('button', { name: /Import$/ }));
+}
 
 const postsTo = (url: string) => mockApi.post.mock.calls.filter(([called]) => called === url);
 
@@ -588,6 +613,160 @@ describe('NewAnalysisPage — the launch (R92)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start the analysis' }));
 
     expect(await screen.findByText('No analysis left this month.')).toBeInTheDocument();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+});
+
+// ── R96 : l'étude se fige dès qu'un fichier part ─────────────────────────────
+
+describe('NewAnalysisPage — the study freezes as soon as a file is sent (R96)', () => {
+  it('locks the study while the upload is on its way: switching to another study cannot strand the file', async () => {
+    const release = holdReplies('/datasets/upload');
+    renderPage('p1');
+    await screen.findByRole('option', { name: 'Liver Study' });
+    const select = screen.getByRole('combobox', { name: 'Study' });
+    chooseFile(block('Your counts'), 'counts.tsv');
+
+    await waitFor(() => expect(postsTo('/datasets/upload')).toHaveLength(1));
+    // Le serveur n'a pas encore répondu : le choix est déjà figé.
+    await waitFor(() => expect(select).toBeDisabled());
+    fireEvent.change(select, { target: { value: 'p2' } });
+    expect(select).toHaveValue('p1');
+
+    release();
+    expect(await within(block('Your counts')).findByText('matrix-ds.tsv')).toBeInTheDocument();
+    expect(select).toHaveValue('p1');
+    await waitFor(() => expect(block('Samples and groups')).toBeEnabled());
+  });
+
+  it('locks the created study while its first file uploads: New study… cannot strand the page', async () => {
+    const release = holdReplies('/datasets/upload');
+    renderPage();
+    await screen.findByRole('option', { name: 'Skin Study' });
+    fireEvent.change(screen.getByLabelText('New study name'), { target: { value: 'Liver time course' } });
+    chooseFile(block('Your counts'), 'counts.tsv');
+
+    await waitFor(() => expect(postsTo('/datasets/upload')).toHaveLength(1));
+    const select = screen.getByRole('combobox', { name: 'Study' });
+    await waitFor(() => expect(select).toBeDisabled());
+    fireEvent.change(select, { target: { value: '__new__' } });
+    expect(screen.queryByLabelText('New study name')).not.toBeInTheDocument();
+
+    release();
+    await within(block('Your counts')).findByText('matrix-ds.tsv');
+    await waitFor(() => expect(block('Samples and groups')).toBeEnabled());
+    chooseFile(block('Samples and groups'), 'samples.tsv');
+    await waitFor(() => expect(postsTo('/datasets/upload')).toHaveLength(2));
+    expect((postsTo('/datasets/upload')[1][1] as FormData).get('project_id')).toBe('p-new');
+    expect(postsTo('/projects/')).toHaveLength(1);
+  });
+
+  it('locks the study while a GEO import is on its way', async () => {
+    const release = holdReplies('/datasets/import-from-geo');
+    renderPage('p1');
+    await screen.findByRole('option', { name: 'Liver Study' });
+    await importFromGeo();
+
+    await waitFor(() => expect(postsTo('/datasets/import-from-geo')).toHaveLength(1));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Study' })).toBeDisabled());
+
+    release();
+    await waitFor(() => expect(block('Comparisons')).toBeEnabled());
+    expect(screen.getByRole('combobox', { name: 'Study' })).toHaveValue('p1');
+  });
+});
+
+// ── R97 : l'espèce en vue ────────────────────────────────────────────────────
+
+describe('NewAnalysisPage — species (R97)', () => {
+  it('shows Species in the Comparisons block, outside the folded method settings', () => {
+    renderPage('p1');
+    const species = within(block('Comparisons')).getByRole('combobox', { name: 'Species' });
+    expect(species).toHaveValue('human');
+    expect(species.closest('details')).toBeNull();
+    expect(screen.getByText('Method settings').closest('details')).not.toHaveAttribute('open');
+    // Une seule commande d'espèce sur la page.
+    expect(screen.getAllByDisplayValue('Homo sapiens (Human)')).toHaveLength(1);
+  });
+
+  it('takes the species from a GEO import, lets the user change it, and launches with it', async () => {
+    geoSearch = {
+      ...GEO_SEARCH,
+      datasets: [{ ...GEO_SEARCH.datasets[0], accession: 'GSE200', organism: 'Mus musculus' }],
+    };
+    renderPage('p1');
+    await importFromGeo();
+
+    const species = within(block('Comparisons')).getByRole('combobox', { name: 'Species' });
+    await waitFor(() => expect(species).toHaveValue('mouse'));
+    expect(postsTo('/datasets/import-from-geo')[0][1]).toMatchObject({ organism: 'mouse' });
+
+    await waitFor(() => expect(block('Comparisons')).toBeEnabled());
+    fireEvent.change(species, { target: { value: 'rat' } });
+    expect(species).toHaveValue('rat');
+    fireEvent.change(species, { target: { value: 'mouse' } });
+
+    await buildComparisons(block('Comparisons'));
+    await within(block('Comparisons')).findByText('Contrast File');
+    fireEvent.change(screen.getByLabelText('Analysis name'), { target: { value: 'KO vs WT' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start the analysis' }));
+    await waitFor(() => expect(postsTo('/analyses')).toHaveLength(1));
+    expect((postsTo('/analyses')[0][1] as { params: { species: string } }).params.species).toBe('mouse');
+  });
+});
+
+// ── R99 : un refus de lancement se lit, quelle que soit sa forme ──────────────
+
+describe('NewAnalysisPage — launch refusals of any shape (R99)', () => {
+  it.each([
+    [
+      'a 403 whose detail is an object',
+      {
+        response: {
+          status: 403,
+          data: {
+            detail: {
+              error: 'license_expired',
+              expires_at: null,
+              message: 'Your GenoLens application license has expired or is not configured.',
+            },
+          },
+        },
+      },
+      'Your GenoLens application license has expired or is not configured.',
+    ],
+    [
+      'a 422 whose detail is a list',
+      {
+        response: {
+          status: 422,
+          data: {
+            detail: [
+              { loc: ['body', 'name'], msg: 'Field required', type: 'missing' },
+              { loc: ['body', 'params'], msg: 'Input should be a valid dictionary', type: 'dict_type' },
+            ],
+          },
+        },
+      },
+      'Field required; Input should be a valid dictionary',
+    ],
+    [
+      'an object detail without a message',
+      { response: { status: 403, data: { detail: { error: 'something_else' } } } },
+      'Failed to launch analysis. Please try again.',
+    ],
+  ])('shows %s as text, without crashing', async (_label, refusal, text) => {
+    renderPage('p1');
+    await fillPage();
+    const route = mockApi.post.getMockImplementation()!;
+    mockApi.post.mockImplementation(async (url: string, body?: unknown) => {
+      if (url === '/analyses') throw refusal;
+      return route(url, body);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Start the analysis' }));
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start the analysis' })).toBeEnabled();
     expect(mockPush).not.toHaveBeenCalled();
   });
 });

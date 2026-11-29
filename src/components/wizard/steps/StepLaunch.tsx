@@ -18,6 +18,7 @@ import {
 import { cn } from '@/lib/cn';
 import { analysisStepLabel } from '@/utils/analysisSteps';
 import { buildLaunchRequest } from '../launchParams';
+import { refusalText } from '@/components/new-analysis/refusalText';
 
 interface StepLaunchProps {
   projectId: string;
@@ -90,10 +91,8 @@ export default function StepLaunch({
       setAnalysisId(result.id);
       onLaunched(result.id);
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
-        'Failed to launch analysis. Please try again.';
-      setLaunchError(msg);
+      // Un refus peut porter un objet ou une liste : le rendre tel quel ferait tomber l'écran.
+      setLaunchError(refusalText(err, 'Failed to launch analysis. Please try again.'));
     }
   };
 
