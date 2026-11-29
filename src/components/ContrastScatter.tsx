@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import {
   ScatterChart,
   Scatter,
@@ -16,14 +16,21 @@ import {
 import { Download, GitCompareArrows } from 'lucide-react';
 import type { ComparisonRef } from '@/components/MultiComparisonVenn';
 import { useContrastScatter, type Quadrant, type ScatterPoint } from '@/hooks/useContrastScatter';
+import type { VolcanoThresholds } from '@/utils/volcano';
 import { CHART_AXIS, CHART_GRID } from '@/components/charts/rechartsDefaults';
 import { CHART_VARS } from '@/utils/chartTheme';
 import { useChartPalette } from '@/utils/chartTheme';
 import type { Palette } from '@/utils/chartPalettes';
 
 interface ContrastScatterProps {
-  pathDatasetId: string;
-  comparisons: ComparisonRef[];
+  /** La comparaison de l'axe x, et celle de l'axe y : la page Comparer les choisit. */
+  first: ComparisonRef;
+  second: ComparisonRef;
+  /**
+   * Les seuils de l'étude (`useStudyThresholds`), auxquels les gènes sont classés. Le nuage ne les
+   * règle plus : ils se règlent une fois par étude, dans la lecture d'une comparaison.
+   */
+  thresholds: VolcanoThresholds;
 }
 
 /**
@@ -40,10 +47,14 @@ const quadrantColor = (q: Quadrant, palette: Palette) =>
 const QUADRANT_META: Record<Quadrant, { label: string; slot: number }> = {
   // Les couleurs viennent de la palette au rendu : declarees ici en dur,
   // elles restaient celles du theme clair sur fond sombre.
-  concordant: { label: 'Concordant', slot: 0 },
-  discordant: { label: 'Discordant', slot: 1 },
-  specific_a: { label: 'Specific to A', slot: 2 },
-  specific_b: { label: 'Specific to B', slot: 3 },
+  // Les mots sont ceux des cinq chiffres de la page Comparer : « Only in the first » est le groupe
+  // `specific_a`, « Opposite directions » le groupe `discordant`. Chacun nomme un seul compte :
+  // ceux d'`only_a` / `only_b` (gènes que l'autre comparaison n'a pas testés) s'écrivent « Not
+  // tested in the … » dans le bas de la carte de corrélation.
+  concordant: { label: 'Same direction', slot: 0 },
+  discordant: { label: 'Opposite directions', slot: 1 },
+  specific_a: { label: 'Only in the first', slot: 2 },
+  specific_b: { label: 'Only in the second', slot: 3 },
   ns: { label: 'Not significant', slot: -1 },
 };
 
@@ -57,30 +68,10 @@ function fmt(n: number | null | undefined, digits = 3): string {
   return n.toFixed(digits);
 }
 
-export default function ContrastScatter({ pathDatasetId, comparisons }: ContrastScatterProps) {
+export default function ContrastScatter({ first, second, thresholds }: ContrastScatterProps) {
   const palette = useChartPalette();
-  const [keyA, setKeyA] = useState<string>(comparisons[0]?.key ?? '');
-  const [keyB, setKeyB] = useState<string>(comparisons[1]?.key ?? '');
-  const [padjThreshold, setPadjThreshold] = useState(0.05);
-  const [logfcThreshold, setLogfcThreshold] = useState(0.58);
-
-  const { loading, result, error, run } = useContrastScatter(pathDatasetId);
-
-  const refByKey = useMemo(
-    () => new Map(comparisons.map((c) => [c.key, c])),
-    [comparisons]
-  );
-
-  const handleRun = () => {
-    const a = refByKey.get(keyA);
-    const b = refByKey.get(keyB);
-    if (!a || !b) return;
-    run(
-      { dataset_id: a.datasetId, comparison_name: a.comparisonName, label: a.label },
-      { dataset_id: b.datasetId, comparison_name: b.comparisonName, label: b.label },
-      { padjThreshold, logfcThreshold }
-    );
-  };
+  // La même requête que celle des cinq chiffres de la page : une seule entrée de cache.
+  const { loading, result, error } = useContrastScatter(first, second, thresholds);
 
   // Group points by quadrant, downsampling the bulk for rendering.
   const seriesByQuadrant = useMemo(() => {
@@ -149,79 +140,22 @@ export default function ContrastScatter({ pathDatasetId, comparisons }: Contrast
     URL.revokeObjectURL(url);
   };
 
-  const sameSelection = keyA === keyB;
-
   return (
     <div className="space-y-6">
-      {/* Controls */}
       <div className="bg-surface rounded-control p-6">
         <div className="flex items-center gap-2 mb-1">
           <GitCompareArrows className="h-5 w-5 text-primary" />
           <h2 className="text-xl font-bold text-primary">Contrast comparison (log2FC vs log2FC)</h2>
         </div>
-        <p className="text-sm text-secondary mb-4">
-          Compare two contrasts gene-by-gene. Genes are classified as concordant, discordant, or
-          specific to one contrast based on your significance thresholds.
+        <p className="text-sm text-secondary">
+          Compares the two comparisons gene by gene. Genes are classified as same direction,
+          opposite directions, or only in one comparison, at the study thresholds shown at the top
+          of the page.
         </p>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-          <div>
-            <label className="block text-sm font-medium text-primary mb-1">Contrast A (x-axis)</label>
-            <select
-              value={keyA}
-              onChange={(e) => setKeyA(e.target.value)}
-              className="w-full px-3 py-2 border border-strong rounded-sm text-sm"
-            >
-              {comparisons.map((c) => (
-                <option key={c.key} value={c.key}>{c.label}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-primary mb-1">Contrast B (y-axis)</label>
-            <select
-              value={keyB}
-              onChange={(e) => setKeyB(e.target.value)}
-              className="w-full px-3 py-2 border border-strong rounded-sm text-sm"
-            >
-              {comparisons.map((c) => (
-                <option key={c.key} value={c.key}>{c.label}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 items-end">
-          <div>
-            <label className="block text-xs font-medium text-primary mb-1">P-adj threshold</label>
-            <input
-              type="number" min="0" max="1" step="0.01"
-              value={padjThreshold}
-              onChange={(e) => setPadjThreshold(parseFloat(e.target.value))}
-              className="w-full px-2 py-1.5 text-sm border border-strong rounded-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-primary mb-1">|Log2FC| threshold</label>
-            <input
-              type="number" min="0" max="10" step="0.1"
-              value={logfcThreshold}
-              onChange={(e) => setLogfcThreshold(parseFloat(e.target.value))}
-              className="w-full px-2 py-1.5 text-sm border border-strong rounded-sm"
-            />
-          </div>
-          <div className="md:col-span-2 flex justify-end">
-            <button
-              onClick={handleRun}
-              disabled={loading || sameSelection || !keyA || !keyB}
-              className="inline-flex items-center px-4 py-2 rounded-sm text-sm font-medium text-on-accent bg-brand-primary hover:bg-brand-primary/90 disabled:opacity-50"
-            >
-              {loading ? 'Computing…' : 'Compare contrasts'}
-            </button>
-          </div>
-        </div>
-        {sameSelection && (
-          <p className="mt-2 text-xs text-warning-ink">Choose two different contrasts.</p>
+        {loading && (
+          <p className="mt-4 text-sm text-secondary" role="status">
+            Computing…
+          </p>
         )}
         {error && (
           <div className="mt-4 p-3 bg-danger-soft border border-danger/30 rounded-sm text-danger-ink text-sm">
@@ -233,9 +167,9 @@ export default function ContrastScatter({ pathDatasetId, comparisons }: Contrast
       {/* Results */}
       {result && seriesByQuadrant && (
         <>
-          {/* Correlation + counts */}
+          {/* Correlation. Les comptes par groupe sont les cinq chiffres de la page et la légende. */}
           <div className="bg-surface rounded-control p-6">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 gap-4">
               <div className="text-center">
                 <div className="text-2xl font-bold text-primary">{fmt(result.correlation.pearson_r)}</div>
                 <div className="text-xs text-secondary">Pearson r (n={result.correlation.n})</div>
@@ -244,21 +178,13 @@ export default function ContrastScatter({ pathDatasetId, comparisons }: Contrast
                 <div className="text-2xl font-bold text-primary">{fmt(result.correlation.spearman_r)}</div>
                 <div className="text-xs text-secondary">Spearman ρ</div>
               </div>
-              <div className="text-center">
-                <div className="text-2xl font-bold text-primary">{result.counts.concordant}</div>
-                <div className="text-xs text-secondary">Concordant</div>
-              </div>
-              <div className="text-center">
-                <div className="text-2xl font-bold text-primary">{result.counts.discordant}</div>
-                <div className="text-xs text-secondary">Discordant</div>
-              </div>
             </div>
             <div className="mt-3 pt-3 border-t border-subtle text-xs text-secondary flex flex-wrap gap-x-6 gap-y-1">
               <span>Shared genes: <strong>{result.counts.shared}</strong></span>
-              <span>Specific to A: <strong>{result.counts.specific_a}</strong></span>
-              <span>Specific to B: <strong>{result.counts.specific_b}</strong></span>
-              <span>Only in A (not tested in B): <strong>{result.counts.only_a}</strong></span>
-              <span>Only in B (not tested in A): <strong>{result.counts.only_b}</strong></span>
+              {/* Un autre compte que « Only in the first » : les gènes que l'autre comparaison n'a pas
+                  testés, significatifs ou non. Ils ne reprennent pas ce nom. */}
+              <span>Not tested in the second: <strong>{result.counts.only_a}</strong></span>
+              <span>Not tested in the first: <strong>{result.counts.only_b}</strong></span>
             </div>
           </div>
 
@@ -275,8 +201,9 @@ export default function ContrastScatter({ pathDatasetId, comparisons }: Contrast
             </div>
             {seriesByQuadrant.downsampled && (
               <p className="text-xs text-warning-ink mb-2">
-                Plot downsampled to ~{MAX_RENDER.toLocaleString()} points for performance (all
-                discordant/specific genes shown; CSV export contains every gene).
+                Plot downsampled to ~{MAX_RENDER.toLocaleString()} points for performance (every
+                gene in opposite directions or only in one comparison is shown; CSV export contains
+                every gene).
               </p>
             )}
             <ResponsiveContainer width="100%" height={480}>
@@ -335,17 +262,17 @@ export default function ContrastScatter({ pathDatasetId, comparisons }: Contrast
           {notableGenes.length > 0 && (
             <div className="bg-surface rounded-control p-6">
               <h3 className="text-lg font-semibold text-primary mb-3">
-                Discordant &amp; contrast-specific genes ({notableGenes.length})
+                Genes that differ between the two comparisons ({notableGenes.length})
               </h3>
               <div className="overflow-x-auto max-h-96 overflow-y-auto">
                 <table className="data-table">
                   <thead className="sticky top-0 bg-surface-2">
                     <tr className="text-left text-secondary">
                       <th>Gene</th>
-                      <th>log2FC A</th>
-                      <th>log2FC B</th>
-                      <th>padj A</th>
-                      <th>padj B</th>
+                      <th>log2FC first</th>
+                      <th>log2FC second</th>
+                      <th>padj first</th>
+                      <th>padj second</th>
                       <th>Class</th>
                     </tr>
                   </thead>

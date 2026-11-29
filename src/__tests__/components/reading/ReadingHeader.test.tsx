@@ -123,12 +123,10 @@ describe('ReadingHeader — the breadcrumb', () => {
     ]);
   });
 
-  it('sends the project crumb to the analysis when the comparison is read inside one', () => {
-    renderHeader({ analysisId: 'a9' });
-    expect(JSON.parse(screen.getByTestId('crumbs').textContent ?? 'null')[1]).toEqual({
-      label: 'Skin Study',
-      href: '/projects/p1/analyses/a9',
-    });
+  it('never sends a crumb to an analysis page, which now redirects to the study', () => {
+    renderHeader();
+    const crumbs: { href?: string }[] = JSON.parse(screen.getByTestId('crumbs').textContent ?? '[]');
+    expect(crumbs.some((crumb) => crumb.href?.includes('/analyses'))).toBe(false);
   });
 });
 

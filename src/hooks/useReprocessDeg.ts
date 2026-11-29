@@ -4,22 +4,26 @@
  * Le retraitement DEG d'une comparaison : la requête, le sondage, l'état.
  *
  * Le même geste que `ComparisonDetail` (`handleReprocessDEG`) offrait dans le menu de son en-tête,
- * sorti dans un hook pour la lecture, qui le porte dans la vue « Methods » jusqu'à ce que le lot 4
- * le range dans la page de l'étude. Mêmes requête (`POST /datasets/{id}/reprocess`), sondage
- * (`GET /datasets/{id}` toutes les 5 s, 120 fois au plus), invalidation et messages ; pas de
- * confirmation, l'ancien menu n'en demandait pas.
+ * sorti dans un hook ; la page d'étude le porte, un par jeu DEG, dans son volet « Method and
+ * quality » (`ReprocessDegAction`). Mêmes requête (`POST /datasets/{id}/reprocess`), sondage
+ * (`GET /datasets/{id}` toutes les 5 s, 120 fois au plus) et messages ; pas de confirmation,
+ * l'ancien menu n'en demandait pas.
  *
- * Deux écarts, qui corrigent l'ancien gestionnaire sans changer ce qu'il fait : le sondage
- * s'arrête quand la page s'en va (l'ancien tournait jusqu'à dix minutes après), et un nouveau
- * départ efface le message d'échec du précédent.
+ * Trois écarts, qui corrigent l'ancien gestionnaire sans changer ce qu'il fait : le sondage
+ * s'arrête quand la page s'en va (l'ancien tournait jusqu'à dix minutes après), un nouveau
+ * départ efface le message d'échec du précédent, et un retraitement terminé redemande aussi ce
+ * qu'il a changé — le nuage du volcano du jeu, le résumé de l'étude et les nuages de contrastes qui
+ * le lisent —, là où l'ancien ne relisait que les jeux : la table, la lecture et Comparer comptent
+ * dans ces réponses, et gardaient les anciens comptes.
  *
- * L'état vit dans la page, pas dans la vue agrandie : fermer puis rouvrir « Methods » pendant un
- * retraitement montre toujours « Reprocessing… ».
+ * L'état vit dans l'action, que le volet garde montée une fois ouvert : le refermer puis le
+ * rouvrir pendant un retraitement montre toujours « Reprocessing… ».
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import api from '@/utils/api';
+import { isContrastScatterOfDataset } from '@/hooks/useContrastScatter';
 import { DatasetStatus } from '@/types';
 
 /** Toutes les 5 s, 10 minutes au plus : les valeurs de `ComparisonDetail`. */
@@ -67,6 +71,37 @@ export function useReprocessDeg(datasetId: string, projectId: string): Reprocess
     [stopPolling]
   );
 
+  /**
+   * Ce qu'un retraitement terminé a changé, et que la table, la lecture et Comparer lisent depuis le
+   * cache : sans cela, le bouton resterait sous les anciens comptes.
+   *  - les jeux du projet, que tous les écrans partagent ;
+   *  - le nuage du volcano de ce jeu, dont chaque ligne et la lecture recomptent up et down. Il se
+   *    redemande même sans écran qui le montre (`refetchType: 'all'`) : `useVolcanoPoints` ne se
+   *    relit pas au montage (`refetchOnMount: false`), et la lecture, pas encore ouverte, afficherait
+   *    l'ancien nuage une fois marqué périmé ;
+   *  - le résumé de l'étude ;
+   *  - les nuages de contrastes qui lisent ce jeu, comme première ou comme seconde comparaison :
+   *    redemandés eux aussi sans écran (`refetchType: 'all'`), pour la même raison que le nuage du
+   *    volcano.
+   */
+  const refreshWhatReprocessingChanged = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ['datasets', 'project', projectId] });
+    void queryClient.invalidateQueries({
+      queryKey: ['visualization', 'volcano-cloud', datasetId],
+      refetchType: 'all',
+    });
+    void queryClient.invalidateQueries({ queryKey: ['project', projectId, 'summary'] });
+    // Même raison que pour le nuage : aucun nuage de contrastes n'est monté sur la page d'étude, où
+    // le retraitement finit, et le client de l'application ne relit rien au montage
+    // (`refetchOnMount: false`, `QueryProvider`) — Comparer, ouvert ensuite, montrerait l'ancienne
+    // réponse. On la redemande tout de suite, montée ou non.
+    void queryClient.invalidateQueries({
+      queryKey: ['contrast-scatter'],
+      predicate: (query) => isContrastScatterOfDataset(query.queryKey, datasetId),
+      refetchType: 'all',
+    });
+  }, [datasetId, projectId, queryClient]);
+
   const start = useCallback(() => {
     if (running.current) return;
     running.current = true;
@@ -89,8 +124,7 @@ export function useReprocessDeg(datasetId: string, projectId: string): Reprocess
           polls += 1;
           const response = await api.get(`/datasets/${datasetId}`);
           if (response.data.status === DatasetStatus.READY) {
-            // Tous les écrans qui lisent les jeux du projet partagent cette requête.
-            void queryClient.invalidateQueries({ queryKey: ['datasets', 'project', projectId] });
+            refreshWhatReprocessingChanged();
             finish(null);
           } else if (response.data.status === DatasetStatus.FAILED) {
             finish('Heatmap regeneration failed');
@@ -104,7 +138,7 @@ export function useReprocessDeg(datasetId: string, projectId: string): Reprocess
         }
       }, POLL_INTERVAL_MS);
     })();
-  }, [datasetId, projectId, queryClient, finish]);
+  }, [datasetId, finish, refreshWhatReprocessingChanged]);
 
   // Un objet stable tant que rien ne change : la page le met dans un contexte mémoïsé.
   return useMemo(() => ({ reprocessing, error, start }), [reprocessing, error, start]);

@@ -13,9 +13,10 @@
  *     `report`), que l'ancien onglet « Report » montait ; les deux suivent le même verrou.
  *
  * Ce qui n'y est plus, par rapport à `ComparisonHeader` : le bouton « AI Assistant » (la lecture
- * IA est un chapitre de la page) et le menu « Reprocess DEG », qui vit dans la vue agrandie
- * « Methods » jusqu'à ce que le lot 4 le range dans l'étude — un recalcul rare et long n'a pas sa
- * place à côté de l'action d'arrivée.
+ * IA est un chapitre de la page) et le menu « Reprocess DEG », rangé dans le volet « Method and
+ * quality » de l'étude — un recalcul rare et long n'a pas sa place à côté de l'action d'arrivée.
+ * Le fil d'Ariane ramène toujours à l'étude, même quand la comparaison est lue dans une analyse :
+ * la page d'analyse redirige vers elle depuis le lot 4.
  * Les trois métadonnées (projet, date, calcul en cours) tombent aussi : le fil d'Ariane dit déjà
  * le projet, et la page n'attend plus de statistiques pour s'afficher.
  */
@@ -53,8 +54,6 @@ interface Props {
    * C'est elle que le rapport demande : avec le nom de l'URL il chercherait une clé qui n'existe pas.
    */
   actualComparisonName?: string;
-  /** Présent quand la comparaison est lue dans une analyse : le fil d'Ariane y ramène. */
-  analysisId?: string;
   /** Ouvre l'éditeur de mise en page du rapport (la vue agrandie `report`). */
   onOpenReportLayout: () => void;
 }
@@ -67,7 +66,6 @@ export default function ReadingHeader({
   access,
   degDatasetId,
   actualComparisonName,
-  analysisId,
   onOpenReportLayout,
 }: Props) {
   const { padj, logfc } = useThresholds();
@@ -85,12 +83,7 @@ export default function ReadingHeader({
         titleVariant="name"
         crumbs={[
           { label: 'Projects', href: '/projects' },
-          {
-            label: project.name,
-            href: analysisId
-              ? `/projects/${projectId}/analyses/${analysisId}`
-              : `/projects/${projectId}`,
-          },
+          { label: project.name, href: `/projects/${projectId}` },
           { label: decodedName },
         ]}
         description={

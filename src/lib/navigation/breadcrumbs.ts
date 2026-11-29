@@ -69,13 +69,14 @@ const ROUTES: Route[] = [
     crumbs: [{ label: 'Tools', href: '/tools' }, { label: 'Drug Discovery' }],
   },
 
-  // Une comparaison atteinte via son analyse garde l'analyse dans le chemin.
+  // Une comparaison atteinte via son analyse : la page d'analyse redirige vers l'étude depuis le
+  // lot 4, si bien que le chemin remonte directement à l'étude. Cette entrée doit rester AVANT les
+  // motifs plus courts, sinon le repli par segments rendrait des miettes vers `/analyses/…`.
   {
     pattern: '/projects/:id/analyses/:analysisId/comparisons/:name',
     crumbs: [
       { label: 'Projects', href: '/projects' },
       { label: 'Project', href: '/projects/$1' },
-      { label: 'Analysis', href: '/projects/$1/analyses/$2' },
       { label: '$3' },
     ],
   },
@@ -87,21 +88,14 @@ const ROUTES: Route[] = [
       { label: '$2' },
     ],
   },
+  // `/analyses`, `/analyses/:id`, `/multi-comparison` et `/contrast-scatter` redirigent (lot 4) :
+  // aucune page ne s'y affiche, et aucune miette n'y mène plus.
   {
-    pattern: '/projects/:id/analyses/:analysisId',
+    pattern: '/projects/:id/compare',
     crumbs: [
       { label: 'Projects', href: '/projects' },
       { label: 'Project', href: '/projects/$1' },
-      { label: 'Analyses', href: '/projects/$1/analyses' },
-      { label: 'Analysis' },
-    ],
-  },
-  {
-    pattern: '/projects/:id/analyses',
-    crumbs: [
-      { label: 'Projects', href: '/projects' },
-      { label: 'Project', href: '/projects/$1' },
-      { label: 'Analyses' },
+      { label: 'Compare' },
     ],
   },
   {
@@ -119,22 +113,6 @@ const ROUTES: Route[] = [
       { label: 'Projects', href: '/projects' },
       { label: 'Project', href: '/projects/$1' },
       { label: 'Dataset' },
-    ],
-  },
-  {
-    pattern: '/projects/:id/multi-comparison',
-    crumbs: [
-      { label: 'Projects', href: '/projects' },
-      { label: 'Project', href: '/projects/$1' },
-      { label: 'Multi-comparison' },
-    ],
-  },
-  {
-    pattern: '/projects/:id/contrast-scatter',
-    crumbs: [
-      { label: 'Projects', href: '/projects' },
-      { label: 'Project', href: '/projects/$1' },
-      { label: 'Contrast scatter' },
     ],
   },
   {

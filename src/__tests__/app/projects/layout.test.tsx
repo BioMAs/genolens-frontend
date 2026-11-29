@@ -1,28 +1,26 @@
 /**
- * Le layout de `/projects/[id]` pose la barre du projet au-dessus de la page.
- *
- * `ProjectNav` (client) decide seul s'il se rend ; le layout (serveur) ne fait
- * que lui passer l'id, lu dans `params` — une promesse en Next 16 — et rendre
- * la page apres lui.
+ * Le layout de `/projects/[id]` ne pose plus la barre du projet : la page d'étude remplace ses
+ * onglets (lot 4), et la page qu'il enveloppe est rendue seule.
  */
 import { render, screen } from '@testing-library/react';
 
+const mockProjectNav = jest.fn(() => <nav data-testid="project-nav" />);
 jest.mock('@/components/project/ProjectNav', () => ({
   __esModule: true,
-  default: ({ projectId }: { projectId: string }) => <nav data-testid="project-nav">{projectId}</nav>,
+  default: () => mockProjectNav(),
 }));
 
 import ProjectLayout from '@/app/projects/[id]/layout';
 
-it('renders the project bar for the awaited id, then the page', async () => {
+it('renders the page alone, without the project bar', async () => {
   const tree = await ProjectLayout({
     params: Promise.resolve({ id: 'p1' }),
     children: <main data-testid="page" />,
   });
   render(tree);
 
-  const nav = screen.getByTestId('project-nav');
-  expect(nav).toHaveTextContent('p1');
-  const page = screen.getByTestId('page');
-  expect(nav.compareDocumentPosition(page) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByTestId('page')).toBeInTheDocument();
+  expect(screen.queryByTestId('project-nav')).not.toBeInTheDocument();
+  expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+  expect(mockProjectNav).not.toHaveBeenCalled();
 });

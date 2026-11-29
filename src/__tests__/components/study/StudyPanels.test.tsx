@@ -1,0 +1,663 @@
+/**
+ * Les quatre volets de l'étude, repliés : ce que l'onglet Datasets, la page d'analyse, le menu ⋯
+ * et l'onglet History montraient, rangé en quatre questions.
+ *
+ * Les hooks de données sont réels, `api` est simulé et routé par URL. Les gestionnaires montés
+ * (signets, listes, ensembles, historique, ACP) sont des témoins qui affichent leurs propriétés.
+ */
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import StudyPanels from '@/components/study/StudyPanels';
+import type { ComparisonSummary } from '@/hooks/useProjectData';
+import type { ModuleAccess } from '@/hooks/useModuleAccess';
+import api from '@/utils/api';
+import {
+  DatasetStatus,
+  DatasetType,
+  SelfServiceAnalysisStatus,
+  type Dataset,
+  type SelfServiceAnalysis,
+} from '@/types';
+
+jest.mock('@/utils/api');
+const mockApi = api as jest.Mocked<typeof api>;
+
+jest.mock('@/hooks/useCurrentUser', () => ({
+  useCurrentUser: () => ({ user: { id: 'u1', email: 'owner@example.com' }, loading: false }),
+}));
+
+const ALL_ACCESS: ModuleAccess = {
+  skin: true,
+  targets: true,
+  science: true,
+  report: true,
+  ai: true,
+  loaded: true,
+};
+/**
+ * Les droits servis aux volets ; `null` laisse le vrai `useModuleAccess` lire `/users/me` (le
+ * profil de `mockProfile`), pour vérifier le contournement par rôle.
+ */
+let mockAccess: ModuleAccess | null = ALL_ACCESS;
+jest.mock('@/hooks/useModuleAccess', () => {
+  const actual = jest.requireActual('@/hooks/useModuleAccess');
+  return {
+    useModuleAccess: () => {
+      const real = actual.useModuleAccess();
+      return mockAccess ?? real;
+    },
+  };
+});
+let mockProfile: Record<string, unknown> = { id: 'u1', role: 'USER', has_scientific_module: false };
+jest.mock('@/hooks/useModuleAccessRequest', () => ({
+  useModuleAccessRequest: () => ({
+    request: jest.fn(),
+    reset: jest.fn(),
+    pending: null,
+    notice: null,
+    requested: [],
+  }),
+}));
+
+function mockStub(testId: string) {
+  return function Stub(props: Record<string, unknown>) {
+    return <div data-testid={testId} data-props={JSON.stringify(props)} />;
+  };
+}
+jest.mock('@/components/PCAPlot', () => ({ __esModule: true, default: mockStub('pca-plot') }));
+jest.mock('@/components/UMAPPlot', () => ({ __esModule: true, default: mockStub('umap-plot') }));
+jest.mock('@/components/ProjectHistory', () => ({ __esModule: true, default: mockStub('project-history') }));
+jest.mock('@/components/BookmarkManager', () => ({ __esModule: true, default: mockStub('bookmarks') }));
+jest.mock('@/components/GeneListManager', () => ({ __esModule: true, default: mockStub('gene-lists') }));
+jest.mock('@/components/CustomGeneSetManager', () => ({
+  __esModule: true,
+  default: mockStub('custom-gene-sets'),
+}));
+jest.mock('@/components/DEGPatternsView', () => ({ __esModule: true, default: mockStub('deg-patterns') }));
+
+const propsOf = (testId: string) =>
+  JSON.parse(screen.getByTestId(testId).getAttribute('data-props') ?? '{}');
+
+function dataset(partial: Partial<Dataset> & Pick<Dataset, 'id' | 'type' | 'name'>): Dataset {
+  return {
+    project_id: 'p1',
+    status: DatasetStatus.READY,
+    created_at: '2026-11-20T00:00:00Z',
+    updated_at: '2026-11-20T00:00:00Z',
+    ...partial,
+  } as Dataset;
+}
+
+const QC_REPORT = {
+  total_input_samples: 6,
+  samples_passed: 5,
+  samples_removed: 1,
+  removed_sample_ids: ['s6'],
+  genes_before_filter: 20000,
+  genes_after_filter: 14000,
+  genes_removed: 6000,
+  min_reads_threshold: 100000,
+  min_genes_threshold: 500,
+  min_count_threshold: 10,
+  min_reps_threshold: 2,
+  design_formula: '~ condition',
+  has_batch_correction: false,
+};
+
+const DATASETS: Dataset[] = [
+  dataset({ id: 'matrix-1', name: 'counts.tsv', type: DatasetType.MATRIX }),
+  dataset({ id: 'samples-1', name: 'samples.tsv', type: DatasetType.METADATA_SAMPLE }),
+  dataset({
+    id: 'contrasts-1',
+    name: 'contrasts.tsv',
+    type: DatasetType.METADATA_CONTRAST,
+    status: DatasetStatus.PROCESSING,
+  }),
+  dataset({
+    id: 'vst-1',
+    name: 'VST matrix',
+    type: DatasetType.MATRIX,
+    dataset_metadata: { source: 'vst', analysis_id: 'a1', qc_report: QC_REPORT },
+  }),
+  dataset({
+    id: 'deg-1',
+    name: 'DEG KO vs WT',
+    type: DatasetType.DEG,
+    dataset_metadata: { analysis_id: 'a1', comparison_name: 'KO_vs_WT' },
+  }),
+  dataset({ id: 'deg-2', name: 'Uploaded DEG', type: DatasetType.DEG }),
+];
+
+const COMPARISONS: ComparisonSummary[] = [
+  {
+    name: 'KO_vs_WT',
+    deg_up: 10,
+    deg_down: 5,
+    deg_total: 15,
+    has_enrichment: false,
+    dataset_id: 'deg-1',
+    dataset_type: 'SINGLE',
+  },
+  {
+    name: 'Treated_vs_Control',
+    deg_up: 3,
+    deg_down: 2,
+    deg_total: 5,
+    has_enrichment: false,
+    dataset_id: 'deg-2',
+    dataset_type: 'SINGLE',
+  },
+];
+
+function analysis(id: string, name: string, status: SelfServiceAnalysisStatus): SelfServiceAnalysis {
+  return {
+    id,
+    project_id: 'p1',
+    name,
+    data_type: 'transcriptomics',
+    status,
+    matrix_dataset_id: 'matrix-1',
+    samples_dataset_id: 'samples-1',
+    comparisons_dataset_id: 'contrasts-1',
+    params: {
+      design: 'auto',
+      fdr: 0.05,
+      min_log2fc: 0.58,
+      min_reads: 100000,
+      min_genes: 500,
+      min_count: 10,
+      min_reps: 'auto',
+      threads: 2,
+      de_method: 'deseq2',
+    },
+    result_dataset_ids: [],
+    intermediate_dataset_ids: id === 'a1' ? { vst: 'vst-1' } : {},
+    celery_task_id: null,
+    current_step: null,
+    progress_log: [],
+    error_message: null,
+    user_id: 'u1',
+    created_at: '2026-11-20T00:00:00Z',
+    updated_at: '2026-11-20T00:00:00Z',
+  };
+}
+
+const ANALYSES = [
+  analysis('a1', 'First run', SelfServiceAnalysisStatus.DONE),
+  analysis('a2', 'Second run', SelfServiceAnalysisStatus.RUNNING),
+];
+
+const SAMPLE_ROWS = [
+  { sample_id: 's1', condition: 'KO', batch: 'B1' },
+  { sample_id: 's2', condition: 'KO', batch: 'B2' },
+  { sample_id: 's3', condition: 'WT', batch: 'B1' },
+  { sample_id: 's4', condition: 'WT', batch: 'B2' },
+  { sample_id: 's5', condition: 'WT', batch: 'B1' },
+];
+
+/** Les jeux et les comparaisons que sert l'étude : une copie par test, qu'un test peut compléter. */
+let datasets: Dataset[];
+let comparisons: ComparisonSummary[];
+/** Les analyses supprimées depuis le début du test : `/analyses` ne les sert plus. */
+let deletedAnalyses: Set<string>;
+/** Tant qu'elle n'est pas résolue, `/analyses` ne répond pas ; `null` : elle répond aussitôt. */
+let analysesRequest: Promise<unknown> | null;
+/** `/analyses` n'aboutit pas. */
+let analysesFail: boolean;
+
+let ownerId = 'u1';
+/** Qui a lancé les analyses ; l'utilisateur courant est `u1`. */
+let launcherId = 'u1';
+/** Appliqué à chaque analyse servie (une analyse sans matrice, par exemple). */
+let analysisOverrides: Partial<SelfServiceAnalysis> = {};
+
+function routeApi() {
+  mockApi.get.mockImplementation(async (url: string) => {
+    if (url === '/projects/p1/summary') {
+      return {
+        data: {
+          project: { id: 'p1', name: 'Skin Study', owner_id: ownerId },
+          stats: { processing_count: 0 },
+          comparisons,
+          original_files: [],
+        },
+      };
+    }
+    if (url === '/analyses') {
+      if (analysesRequest) await analysesRequest;
+      if (analysesFail) throw new Error('analyses unavailable');
+      const items = ANALYSES.filter((a) => !deletedAnalyses.has(a.id)).map((a) => ({
+        ...a,
+        user_id: launcherId,
+        ...analysisOverrides,
+      }));
+      return { data: { items, total: items.length } };
+    }
+    if (url === '/datasets/project/p1') return { data: datasets };
+    if (url === '/users/me') return { data: mockProfile };
+    if (url === '/projects/p1/members') {
+      return {
+        data: {
+          members: [
+            { user_id: 'u1', user_email: 'owner@example.com', access_level: 'ADMIN' },
+            { user_id: 'u3', user_email: 'reader@example.com', access_level: 'USER' },
+          ],
+        },
+      };
+    }
+    throw new Error(`unexpected GET ${url}`);
+  });
+  mockApi.post.mockImplementation(async (url: string) => {
+    if (url === '/datasets/samples-1/query') return { data: { data: SAMPLE_ROWS } };
+    if (url.endsWith('/reprocess')) return { data: {} };
+    throw new Error(`unexpected POST ${url}`);
+  });
+}
+
+function renderPanels() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <StudyPanels projectId="p1" />
+    </QueryClientProvider>
+  );
+}
+
+/** Ouvre un volet par son titre et rend son contenu. */
+async function open(title: string) {
+  const user = userEvent.setup();
+  const summary = screen.getByText(title);
+  await user.click(summary);
+  const panel = summary.closest('details') as HTMLElement;
+  expect(panel).toHaveAttribute('open');
+  return within(panel);
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockAccess = ALL_ACCESS;
+  mockProfile = { id: 'u1', role: 'USER', has_scientific_module: false };
+  ownerId = 'u1';
+  launcherId = 'u1';
+  analysisOverrides = {};
+  datasets = DATASETS;
+  comparisons = COMPARISONS;
+  deletedAnalyses = new Set();
+  analysesRequest = null;
+  analysesFail = false;
+  routeApi();
+});
+
+describe('StudyPanels — Samples and design', () => {
+  it('gives the groups, their replicates and their batches', async () => {
+    renderPanels();
+    const panel = await open('Samples and design');
+    const groups = await panel.findByRole('table', { name: 'Sample groups' });
+    await waitFor(() => expect(within(groups).getAllByRole('row')).toHaveLength(3));
+    const rows = within(groups)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getAllByRole('cell').map((c) => c.textContent));
+    expect(rows).toEqual([
+      ['KO', '2', 'B1, B2'],
+      ['WT', '3', 'B1, B2'],
+    ]);
+  });
+
+  it('draws the PCA of each ready analysis, from its normalized matrix and its samples', async () => {
+    renderPanels();
+    await open('Samples and design');
+    const props = await waitFor(() => propsOf('pca-plot'));
+    expect(props.dataset.id).toBe('vst-1');
+    expect(props.metadataDataset.id).toBe('samples-1');
+    expect(screen.getAllByTestId('pca-plot')).toHaveLength(1);
+  });
+
+  it('offers the UMAP of the same matrix, as the analysis page did, mounted only when chosen', async () => {
+    const user = userEvent.setup();
+    renderPanels();
+    const panel = await open('Samples and design');
+    await waitFor(() => expect(screen.getByTestId('pca-plot')).toBeInTheDocument());
+    expect(screen.queryByTestId('umap-plot')).not.toBeInTheDocument();
+    expect(panel.getByRole('button', { name: 'PCA' })).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(panel.getByRole('button', { name: 'UMAP' }));
+    expect(propsOf('umap-plot').dataset.id).toBe('vst-1');
+    expect(propsOf('umap-plot').metadataDataset.id).toBe('samples-1');
+    expect(screen.queryByTestId('pca-plot')).not.toBeInTheDocument();
+  });
+
+  it('lists the data files with their type and status, and an Upload link (R62)', async () => {
+    renderPanels();
+    const panel = await open('Samples and design');
+    const files = await panel.findByRole('list', { name: 'Data files' });
+    await waitFor(() => expect(within(files).getByText('counts.tsv')).toBeInTheDocument());
+    const contrast = within(files).getByText('contrasts.tsv').closest('li') as HTMLElement;
+    expect(contrast).toHaveTextContent('METADATA_CONTRAST');
+    expect(contrast).toHaveTextContent('PROCESSING');
+    expect(within(files).getByText('samples.tsv')).toBeInTheDocument();
+    // Les résultats ne sont pas des fichiers de données.
+    expect(within(files).queryByText('DEG KO vs WT')).not.toBeInTheDocument();
+    expect(panel.getByRole('link', { name: /Upload/ })).toHaveAttribute('href', '/projects/p1/setup');
+  });
+});
+
+describe('StudyPanels — Method and quality', () => {
+  it('gives the parameters and the quality of each ready analysis, one block each', async () => {
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    expect(within(block).getByText('DEA method')).toBeInTheDocument();
+    expect(within(block).getByText('deseq2')).toBeInTheDocument();
+    await waitFor(() => expect(within(block).getByText(/5 of 6 samples passed QC/)).toBeInTheDocument());
+    // Une analyse en cours n'a ni paramètres retenus ni qualité à montrer ici.
+    expect(panel.queryByRole('region', { name: 'Second run' })).not.toBeInTheDocument();
+  });
+
+  it('offers Reprocess DEG once per DEG dataset, and reprocesses only that one (R64)', async () => {
+    const user = userEvent.setup();
+    renderPanels();
+    const panel = await open('Method and quality');
+    const first = await panel.findByRole('button', { name: 'Reprocess DEG, DEG KO vs WT' });
+    const second = panel.getByRole('button', { name: 'Reprocess DEG, Uploaded DEG' });
+    // Le jeu d'une analyse est rangé dans son bloc.
+    expect(within(panel.getByRole('region', { name: 'First run' })).getByRole('button', {
+      name: 'Reprocess DEG, DEG KO vs WT',
+    })).toBe(first);
+
+    await user.click(second);
+    expect(mockApi.post).toHaveBeenCalledWith('/datasets/deg-2/reprocess');
+    expect(mockApi.post).not.toHaveBeenCalledWith('/datasets/deg-1/reprocess');
+    await waitFor(() =>
+      expect(panel.getByRole('button', { name: 'Reprocessing…, Uploaded DEG' })).toBeDisabled()
+    );
+    expect(first).toBeEnabled();
+  });
+});
+
+describe('StudyPanels — Saved genes (R63)', () => {
+  it('holds the bookmarks, the gene lists and the custom gene sets of the study', async () => {
+    renderPanels();
+    await open('Saved genes');
+    expect(propsOf('bookmarks')).toEqual({ projectId: 'p1' });
+    expect(propsOf('gene-lists')).toEqual({ projectId: 'p1' });
+    expect(propsOf('custom-gene-sets')).toEqual({ projectId: 'p1' });
+  });
+
+  it('locks the custom gene sets on the lock rule of the reading, not on the raw profile flag', async () => {
+    // Le drapeau du profil seul ouvrirait (`useScientificModule`) : c'est `useModuleAccess` qui décide.
+    mockProfile = { id: 'u1', role: 'USER', has_scientific_module: true };
+    mockAccess = { ...ALL_ACCESS, science: false };
+    renderPanels();
+    const panel = await open('Saved genes');
+    expect(screen.queryByTestId('custom-gene-sets')).not.toBeInTheDocument();
+    expect(panel.getByText(/Scientific tools add-on/)).toBeInTheDocument();
+  });
+
+  // Une seule règle de verrou, celle de la lecture et de DEG patterns : le rôle passe outre.
+  it('opens the custom gene sets to an ADMIN without the profile flag (R74)', async () => {
+    mockAccess = null;
+    mockProfile = { id: 'u1', role: 'ADMIN', has_scientific_module: false };
+    renderPanels();
+    await open('Saved genes');
+    expect(await screen.findByTestId('custom-gene-sets')).toBeInTheDocument();
+  });
+
+  it('locks the custom gene sets for a plain user without the profile flag (R74)', async () => {
+    mockAccess = null;
+    mockProfile = { id: 'u1', role: 'USER', has_scientific_module: false };
+    renderPanels();
+    const panel = await open('Saved genes');
+    expect(await panel.findByText(/Scientific tools add-on/)).toBeInTheDocument();
+    expect(screen.queryByTestId('custom-gene-sets')).not.toBeInTheDocument();
+  });
+});
+
+describe('StudyPanels — People and activity (R63)', () => {
+  it('shows the members to the owner, and the history', async () => {
+    renderPanels();
+    const panel = await open('People and activity');
+    expect(await panel.findByText('reader@example.com')).toBeInTheDocument();
+    expect(panel.getByRole('heading', { name: 'Members' })).toBeInTheDocument();
+    expect(propsOf('project-history')).toEqual({ projectId: 'p1' });
+  });
+
+  it('keeps the members to the owner, as the ⋯ menu did', async () => {
+    ownerId = 'u2';
+    renderPanels();
+    // Les actions de retraitement suivent le résumé : quand elles sont là, il est arrivé, et la
+    // page sait que l'utilisateur n'est pas propriétaire.
+    const method = await open('Method and quality');
+    await method.findByRole('button', { name: 'Reprocess DEG, Uploaded DEG' });
+    const panel = await open('People and activity');
+    expect(panel.getByTestId('project-history')).toBeInTheDocument();
+    expect(panel.queryByRole('heading', { name: 'Members' })).not.toBeInTheDocument();
+    expect(panel.queryByText('reader@example.com')).not.toBeInTheDocument();
+  });
+});
+
+describe('StudyPanels — deleting an analysis (R68)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('deletes a ready analysis from its block, after confirmation', async () => {
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+    mockApi.delete.mockResolvedValue({ data: {} });
+    const user = userEvent.setup();
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    await user.click(within(block).getByRole('button', { name: 'Delete analysis, First run' }));
+    // R83 : le serveur n'ôte que l'enregistrement de l'analyse ; la confirmation le dit.
+    expect(confirm).toHaveBeenCalledWith(
+      'Delete analysis "First run"? Its comparisons and result files stay in the study.'
+    );
+    expect(mockApi.delete).toHaveBeenCalledWith('/analyses/a1');
+  });
+
+  it('deletes nothing when the confirmation is declined', async () => {
+    jest.spyOn(window, 'confirm').mockReturnValue(false);
+    const user = userEvent.setup();
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    await user.click(within(block).getByRole('button', { name: 'Delete analysis, First run' }));
+    expect(mockApi.delete).not.toHaveBeenCalled();
+  });
+
+  it('is offered to whoever launched the analysis, even without owning the study', async () => {
+    ownerId = 'u2';
+    renderPanels();
+    const panel = await open('Method and quality');
+    await panel.findByRole('button', { name: 'Reprocess DEG, Uploaded DEG' });
+    expect(panel.getByRole('button', { name: 'Delete analysis, First run' })).toBeInTheDocument();
+  });
+
+  it('is absent for someone who neither launched the analysis nor owns the study', async () => {
+    ownerId = 'u2';
+    launcherId = 'u9';
+    renderPanels();
+    const panel = await open('Method and quality');
+    // Le résumé est arrivé quand les actions de retraitement sont là.
+    await panel.findByRole('button', { name: 'Reprocess DEG, Uploaded DEG' });
+    expect(panel.getByRole('region', { name: 'First run' })).toBeInTheDocument();
+    expect(panel.queryByRole('button', { name: /Delete analysis/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('StudyPanels — results of a deleted analysis (R83)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  /** Un jeu DEG tel que le pipeline l'écrit : le nom du jeu égale celui de sa comparaison. */
+  const pipelineDeg = (id: string, comparisonName: string, analysisId: string) =>
+    dataset({
+      id,
+      name: comparisonName,
+      type: DatasetType.DEG,
+      dataset_metadata: { analysis_id: analysisId, comparison_name: comparisonName },
+    });
+  const summaryOf = (name: string, datasetId: string): ComparisonSummary => ({
+    name,
+    deg_up: 1,
+    deg_down: 1,
+    deg_total: 2,
+    has_enrichment: false,
+    dataset_id: datasetId,
+    dataset_type: 'SINGLE',
+  });
+
+  /** Une étude dont une ancienne analyse (`a0`) n'existe plus : ses jeux et comparaisons restent. */
+  function withDeletedRun() {
+    datasets = [...DATASETS, pipelineDeg('deg-old', 'Old_vs_WT', 'a0')];
+    comparisons = [...COMPARISONS, summaryOf('Old_vs_WT', 'deg-old')];
+  }
+
+  it("groups the DEG files of an analysis that no longer exists apart, under their own title", async () => {
+    withDeletedRun();
+    renderPanels();
+    const panel = await open('Method and quality');
+
+    const deleted = await panel.findByRole('region', { name: 'From a deleted analysis' });
+    expect(
+      within(deleted).getByRole('button', { name: 'Reprocess DEG, Old_vs_WT' })
+    ).toBeInTheDocument();
+    expect(within(deleted).getByText(/analysis was deleted/)).toBeInTheDocument();
+    expect(within(deleted).queryByRole('button', { name: /Uploaded DEG/ })).not.toBeInTheDocument();
+  });
+
+  it('keeps "Other results" for the files that never belonged to an analysis', async () => {
+    withDeletedRun();
+    renderPanels();
+    const panel = await open('Method and quality');
+
+    const others = await panel.findByRole('region', { name: 'Other results' });
+    expect(within(others).getByText(/outside an analysis/)).toBeInTheDocument();
+    expect(within(others).getByRole('button', { name: 'Reprocess DEG, Uploaded DEG' })).toBeInTheDocument();
+    // Le fichier d'une analyse supprimée n'a pas été « ajouté hors de toute analyse ».
+    expect(within(others).queryByRole('button', { name: /Old_vs_WT/ })).not.toBeInTheDocument();
+  });
+
+  it('has no such group while every DEG file belongs to a live analysis', async () => {
+    renderPanels();
+    const panel = await open('Method and quality');
+    await panel.findByRole('button', { name: 'Reprocess DEG, Uploaded DEG' });
+
+    expect(panel.queryByRole('region', { name: 'From a deleted analysis' })).not.toBeInTheDocument();
+  });
+
+  it('does not call a file deleted before the list of analyses has arrived', async () => {
+    withDeletedRun();
+    let release: (value?: unknown) => void = () => {};
+    analysesRequest = new Promise((resolve) => {
+      release = resolve;
+    });
+    renderPanels();
+    const panel = await open('Method and quality');
+    await panel.findByRole('button', { name: 'Reprocess DEG, Old_vs_WT' });
+
+    expect(panel.queryByRole('region', { name: 'From a deleted analysis' })).not.toBeInTheDocument();
+
+    release();
+    expect(await panel.findByRole('region', { name: 'From a deleted analysis' })).toBeInTheDocument();
+  });
+
+  it('does not call a file deleted when the list of analyses cannot be read', async () => {
+    withDeletedRun();
+    analysesFail = true;
+    renderPanels();
+    const panel = await open('Method and quality');
+    await panel.findByRole('button', { name: 'Reprocess DEG, Old_vs_WT' });
+    await waitFor(() => expect(mockApi.get).toHaveBeenCalledWith('/analyses', expect.anything()));
+
+    expect(panel.queryByRole('region', { name: 'From a deleted analysis' })).not.toBeInTheDocument();
+  });
+
+  it('does not call the files of a live analysis that is not ready deleted', async () => {
+    // `a2` est en cours : elle existe, ses fichiers ne viennent pas d'une analyse supprimée.
+    datasets = [...DATASETS, pipelineDeg('deg-running', 'Run_vs_WT', 'a2')];
+    comparisons = [...COMPARISONS, summaryOf('Run_vs_WT', 'deg-running')];
+    renderPanels();
+    const panel = await open('Method and quality');
+    await panel.findByRole('button', { name: 'Reprocess DEG, Run_vs_WT' });
+
+    expect(panel.queryByRole('region', { name: 'From a deleted analysis' })).not.toBeInTheDocument();
+  });
+
+  it('moves the DEG files of an analysis out of its block once it is deleted, and keeps them', async () => {
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+    mockApi.delete.mockImplementation(async (url: string) => {
+      deletedAnalyses.add(url.split('/').pop() as string);
+      return { data: {} };
+    });
+    const user = userEvent.setup();
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    expect(within(block).getByRole('button', { name: 'Reprocess DEG, DEG KO vs WT' })).toBeInTheDocument();
+
+    await user.click(within(block).getByRole('button', { name: 'Delete analysis, First run' }));
+
+    // Le bloc de l'analyse disparaît ; ses fichiers restent, sous leur vrai titre.
+    await waitFor(() => expect(panel.queryByRole('region', { name: 'First run' })).not.toBeInTheDocument());
+    const deleted = await panel.findByRole('region', { name: 'From a deleted analysis' });
+    expect(within(deleted).getByRole('button', { name: 'Reprocess DEG, DEG KO vs WT' })).toBeInTheDocument();
+    const others = panel.getByRole('region', { name: 'Other results' });
+    expect(within(others).queryByRole('button', { name: /DEG KO vs WT/ })).not.toBeInTheDocument();
+    expect(within(others).getByRole('button', { name: 'Reprocess DEG, Uploaded DEG' })).toBeInTheDocument();
+  });
+});
+
+describe('StudyPanels — DEG patterns (R69)', () => {
+  it('opens DEG patterns for a ready analysis, with the inputs of the analysis page', async () => {
+    const user = userEvent.setup();
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    await user.click(await within(block).findByRole('button', { name: 'DEG patterns' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'DEG patterns, First run' });
+    await waitFor(() =>
+      expect(propsOf('deg-patterns').sampleConditionMap).toEqual({
+        s1: 'KO',
+        s2: 'KO',
+        s3: 'WT',
+        s4: 'WT',
+        s5: 'WT',
+      })
+    );
+    expect(within(dialog).getByTestId('deg-patterns')).toBeInTheDocument();
+    expect(propsOf('deg-patterns')).toMatchObject({
+      matrixDatasetId: 'matrix-1',
+      degSources: [{ dataset_id: 'deg-1', comparison_name: 'KO_vs_WT' }],
+      label: 'First run',
+    });
+  });
+
+  it('locks DEG patterns without the scientific module, mounting and fetching nothing', async () => {
+    mockAccess = { ...ALL_ACCESS, science: false };
+    const user = userEvent.setup();
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    const action = await within(block).findByRole('button', { name: 'DEG patterns, not in your plan' });
+    expect(action.querySelector('svg')).not.toBeNull();
+    expect(within(action).getByText(', not in your plan')).toHaveClass('sr-only');
+
+    await user.click(action);
+    const dialog = screen.getByRole('dialog', { name: 'DEG patterns, First run' });
+    expect(
+      within(dialog).getByRole('heading', { name: 'DEG patterns need the scientific module' })
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Ask for access' })).toBeInTheDocument();
+    expect(screen.queryByTestId('deg-patterns')).not.toBeInTheDocument();
+    expect(mockApi.post).not.toHaveBeenCalledWith('/datasets/samples-1/query', expect.anything());
+  });
+
+  it('is not offered to an analysis without an expression matrix', async () => {
+    analysisOverrides = { matrix_dataset_id: null };
+    renderPanels();
+    const panel = await open('Method and quality');
+    await panel.findByRole('button', { name: 'Reprocess DEG, DEG KO vs WT' });
+    expect(panel.queryByRole('button', { name: /DEG patterns/ })).not.toBeInTheDocument();
+  });
+});

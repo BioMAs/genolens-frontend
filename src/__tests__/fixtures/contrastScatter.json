@@ -1,0 +1,106 @@
+{
+  "dataset_id": "deg-1",
+  "comparison_a": {
+    "label": "KO_vs_WT",
+    "comparison_name": "KO_vs_WT"
+  },
+  "comparison_b": {
+    "label": "HET_vs_WT",
+    "comparison_name": "HET_vs_WT"
+  },
+  "thresholds": {
+    "padj": 0.05,
+    "logfc": 0.58
+  },
+  "counts": {
+    "concordant": 3,
+    "discordant": 1,
+    "specific_a": 2,
+    "specific_b": 1,
+    "ns": 1,
+    "shared": 8,
+    "only_a": 4,
+    "only_b": 5
+  },
+  "correlation": {
+    "pearson_r": 0.512,
+    "pearson_p": 0.01,
+    "spearman_r": 0.4,
+    "spearman_p": 0.02,
+    "n": 8
+  },
+  "points": [
+    {
+      "gene": "UP1",
+      "gene_id": "ENSG-UP1",
+      "logfc_a": 2,
+      "logfc_b": 1.5,
+      "padj_a": 0.001,
+      "padj_b": 0.001,
+      "quadrant": "concordant"
+    },
+    {
+      "gene": "UP2",
+      "gene_id": "ENSG-UP2",
+      "logfc_a": 1.2,
+      "logfc_b": 0.9,
+      "padj_a": 0.001,
+      "padj_b": 0.001,
+      "quadrant": "concordant"
+    },
+    {
+      "gene": "DN1",
+      "gene_id": "ENSG-DN1",
+      "logfc_a": -2,
+      "logfc_b": -1,
+      "padj_a": 0.001,
+      "padj_b": 0.001,
+      "quadrant": "concordant"
+    },
+    {
+      "gene": "OPP",
+      "gene_id": "ENSG-OPP",
+      "logfc_a": 1.5,
+      "logfc_b": -1.5,
+      "padj_a": 0.001,
+      "padj_b": 0.001,
+      "quadrant": "discordant"
+    },
+    {
+      "gene": "ONLYA1",
+      "gene_id": "ENSG-ONLYA1",
+      "logfc_a": 2,
+      "logfc_b": 0.1,
+      "padj_a": 0.001,
+      "padj_b": 0.001,
+      "quadrant": "specific_a"
+    },
+    {
+      "gene": "ONLYA2",
+      "gene_id": "ENSG-ONLYA2",
+      "logfc_a": -1.1,
+      "logfc_b": 0.2,
+      "padj_a": 0.001,
+      "padj_b": 0.001,
+      "quadrant": "specific_a"
+    },
+    {
+      "gene": "ONLYB1",
+      "gene_id": "ENSG-ONLYB1",
+      "logfc_a": 0.1,
+      "logfc_b": 2,
+      "padj_a": 0.001,
+      "padj_b": 0.001,
+      "quadrant": "specific_b"
+    },
+    {
+      "gene": "NS1",
+      "gene_id": "ENSG-NS1",
+      "logfc_a": 0.1,
+      "logfc_b": 0.1,
+      "padj_a": 0.001,
+      "padj_b": 0.001,
+      "quadrant": "ns"
+    }
+  ]
+}

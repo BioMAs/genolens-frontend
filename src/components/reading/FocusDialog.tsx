@@ -1,14 +1,12 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Download, RefreshCw } from 'lucide-react';
-import { Button, buttonClasses } from '@/components/ui/button';
-import { cn } from '@/lib/cn';
+import { Download } from 'lucide-react';
+import { buttonClasses } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import type { Dataset, Project } from '@/types';
 import type { ComparisonContext } from '@/components/comparison/useComparisonContext';
 import type { ModuleAccess } from '@/hooks/useModuleAccess';
-import type { ReprocessDeg } from '@/hooks/useReprocessDeg';
 import type { ModuleId } from '@/components/modules/ModuleSelector';
 import {
   DEG_EXPORT_COLUMNS,
@@ -44,8 +42,7 @@ import type { FocusKind } from './readingRoutes';
  * `ReadingPage` la construit une fois. Un `degDataset` et un `project` définis : la page ne monte
  * pas la lecture tant que la comparaison n'est pas résolue. `sampleConditionMap` est
  * `samples.conditionMap`, passée à part parce que c'est sous ce nom que les modules la reçoivent.
- * `reprocess` est le retraitement DEG de la page, que la vue « Methods » porte jusqu'au lot 4 :
- * son état vit dans la page, si bien que fermer la vue ne l'oublie pas.
+ * Le retraitement DEG n'y est plus : il vit dans le volet « Method and quality » de l'étude.
  */
 export interface FocusContext
   extends Pick<
@@ -56,7 +53,6 @@ export interface FocusContext
   project: Project;
   degDataset: Dataset;
   sampleConditionMap: Record<string, string>;
-  reprocess: ReprocessDeg;
 }
 
 /** Le titre de chaque vue ; la boîte y ajoute le nom de la comparaison. */
@@ -145,26 +141,13 @@ function TableView({ context }: { context: FocusContext }) {
 }
 
 /**
- * Les statistiques par méthode, et au-dessus le retraitement DEG que l'en-tête de l'ancienne page
- * offrait dans son menu : un bouton discret, qui dit quand il tourne et n'en lance pas un second.
+ * Les statistiques par méthode. Le retraitement DEG qu'elle portait au-dessus est parti dans le
+ * volet « Method and quality » de l'étude (lot 4) : un recalcul rare et long appartient à la
+ * méthode de l'étude, pas à la lecture d'une comparaison.
  */
 function MethodsView({ context }: { context: FocusContext }) {
-  const { degDataset, actualComparisonName, reprocess } = context;
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <Button variant="ghost" size="sm" disabled={reprocess.reprocessing} onClick={reprocess.start}>
-          <RefreshCw
-            className={cn('h-3.5 w-3.5', reprocess.reprocessing && 'animate-spin motion-reduce:animate-none')}
-            aria-hidden
-          />
-          {reprocess.reprocessing ? 'Reprocessing…' : 'Reprocess DEG'}
-        </Button>
-        {reprocess.error && <p className="text-body-sm text-danger">{reprocess.error}</p>}
-      </div>
-      <MethodStatsPanel datasetId={degDataset.id} comparisonName={actualComparisonName} />
-    </div>
-  );
+  const { degDataset, actualComparisonName } = context;
+  return <MethodStatsPanel datasetId={degDataset.id} comparisonName={actualComparisonName} />;
 }
 
 /**

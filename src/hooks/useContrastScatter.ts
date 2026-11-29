@@ -1,7 +1,9 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import api from '@/utils/api';
+import type { ComparisonRef } from '@/components/MultiComparisonVenn';
+import type { VolcanoThresholds } from '@/utils/volcano';
 
 export type Quadrant = 'concordant' | 'discordant' | 'specific_a' | 'specific_b' | 'ns';
 
@@ -51,44 +53,94 @@ interface ApiErrorShape {
 }
 
 /**
- * Fetch a gene-by-gene log2FC comparison between two contrasts (synchronous;
- * the backend query + correlation is sub-second).
+ * La clé de cache d'une réponse : les deux comparaisons (jeu, nom, libellé) puis les deux seuils.
+ * Écrite ici, à côté de `isContrastScatterOfDataset`, pour que le test « cette clé lit ce jeu » ne
+ * dépende que d'un seul endroit.
  */
-export function useContrastScatter(pathDatasetId: string) {
-  const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<ContrastScatterResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
+const contrastScatterKey = (
+  first: ComparisonRef,
+  second: ComparisonRef,
+  thresholds: VolcanoThresholds
+) =>
+  [
+    'contrast-scatter',
+    first.datasetId,
+    first.comparisonName,
+    first.label,
+    second.datasetId,
+    second.comparisonName,
+    second.label,
+    thresholds.padj,
+    thresholds.logfc,
+  ] as const;
 
-  const run = useCallback(
-    async (
-      refA: ContrastRef,
-      refB: ContrastRef,
-      opts?: { padjThreshold?: number; logfcThreshold?: number }
-    ) => {
-      setLoading(true);
-      setError(null);
-      try {
-        const resp = await api.post(`/datasets/${pathDatasetId}/logfc-scatter`, {
-          comparison_refs: [refA, refB],
-          padj_threshold: opts?.padjThreshold ?? 0.05,
-          logfc_threshold: opts?.logfcThreshold ?? 0.58,
-        });
-        setResult(resp.data);
-      } catch (err: unknown) {
-        const detail = (err as ApiErrorShape)?.response?.data?.detail;
-        setError(typeof detail === 'string' ? detail : 'Failed to compute contrast scatter');
-        setResult(null);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [pathDatasetId]
+/** Rangs des jeux des deux comparaisons dans la clé de `contrastScatterKey`. */
+const FIRST_DATASET_AT = 1;
+const SECOND_DATASET_AT = 4;
+
+/**
+ * Une réponse en cache lit-elle ce jeu DEG, comme première ou comme seconde comparaison ? Sert à
+ * redemander, après un retraitement, les nuages de contrastes dont il a changé les comptes — et
+ * seulement eux.
+ */
+export function isContrastScatterOfDataset(queryKey: readonly unknown[], datasetId: string): boolean {
+  return (
+    queryKey[0] === 'contrast-scatter' &&
+    (queryKey[FIRST_DATASET_AT] === datasetId || queryKey[SECOND_DATASET_AT] === datasetId)
   );
+}
 
-  const reset = useCallback(() => {
-    setResult(null);
-    setError(null);
-  }, []);
+const toContrastRef = (ref: ComparisonRef): ContrastRef => ({
+  dataset_id: ref.datasetId,
+  comparison_name: ref.comparisonName,
+  label: ref.label,
+});
 
-  return { loading, result, error, run, reset };
+/**
+ * La comparaison gène à gène de deux comparaisons (log2FC contre log2FC), aux seuils de l'étude.
+ * Synchrone côté serveur : la jointure et les corrélations tiennent en moins d'une seconde.
+ *
+ * C'est une requête, pas un appel manuel : la page Comparer lit ici les cinq chiffres et le nuage
+ * lui-même (`ContrastScatter`) lit ici ce qu'il dessine, et les deux lisent la même entrée de
+ * cache — une seule requête, une seule réponse, aucun second calcul. La clé porte les deux
+ * comparaisons (jeu et nom) et les deux seuils : resserrer l'étude, ou changer de comparaison,
+ * demande une autre réponse.
+ *
+ * Le chemin de l'URL est le jeu de la première comparaison : le serveur n'y vérifie que l'accès
+ * au projet, et lit les deux comparaisons dans `comparison_refs`.
+ */
+export function useContrastScatter(
+  first: ComparisonRef,
+  second: ComparisonRef,
+  thresholds: VolcanoThresholds
+) {
+  const query = useQuery({
+    queryKey: contrastScatterKey(first, second, thresholds),
+    queryFn: async () => {
+      const response = await api.post<ContrastScatterResult>(
+        `/datasets/${first.datasetId}/logfc-scatter`,
+        {
+          comparison_refs: [toContrastRef(first), toContrastRef(second)],
+          padj_threshold: thresholds.padj,
+          logfc_threshold: thresholds.logfc,
+        }
+      );
+      return response.data;
+    },
+    staleTime: 1000 * 60 * 2,
+    refetchOnWindowFocus: false,
+    // Un 404 (« pas de DEG ») ou un 400 ne passe pas en le redemandant.
+    retry: false,
+  });
+
+  const detail = (query.error as ApiErrorShape | null)?.response?.data?.detail;
+  return {
+    result: query.data ?? null,
+    loading: query.isPending,
+    error: query.isError
+      ? typeof detail === 'string'
+        ? detail
+        : 'Failed to compute contrast scatter'
+      : null,
+  };
 }
