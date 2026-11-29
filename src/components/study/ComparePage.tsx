@@ -184,7 +184,7 @@ export default function ComparePage({ projectId, names, datasetIds = NO_DATASET_
         crumbs={
           project
             ? [
-                { label: 'Projects', href: '/projects' },
+                { label: 'Home', href: '/dashboard' },
                 { label: project.name, href: `/projects/${projectId}` },
                 { label: 'Compare' },
               ]

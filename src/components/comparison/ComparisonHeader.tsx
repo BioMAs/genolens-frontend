@@ -74,7 +74,7 @@ export default function ComparisonHeader({
       title={decodedName}
       titleVariant="name"
       crumbs={[
-        { label: 'Projects', href: '/projects' },
+        { label: 'Home', href: '/dashboard' },
         {
           label: project.name,
           href: analysisId

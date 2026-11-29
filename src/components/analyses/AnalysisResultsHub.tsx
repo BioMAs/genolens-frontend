@@ -210,7 +210,7 @@ export default function AnalysisResultsHub({ projectId, analysisId }: Props) {
           title={analysis.name}
           titleVariant="name"
           crumbs={[
-            { label: 'Projects', href: '/projects' },
+            { label: 'Home', href: '/dashboard' },
             { label: projectName, href: `/projects/${projectId}` },
             { label: analysis.name },
           ]}

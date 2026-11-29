@@ -12,8 +12,10 @@ describe('resolveBreadcrumb', () => {
   const labels = (p: string) => resolveBreadcrumb(p).map((c) => c.label);
 
   it('situe une route simple', () => {
-    expect(labels('/dashboard')).toEqual(['Dashboard']);
-    expect(labels('/projects')).toEqual(['Projects']);
+    // L'accueil s'appelle « Home » partout : la racine des autres pistes y mene, et la piste de la
+    // page elle-meme ne doit pas la contredire par un autre mot.
+    expect(labels('/dashboard')).toEqual(['Home']);
+    expect(labels('/')).toEqual(['Home']);
   });
 
   it('construit le chemin complet d’un outil imbriqué', () => {
@@ -29,7 +31,7 @@ describe('resolveBreadcrumb', () => {
   it('ramène une comparaison lue dans une analyse à l’étude, la page d’analyse n’existant plus', () => {
     // La page d'analyse redirige vers l'étude : une miette « Analysis » y renverrait par détour.
     expect(labels('/projects/p1/analyses/a1/comparisons/KO_vs_WT')).toEqual([
-      'Projects',
+      'Home',
       'Project',
       'KO vs WT',
     ]);
@@ -39,7 +41,7 @@ describe('resolveBreadcrumb', () => {
   });
 
   it('situe la page Comparer sous l’étude', () => {
-    expect(labels('/projects/p1/compare')).toEqual(['Projects', 'Project', 'Compare']);
+    expect(labels('/projects/p1/compare')).toEqual(['Home', 'Project', 'Compare']);
     expect(resolveBreadcrumb('/projects/p1/compare')[1].href).toBe('/projects/p1');
   });
 
@@ -53,6 +55,33 @@ describe('resolveBreadcrumb', () => {
   ])('ne lie aucune miette de %s vers une route redirigée', (path) => {
     const hrefs = resolveBreadcrumb(path).map((c) => c.href ?? '');
     expect(hrefs.filter((h) => /\/(analyses|multi-comparison|contrast-scatter)(\/|$)/.test(h))).toEqual([]);
+  });
+
+  // `/projects` redirige vers l'accueil (lot 5) : une racine « Projects → /projects » ferait passer
+  // chaque clic de retour par une redirection, et nommerait une page qui n'existe plus.
+  it.each([
+    '/projects/p1',
+    '/projects/p1/compare',
+    '/projects/p1/setup',
+    '/projects/p1/comparisons/KO_vs_WT',
+    '/projects/p1/analyses/a1/comparisons/KO_vs_WT',
+    '/projects/p1/datasets/d1',
+    '/projects/p1/datasets/d1/clustering',
+  ])('part de l’accueil pour %s : « Home », vers /dashboard', (path) => {
+    expect(resolveBreadcrumb(path)[0]).toEqual({ label: 'Home', href: '/dashboard' });
+  });
+
+  it.each([
+    '/dashboard',
+    '/projects/p1',
+    '/projects/p1/compare',
+    '/projects/p1/comparisons/KO_vs_WT',
+    '/projects/p1/datasets/d1/clustering',
+    '/tools/power-analysis',
+    '/new',
+  ])('ne lie aucune miette de %s vers /projects ni /comparisons, qui redirigent', (path) => {
+    const hrefs = resolveBreadcrumb(path).map((c) => c.href ?? '');
+    expect(hrefs.filter((h) => h === '/projects' || h === '/comparisons')).toEqual([]);
   });
 
   it('nomme la page de nouvelle analyse', () => {

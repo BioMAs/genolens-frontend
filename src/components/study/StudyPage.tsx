@@ -96,7 +96,7 @@ export default function StudyPage({ projectId }: { projectId: string }) {
       <PageHeader
         title={project.name}
         titleVariant="name"
-        crumbs={[{ label: 'Projects', href: '/projects' }, { label: project.name }]}
+        crumbs={[{ label: 'Home', href: '/dashboard' }, { label: project.name }]}
         description={project.description || undefined}
         meta={
           <span className="text-body-sm text-secondary">

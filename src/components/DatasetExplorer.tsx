@@ -127,7 +127,7 @@ export default function DatasetExplorer({ projectId, datasetId }: DatasetExplore
           title={dataset?.name || 'Loading…'}
           titleVariant="name"
           crumbs={[
-            { label: 'Projects', href: '/projects' },
+            { label: 'Home', href: '/dashboard' },
             { label: 'Project', href: `/projects/${projectId}` },
             { label: dataset?.name ?? 'Dataset' },
           ]}

@@ -58,7 +58,7 @@ it('situe la page Comparer sous son étude', () => {
   // `/multi-comparison` redirige vers `/compare` depuis le lot 4.
   usePathname.mockReturnValue('/projects/p1/compare');
   render(<PageBreadcrumb />);
-  expect(trail()).toEqual(['Projects', 'Project', 'Compare']);
+  expect(trail()).toEqual(['Home', 'Project', 'Compare']);
 });
 
 it('ne lie pas la page courante', () => {
@@ -78,7 +78,7 @@ it('replie les miettes du milieu au-delà de trois niveaux', () => {
   usePathname.mockReturnValue('/projects/p1/datasets/d1/clustering');
   render(<PageBreadcrumb />);
   const labels = trail();
-  expect(labels[0]).toBe('Projects');
+  expect(labels[0]).toBe('Home');
   expect(labels).toContain('…');
   expect(labels[labels.length - 1]).toBe('Clustering');
 });
@@ -87,7 +87,7 @@ describe('la ligne du fil d’Ariane', () => {
   it('prend la piste que la page déclare, avec le vrai nom de l’objet', () => {
     const { BreadcrumbProvider, useSetBreadcrumb } = jest.requireActual('@/contexts/BreadcrumbContext');
     function Page() {
-      useSetBreadcrumb([{ label: 'Projects', href: '/projects' }, { label: 'Skin Study' }]);
+      useSetBreadcrumb([{ label: 'Home', href: '/dashboard' }, { label: 'Skin Study' }]);
       return null;
     }
     usePathname.mockReturnValue('/projects/p1');
@@ -97,7 +97,7 @@ describe('la ligne du fil d’Ariane', () => {
         <Page />
       </BreadcrumbProvider>,
     );
-    expect(trail()).toEqual(['Projects', 'Skin Study']);
+    expect(trail()).toEqual(['Home', 'Skin Study']);
   });
 
   it('ne rend rien, pas même une ligne vide, quand la page déclare une piste vide', () => {
