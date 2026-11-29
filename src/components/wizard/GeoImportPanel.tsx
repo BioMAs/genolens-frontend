@@ -7,6 +7,7 @@ import {
 import { GEODataset } from '@/types';
 import { useGeoSearch, useImportFromGeo } from '@/hooks/useGeo';
 import { cn } from '@/lib/cn';
+import { refusalText } from '@/components/new-analysis/refusalText';
 
 // Map a GEO organism string to a GenoLens-supported key, or null if unsupported.
 function toOrganismKey(organism: string): 'human' | 'mouse' | null {
@@ -60,9 +61,9 @@ export default function GeoImportPanel({ projectId, onImported, resolveProjectId
         organism: ds.organism,
       });
     } catch (e) {
-      const detail =
-        (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-      setImportError(detail || `Import of ${ds.accession} failed. Please try another series.`);
+      // The licence guard refuses with an object detail, a 422 with a list: always text here,
+      // rendering either as-is would crash the page.
+      setImportError(refusalText(e, `Import of ${ds.accession} failed. Please try another series.`));
     } finally {
       setImportingAcc(null);
     }
