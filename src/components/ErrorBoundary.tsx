@@ -80,7 +80,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
       // Default fallback UI
       return (
-        <div className="min-h-screen flex items-center justify-center bg-surface-2 px-4">
+        <div className="min-h-screen flex items-center justify-center bg-app-bg px-4">
           <div className="max-w-md w-full bg-surface rounded-card shadow-lg p-8">
             <div className="flex items-center justify-center w-12 h-12 mx-auto bg-danger-soft rounded-pill mb-4">
               <svg

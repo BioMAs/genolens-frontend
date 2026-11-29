@@ -19,7 +19,7 @@ jest.mock('@/contexts/ThemeContext', () => ({
  *
  * jsdom ne resout pas les proprietes personnalisees d'une feuille de style, mais lit celles posees
  * en ligne sur l'element. On pose les couleurs sur <html>, la ou globals.css les declare, et la
- * police sur <body> : c'est la que next/font pose `--font-instrument` (une classe du <body>), pas sur
+ * police sur <body> : c'est la que next/font pose `--font-titillium` (une classe du <body>), pas sur
  * <html>. Un test qui la posait sur <html> passait pendant que la production retombait toujours sur
  * la police de repli.
  */
@@ -27,7 +27,7 @@ const root = document.documentElement;
 const body = document.body;
 
 /** Volontairement differente de la police de repli, pour que la difference se voie. */
-const FAMILY = "'Newsreader Test', Georgia, serif";
+const FAMILY = "'Token Font Test', Georgia, serif";
 
 beforeEach(() => {
   clearChartThemeCache();
@@ -35,13 +35,13 @@ beforeEach(() => {
   root.classList.remove('dark');
   root.style.setProperty('--text-primary', 'oklch(25% 0.05 292)');
   // Une valeur calculee garde l'espace qui suit les deux-points : la lecture doit le rogner.
-  body.style.setProperty('--font-instrument', ` ${FAMILY} `);
+  body.style.setProperty('--font-titillium', ` ${FAMILY} `);
 });
 
 afterEach(() => {
   root.style.removeProperty('--text-primary');
   root.classList.remove('dark');
-  body.style.removeProperty('--font-instrument');
+  body.style.removeProperty('--font-titillium');
   clearChartThemeCache();
 });
 
@@ -58,19 +58,19 @@ describe('readChartTheme', () => {
     const { fontFamily } = readChartTheme();
 
     // `toLegacyColor` rend '' pour une chaine qui n'est pas une couleur : on retomberait alors sur
-    // la police de repli (« Instrument Sans »), jamais sur celle du jeton.
+    // la police de repli (« Titillium Web »), jamais sur celle du jeton.
     expect(fontFamily).toBe(FAMILY);
     expect(toLegacyColor(FAMILY)).not.toBe(FAMILY);
   });
 
   it('ne lit la police que sur <body> : une variable posee sur <html> seul ne compte pas', () => {
     // C'est le sens du test ci-dessus, dit a l'envers : la source est <body>, comme en production.
-    body.style.removeProperty('--font-instrument');
-    root.style.setProperty('--font-instrument', ` ${FAMILY} `);
+    body.style.removeProperty('--font-titillium');
+    root.style.setProperty('--font-titillium', ` ${FAMILY} `);
     clearChartThemeCache();
 
     expect(readChartTheme().fontFamily).not.toBe(FAMILY);
-    root.style.removeProperty('--font-instrument');
+    root.style.removeProperty('--font-titillium');
   });
 
   it('retombe sur la table de repli pour un jeton absent', () => {

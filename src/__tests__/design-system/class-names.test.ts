@@ -72,11 +72,11 @@ describe('bandes laterales', () => {
   });
 });
 
-describe('police d’affichage (Newsreader)', () => {
+describe('police d’affichage (font-display)', () => {
   /**
-   * Spec § 2.2 : Newsreader est reservee aux titres de page, aux titres de section et aux grands
-   * chiffres — jamais a un libelle, un bouton, une cellule de tableau ou une donnee. `font-display`
-   * rend desormais Newsreader (et non plus la police du corps) : chaque emploi doit donc se
+   * `font-display` est le role du titrage : titres de page, titres de section et grands chiffres
+   * — jamais un libelle, un bouton, une cellule de tableau ou une donnee. Il rend aujourd'hui la
+   * meme famille que le corps (Titillium Web), mais le role reste distinct : chaque emploi doit se
    * justifier. Soit l'element est un `<h1>` / `<h2>`, soit il porte un cran de l'echelle
    * typographique >= `title`.
    *
@@ -84,7 +84,7 @@ describe('police d’affichage (Newsreader)', () => {
    * deriver quand l'echelle bouge. L'echelle actuelle :
    *   micro 11px · caption 12 · body-sm 13 · body 16 · title 17 · heading 22 · display 30 · hero 48
    * Sont admis `text-title` (17px) et au-dela. En dessous, l'element est un libelle, une cellule ou
-   * une donnee, et reste en Instrument Sans.
+   * une donnee, et reste dans la police du corps.
    */
   const SCALE = [
     ...readFileSync('src/app/globals.css', 'utf8').matchAll(

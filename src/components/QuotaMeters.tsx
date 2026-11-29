@@ -109,8 +109,8 @@ export default function QuotaMeters({ layout = 'row' }: QuotaMetersProps) {
         ) : analyses.unlimited ? (
           <>
             <p className="mt-1 font-display text-heading" style={{ color: 'var(--sl-teal)' }}>
-              {/* Le glyphe ∞ n'est pas dans le sous-ensemble Newsreader embarque : sans cela, il
-                  tomberait sur une police systeme de repli, d'un autre poids. */}
+              {/* Le glyphe ∞ n'est pas dans Titillium Web : il vient de la police systeme de
+                  la pile (system-ui), la meme pour les trois jauges. */}
               <span className="font-sans">∞</span>
             </p>
             <p className="text-caption" style={{ color: 'var(--text-secondary)' }}>
@@ -163,8 +163,8 @@ export default function QuotaMeters({ layout = 'row' }: QuotaMetersProps) {
         ) : projects.unlimited ? (
           <>
             <p className="mt-1 font-display text-heading" style={{ color: 'var(--sl-teal)' }}>
-              {/* Le glyphe ∞ n'est pas dans le sous-ensemble Newsreader embarque : sans cela, il
-                  tomberait sur une police systeme de repli, d'un autre poids. */}
+              {/* Le glyphe ∞ n'est pas dans Titillium Web : il vient de la police systeme de
+                  la pile (system-ui), la meme pour les trois jauges. */}
               <span className="font-sans">∞</span>
             </p>
             <p className="text-caption" style={{ color: 'var(--text-secondary)' }}>
@@ -205,8 +205,8 @@ export default function QuotaMeters({ layout = 'row' }: QuotaMetersProps) {
         ) : ai.unlimited ? (
           <>
             <p className="mt-1 font-display text-heading" style={{ color: 'var(--sl-teal)' }}>
-              {/* Le glyphe ∞ n'est pas dans le sous-ensemble Newsreader embarque : sans cela, il
-                  tomberait sur une police systeme de repli, d'un autre poids. */}
+              {/* Le glyphe ∞ n'est pas dans Titillium Web : il vient de la police systeme de
+                  la pile (system-ui), la meme pour les trois jauges. */}
               <span className="font-sans">∞</span>
             </p>
             <p className="text-caption" style={{ color: 'var(--text-secondary)' }}>

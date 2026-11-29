@@ -134,6 +134,10 @@ beforeEach(() => {
       const items = history[log[1]] ?? [];
       return { data: { items, total: items.length, limit: 6, offset: 0 } };
     }
+    // Le profil, que lit le pouls du compte (quotas) — et que la barre du haut lit deja dans l'app.
+    if (url === '/users/me') {
+      return { data: { id: 'u1', email: 'ada@example.test', full_name: 'Ada Lovelace', analyses_quota: 10, analyses_used_this_month: 3, max_projects: 5, project_count: 2 } };
+    }
     throw new Error(`unexpected request: ${url}`);
   });
 });
@@ -599,9 +603,11 @@ describe('HomePage — no request fan-out beyond what the dashboard made', () =>
     // Les analyses : une demande par ligne affichée, jamais deux (ici sans observateur, tout est à l'écran).
     const analysesCalls = requests.filter((r) => r.url === '/analyses');
     expect(analysesCalls.map((r) => r.params?.project_id).sort()).toEqual(projects.map((p) => p.id).sort());
+    // Le profil une fois (le pouls du compte ; la barre du haut le lit deja sous la meme cle).
+    expect(urls.filter((u) => u === '/users/me')).toHaveLength(1);
     // Ni le résumé d'une étude, ni la liste des comparaisons, ni le forfait : rien d'autre.
     expect(
-      urls.filter((u) => !/^(\/projects\/($|[^/]+\/(dashboard-stats|history)$)|\/analyses$)/.test(u))
+      urls.filter((u) => !/^(\/projects\/($|[^/]+\/(dashboard-stats|history)$)|\/analyses$|\/users\/me$)/.test(u))
     ).toEqual([]);
   });
 });
@@ -945,11 +951,13 @@ describe('HomePage — staying up to date', () => {
 });
 
 describe('HomePage — what the dashboard had and the home page does not', () => {
-  it('drops the helix hero, the account figures, the plan and its gauges, and the quick actions', async () => {
+  it('drops the helix hero, the old KPI and plan cards and the quick actions, for one pulse band', async () => {
     projects = [study('p1', 'Skin Study')];
     renderHome();
     await studiesTable();
 
+    // Les chiffres du compte reviennent en une seule bande animee, en tete (HomePulse).
+    expect(document.querySelectorAll('[data-tour="home-pulse"]')).toHaveLength(1);
     expect(document.querySelector('[data-tour="dashboard-welcome"]')).toBeNull();
     expect(document.querySelector('[data-tour="dashboard-kpis"]')).toBeNull();
     expect(document.querySelector('[data-tour="dashboard-plan"]')).toBeNull();

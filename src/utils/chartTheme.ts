@@ -88,7 +88,7 @@ export const CHART_VARS: Readonly<ChartTheme> = Object.freeze({
   down: 'var(--chart-down)',
   ns: 'var(--chart-ns)',
   zero: 'var(--chart-zero)',
-  fontFamily: 'var(--font-instrument)',
+  fontFamily: 'var(--font-titillium)',
 });
 
 /**
@@ -118,7 +118,7 @@ const FALLBACK: Record<ThemeMode, ChartTheme> = {
     accent: '#494270',
     accentSoft: '#eae9f8',
     up: STANDARD.light.up, down: STANDARD.light.down, ns: STANDARD.light.ns, zero: '#f7f7f7',
-    fontFamily: "'Instrument Sans', system-ui, sans-serif",
+    fontFamily: "'Titillium Web', system-ui, sans-serif",
     mode: 'light',
   },
   dark: {
@@ -128,7 +128,7 @@ const FALLBACK: Record<ThemeMode, ChartTheme> = {
     accent: '#b0a9de',
     accentSoft: '#2d2a43',
     up: STANDARD.dark.up, down: STANDARD.dark.down, ns: STANDARD.dark.ns, zero: '#1c1c23',
-    fontFamily: "'Instrument Sans', system-ui, sans-serif",
+    fontFamily: "'Titillium Web', system-ui, sans-serif",
     mode: 'dark',
   },
 };
@@ -148,7 +148,7 @@ const VAR_NAMES: Record<TokenKey, string> = {
   down: '--chart-down',
   ns: '--chart-ns',
   zero: '--chart-zero',
-  fontFamily: '--font-instrument',
+  fontFamily: '--font-titillium',
 };
 
 /**
@@ -183,7 +183,7 @@ export function readChartTheme(root?: HTMLElement | null): ChartTheme {
 
   const computed = getComputedStyle(el);
   // Les COULEURS sont declarees sur :root / .dark, donc lues sur <html>. La POLICE ne l'est pas :
-  // next/font pose `--font-instrument` sur une classe du <body>, et une propriete personnalisee ne
+  // next/font pose `--font-titillium` sur une classe du <body>, et une propriete personnalisee ne
   // remonte pas vers son parent. Lue sur <html> elle est toujours vide, et la production retomberait
   // en silence sur la police de repli. Un `root` autre que <html> est deja dans le <body> : il
   // herite de la variable, on le lit tel quel.

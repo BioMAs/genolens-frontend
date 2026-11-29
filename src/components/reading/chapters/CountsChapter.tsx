@@ -41,7 +41,7 @@ function Count({ direction, value }: { direction: keyof typeof COUNT; value: num
   const { Icon, label, number, caption } = COUNT[direction];
   return (
     <div>
-      {/* Un grand chiffre : l'un des trois usages que la spec réserve à Newsreader. */}
+      {/* Un grand chiffre : l'un des trois usages que la spec réserve à `font-display`. */}
       <p className={cn('font-display text-display tabular-nums', number)}>{formatCount(value)}</p>
       <p className={cn('flex items-center gap-1 text-body-sm font-medium', caption)}>
         <Icon className="h-3.5 w-3.5" aria-hidden />
