@@ -21,7 +21,7 @@ interface ReadingChapterProps {
  * Une `<section>` nommée par son titre (`aria-labelledby`), si bien que les lecteurs d'écran la
  * listent comme une région : `ReadingMenu` et les fragments `#part-<id>` la trouvent par son `id`
  * (`partDomId`). Le titre est un `h2` ; c'est aussi l'un des deux seuls endroits, avec le `h1` de la
- * page, où Newsreader est permise. Le numéro est décoratif (`aria-hidden`) : la colonne vertébrale
+ * page, où `font-display` est permise. Le numéro est décoratif (`aria-hidden`) : la colonne vertébrale
  * le porte déjà, et le nom de la région reste la question.
  *
  * Le chapitre ne sait rien de ce qu'il contient ; `scroll-mt` laisse la barre du haut au-dessus du

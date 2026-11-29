@@ -25,8 +25,8 @@ const MODEL_MENTION = 'Written by the model from answers 1 to 3';
  *
  * Chaque ligne est un seul lien, question et réponse ensemble, vers la partie qui la démontre : la
  * réponse est lue d'abord, la preuve est à un clic. La question reste petite et discrète, la
- * réponse prend la taille d'un titre mais garde la police du corps (Newsreader est réservée aux
- * h1 / h2).
+ * réponse est au corps du texte, en demi-gras : cinq lignes qu'on embrasse d'un regard, pas cinq
+ * titres qui poussent le premier chapitre sous la ligne de flottaison.
  *
  * Une réponse `pending` est une phrase de remplacement (« Not written yet… ») : elle se lit plus
  * bas, en gris. Seule la réponse 4 peut venir du modèle ; quand c'est le cas, une mention en
@@ -43,7 +43,7 @@ export default function ReadingSpine({ answers, hrefFor }: ReadingSpineProps) {
           <li key={part}>
             <Link
               href={hrefFor(part)}
-              className="block px-5 py-4 transition-colors hover:bg-surface-2 motion-reduce:transition-none"
+              className="block px-4 py-2.5 transition-colors hover:bg-surface-2 motion-reduce:transition-none"
             >
               <span className="flex items-baseline gap-2 text-caption text-secondary">
                 <span aria-hidden className="w-3 shrink-0 text-center font-mono text-micro tabular-nums">
@@ -53,7 +53,7 @@ export default function ReadingSpine({ answers, hrefFor }: ReadingSpineProps) {
               </span>
               <span
                 className={cn(
-                  'mt-1 block text-heading',
+                  'mt-1 block text-body font-semibold',
                   answer.by === 'pending' ? 'text-muted' : 'text-primary',
                 )}
               >

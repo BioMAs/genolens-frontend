@@ -4,10 +4,12 @@
  * L'accueil : reprendre la dernière lecture, les études, les calculs en cours, les dernières notes.
  *
  * Il remplace le tableau de bord (huit blocs), la liste des projets et la liste des comparaisons de
- * toutes les études. Les chiffres du compte, les jauges du forfait, l'hélice et les gestes rapides
- * n'y sont plus : le forfait est dans la barre du haut, « New analysis » aussi, et les comparaisons
- * se cherchent par ⌘K.
+ * toutes les études. L'hélice et les gestes rapides n'y sont plus : « New analysis » est dans la
+ * barre du haut, et les comparaisons se cherchent par ⌘K.
  *
+ *   - **Le pouls du compte** (`HomePulse`), en tête : une phrase sur le mois et quatre chiffres
+ *     animés, les analyses qui restent d'abord. Il lit les quotas et les statistiques déjà demandées
+ *     pour la liste : aucune requête de plus.
  *   - **La carte de reprise** (`ResumeCard`) relit la dernière lecture dans le stockage : aucune
  *     demande.
  *   - **Les études** : la recherche et la liste de l'ancienne page Projets (même filtre côté
@@ -53,6 +55,7 @@ import { useUserDashboardStats } from '@/hooks/useUserDashboardStats';
 import { useWorkspaceActivity } from '@/hooks/useWorkspaceActivity';
 import type { Project, SelfServiceAnalysis } from '@/types';
 import type { ProjectDashboardStats } from '@/types/project-stats';
+import HomePulse from './HomePulse';
 import ResumeCard from './ResumeCard';
 import { isActiveAnalysis, studyState } from './studyState';
 import { useActiveAnalyses } from './useActiveAnalyses';
@@ -161,9 +164,12 @@ export default function HomePage() {
     return (
       <div className="page-container">
         <PageHeader title="Your studies" />
+        <div className="mt-8">
+          <HomePulse statsMap={statsMap} statsLoading={statsLoading} />
+        </div>
         <div
           data-tour="home-studies"
-          className="mt-8 rounded-card border border-dashed border-line px-6 py-12 text-center"
+          className="mt-12 rounded-card border border-dashed border-line px-6 py-12 text-center"
         >
           <h2 className="text-title text-primary">No study yet</h2>
           <p className="mx-auto mt-1 max-w-[46ch] text-body-sm text-secondary">
@@ -183,7 +189,11 @@ export default function HomePage() {
     <div className="page-container">
       <PageHeader title="Your studies" />
 
-      <div className="mt-8 grid grid-cols-1 items-start gap-x-8 gap-y-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+      <div className="mt-8">
+        <HomePulse statsMap={statsMap} statsLoading={statsLoading} />
+      </div>
+
+      <div className="mt-12 grid grid-cols-1 items-start gap-x-8 gap-y-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <div className="min-w-0 space-y-12">
           <ResumeCard studyIds={listed} />
 

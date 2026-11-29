@@ -395,16 +395,16 @@
    Tailwind v4 Theme Registration
    ============================================================ */
 @theme inline {
-  /* Polices — spec Lentille § 2.2, variables posees sur <body> par layout.tsx :
-       font-sans     Instrument Sans  toute l'interface
-       font-display  Newsreader       titres de page et de section, grands chiffres
+  /* Polices, variables posees sur <body> par layout.tsx :
+       font-sans     Titillium Web    toute l'interface
+       font-display  Titillium Web    titres de page et de section, grands chiffres
        font-mono     IBM Plex Mono    symboles de genes, log2FC, padj, ids, raccourcis
-     `font-display` n'est donc PLUS la police du corps : ne le poser que sur un
-     h1 / h2 ou sur un cran >= `title` (garde dans class-names.test.ts).
+     `font-display` garde son emploi de titrage : ne le poser que sur un h1 / h2
+     ou sur un cran >= `title` (garde dans class-names.test.ts).
      Les replis suivent la variable : si next/font ne l'a pas posee (labo, test),
      l'interface reste lisible au lieu de tomber sur la police du navigateur. */
-  --font-sans:    var(--font-instrument), system-ui, sans-serif;
-  --font-display: var(--font-newsreader), Georgia, serif;
+  --font-sans:    var(--font-titillium), system-ui, sans-serif;
+  --font-display: var(--font-titillium), system-ui, sans-serif;
   --font-mono:    var(--font-plex-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Lentille — les jetons --gl-* eux-memes, ecrits comme utilitaires :
@@ -638,28 +638,27 @@ body {
      titrage sous --font-syne, Geist Mono sous --font-geist-mono) sont encore lus
      par du CSS et du JS (driver.js, graphiques, formulaires d'authentification).
      Ils pointent maintenant sur les nouvelles familles :
-       --font-dm-sans    -> Instrument Sans
-       --font-syne       -> Newsreader  (titres uniquement : ne PAS l'utiliser
-                                         sur un libelle, cf. class-names.test.ts)
+       --font-dm-sans    -> Titillium Web
+       --font-syne       -> Titillium Web (titres uniquement : ne PAS l'utiliser
+                                           sur un libelle, cf. class-names.test.ts)
        --font-geist-mono -> IBM Plex Mono
      Ils doivent vivre ici et non dans :root, car next/font pose les variables
-     --font-instrument / --font-newsreader / --font-plex-mono sur <body>. */
-  --font-dm-sans:    var(--font-instrument);
-  --font-syne:       var(--font-newsreader);
+     --font-titillium / --font-plex-mono sur <body>. */
+  --font-dm-sans:    var(--font-titillium);
+  --font-syne:       var(--font-titillium);
   --font-geist-mono: var(--font-plex-mono);
 
   height: 100%;
   background: var(--background);
   color: var(--text-primary);
-  font-family: var(--font-instrument, 'Instrument Sans', system-ui, sans-serif);
-  /* Newsreader et IBM Plex Mono ne sont chargees qu'en 400/500, Instrument Sans
-     qu'en 400/500/600. Sans cette ligne, `font-semibold` sur un titre ou un
+  font-family: var(--font-titillium, 'Titillium Web', system-ui, sans-serif);
+  /* Titillium Web n'est chargee qu'en 400/600/700, IBM Plex Mono qu'en 400/500. Sans cette ligne, `font-semibold` sur un titre ou un
      symbole de gene ferait EPAISSIR le trait artificiellement (gras synthetique)
      au lieu de prendre la graisse la plus proche. La graisse se herite. */
   font-synthesis-weight: none;
-  /* Chiffres tabulaires partout (spec § 2.2) : Instrument Sans a des chiffres
-     proportionnels par defaut, et une colonne de nombres, un compteur ou un
-     quota qui change doivent garder la meme largeur. Tout le texte en herite ;
+  /* Chiffres tabulaires partout (spec § 2.2) : une colonne de nombres, un
+     compteur ou un quota qui change doivent garder la meme largeur. Titillium
+     Web a deja des chiffres de largeur fixe ; la regle reste pour les replis. Tout le texte en herite ;
      les graphiques ont leur propre regle plus bas. */
   font-variant-numeric: tabular-nums;
   font-size: 1rem;
@@ -680,10 +679,10 @@ body {
    `scattergl` (le nuage de volcan) rend ses MARQUES en WebGL, mais ses axes,
    graduations, legende et libelles de survol restent du SVG : il est couvert.
 
-   Verifie sur le build : les sous-ensembles latin d'Instrument Sans et de
-   Newsreader embarquent bien la fonction `tnum` (table GSUB lue avec fontTools).
-   IBM Plex Mono n'en a pas besoin, ses chiffres sont deja de largeur fixe.
-   Sans `tnum`, la regle serait un no-op silencieux.
+   Verifie sur le build (fontTools) : le sous-ensemble latin de Titillium Web
+   n'a pas de fonction `tnum`, mais ses dix chiffres ont deja la meme chasse ;
+   IBM Plex Mono non plus n'en a pas besoin. La regle ne coute rien et couvre
+   une police de repli.
    ============================================================ */
 .recharts-wrapper text,
 .js-plotly-plot .plotly text {
@@ -726,9 +725,9 @@ body {
 }
 
 /* Display font utility (Tailwind also registers font-display via @theme).
-   Newsreader : titres de page et de section, grands chiffres. Jamais un libelle. */
+   Titres de page et de section, grands chiffres. Jamais un libelle. */
 .font-display {
-  font-family: var(--font-newsreader, 'Newsreader', Georgia, serif);
+  font-family: var(--font-titillium, 'Titillium Web', system-ui, sans-serif);
 }
 
 /* ============================================================
@@ -1090,8 +1089,8 @@ body {
 /* Data tables */
 .data-table            { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
 .data-table th {
-  /* Un en-tete de colonne est un libelle : Instrument Sans, pas la police de titrage. */
-  font-family: var(--font-instrument, 'Instrument Sans', system-ui, sans-serif);
+  /* Un en-tete de colonne est un libelle : la police du corps, pas celle du titrage. */
+  font-family: var(--font-titillium, 'Titillium Web', system-ui, sans-serif);
   font-size: 0.625rem;
   font-weight: 700;
   letter-spacing: 0.07em;
@@ -1303,7 +1302,7 @@ body {
 .auth-scope .auth-label {
   display: block;
   margin-bottom: 6px;
-  font-family: var(--font-instrument);
+  font-family: var(--font-titillium);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.09em;
@@ -1368,7 +1367,7 @@ body {
   scroll-margin-top: calc(var(--topbar-height) + 1rem);
 }
 .doc-prose h3 {
-  font-family: var(--font-instrument);
+  font-family: var(--font-titillium);
   font-size: 0.95rem;
   font-weight: 600;
   color: var(--text-primary);

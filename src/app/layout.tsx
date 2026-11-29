@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Mono, Instrument_Sans, Newsreader } from "next/font/google";
+import { IBM_Plex_Mono, Titillium_Web } from "next/font/google";
 import "./globals.css";
 import QueryProvider from "@/components/QueryProvider";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -8,11 +8,11 @@ import AppFrame from "@/components/AppFrame";
 import { getServerUser } from "@/utils/auth/server";
 import { cn } from '@/lib/cn';
 
-// Trois familles, trois emplois (spec Lentille § 2.2) :
-//   - Newsreader (400, 500)         : titres de page, titres de section, grands
-//                                     chiffres. Jamais sur un libelle, un bouton,
-//                                     une cellule de tableau ni une donnee.
-//   - Instrument Sans (400, 500, 600) : toute l'interface.
+// Deux familles :
+//   - Titillium Web (400, 600, 700) : toute l'interface, titres compris. Elle
+//                                     n'existe pas en 500 : `font-medium` prend
+//                                     le 400 (le gras synthetique est coupe dans
+//                                     globals.css), les titres prennent le 600.
 //   - IBM Plex Mono (400, 500)      : symboles de genes, log2FC, padj, ids, raccourcis.
 //
 // Les variables sont posees sur <body> par next/font. globals.css les relie aux
@@ -20,17 +20,10 @@ import { cn } from '@/lib/cn';
 // anciens noms (--font-dm-sans, --font-syne, --font-geist-mono) comme alias, au
 // meme endroit : il doit etre sur body, pas sur :root, la ou les variables
 // next/font sont definies.
-const newsreader = Newsreader({
-  variable: "--font-newsreader",
+const titillium = Titillium_Web({
+  variable: "--font-titillium",
   subsets: ["latin"],
-  weight: ["400", "500"],
-  display: "swap",
-});
-
-const instrumentSans = Instrument_Sans({
-  variable: "--font-instrument",
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  weight: ["400", "600", "700"],
   display: "swap",
 });
 
@@ -90,8 +83,7 @@ export default async function RootLayout({
     <html lang="en" className="h-full" suppressHydrationWarning>
       <body
         className={cn(
-          newsreader.variable,
-          instrumentSans.variable,
+          titillium.variable,
           plexMono.variable,
           'antialiased'
         )}
