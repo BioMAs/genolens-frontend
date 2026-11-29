@@ -13,5 +13,8 @@ export default async function NewRoute({
 }) {
   const { project } = await searchParams;
   const first = Array.isArray(project) ? project[0] : project;
-  return <NewAnalysisPage projectId={first ? first : undefined} />;
+  const projectId = first ? first : undefined;
+  // Une autre étude dans l'adresse (« New analysis » depuis une autre page) repart d'un formulaire
+  // vierge : sans clé, Next garderait l'état de la page précédente.
+  return <NewAnalysisPage key={projectId ?? ''} projectId={projectId} />;
 }

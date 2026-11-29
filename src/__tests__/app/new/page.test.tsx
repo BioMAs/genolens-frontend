@@ -21,6 +21,13 @@ describe('/new', () => {
     });
   });
 
+  it('repart d’un formulaire vierge quand l’étude de l’adresse change', async () => {
+    const first = await NewRoute({ searchParams: Promise.resolve({ project: 'p1' }) });
+    const second = await NewRoute({ searchParams: Promise.resolve({ project: 'p2' }) });
+    const none = await NewRoute({ searchParams: Promise.resolve({}) });
+    expect(new Set([first.key, second.key, none.key]).size).toBe(3);
+  });
+
   it('une étude répétée : la première', async () => {
     const page = await NewRoute({ searchParams: Promise.resolve({ project: ['p1', 'p2'] }) });
     expect(page.props).toEqual({ projectId: 'p1' });
