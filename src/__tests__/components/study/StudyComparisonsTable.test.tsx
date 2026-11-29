@@ -13,7 +13,13 @@ import StudyComparisonsTable from '@/components/study/StudyComparisonsTable';
 import type { ComparisonSummary } from '@/hooks/useProjectData';
 import api from '@/utils/api';
 import { DEFAULT_THRESHOLDS, type VolcanoPoint, type VolcanoThresholds } from '@/utils/volcano';
-import { DatasetStatus, DatasetType, type Dataset } from '@/types';
+import {
+  DatasetStatus,
+  DatasetType,
+  SelfServiceAnalysisStatus,
+  type Dataset,
+  type SelfServiceAnalysis,
+} from '@/types';
 
 jest.mock('@/utils/api');
 const mockApi = api as jest.Mocked<typeof api>;
@@ -51,6 +57,23 @@ function dataset(partial: Partial<Dataset> & Pick<Dataset, 'id' | 'type'>): Data
     ...partial,
   } as Dataset;
 }
+
+/** Une analyse de l'étude : seuls son identifiant, son nom et son état comptent ici. */
+function analysisNamed(id: string, name: string): SelfServiceAnalysis {
+  return {
+    id,
+    project_id: 'p1',
+    name,
+    status: SelfServiceAnalysisStatus.DONE,
+    user_id: 'u1',
+    result_dataset_ids: [],
+    created_at: '2026-11-20T00:00:00Z',
+    updated_at: '2026-11-20T00:00:00Z',
+  } as unknown as SelfServiceAnalysis;
+}
+
+/** Les analyses que `/analyses` sert ; `null` : la requête n'aboutit pas. */
+let analyses: SelfServiceAnalysis[] | null;
 
 const DATASETS: Dataset[] = [
   dataset({ id: 'samples-1', type: DatasetType.METADATA_SAMPLE }),
@@ -92,6 +115,10 @@ const SPACED_CLOUD = [point('F', -2, 0.001), point('G', 0.7, 0.04)];
 function routeApi() {
   mockApi.get.mockImplementation(async (url: string) => {
     if (url === '/datasets/project/p1') return { data: DATASETS };
+    if (url === '/analyses') {
+      if (!analyses) throw new Error('analyses unavailable');
+      return { data: { items: analyses, total: analyses.length } };
+    }
     if (url === '/datasets/enr-1/enrichment-pathways/KO_vs_WT') {
       return {
         data: {
@@ -143,6 +170,7 @@ function cellsOf(name: string): string[] {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  analyses = [];
   routeApi();
 });
 
@@ -416,16 +444,20 @@ describe('StudyComparisonsTable — rows far below the fold (R70)', () => {
   });
 });
 
-describe('StudyComparisonsTable — two analyses, one comparison name (R75)', () => {
+describe('StudyComparisonsTable — two analyses, one comparison name (R75, R82)', () => {
+  // Production-shaped : le pipeline nomme chaque jeu DEG d'après sa comparaison, si bien que le nom
+  // du jeu égale celui de la comparaison. Seules les analyses distinguent les deux lignes.
   const TWIN_DATASETS: Dataset[] = [
     dataset({ id: 'samples-1', type: DatasetType.METADATA_SAMPLE }),
     dataset({
       id: 'deg-a',
+      name: 'KO_vs_WT',
       type: DatasetType.DEG,
       dataset_metadata: { analysis_id: 'a1', comparison_name: 'KO_vs_WT' },
     }),
     dataset({
       id: 'deg-b',
+      name: 'KO_vs_WT',
       type: DatasetType.DEG,
       dataset_metadata: { analysis_id: 'a2', comparison_name: 'KO_vs_WT' },
     }),
@@ -433,11 +465,13 @@ describe('StudyComparisonsTable — two analyses, one comparison name (R75)', ()
     // lignes le prendraient.
     dataset({
       id: 'enr-b',
+      name: 'KO_vs_WT',
       type: DatasetType.ENRICHMENT,
       dataset_metadata: { analysis_id: 'a2', comparison_name: 'KO_vs_WT' },
     }),
     dataset({
       id: 'enr-a',
+      name: 'KO_vs_WT',
       type: DatasetType.ENRICHMENT,
       dataset_metadata: { analysis_id: 'a1', comparison_name: 'KO_vs_WT' },
     }),
@@ -448,8 +482,13 @@ describe('StudyComparisonsTable — two analyses, one comparison name (R75)', ()
   ];
 
   beforeEach(() => {
+    analyses = [analysisNamed('a1', 'First run'), analysisNamed('a2', 'Re-run with new parameters')];
     mockApi.get.mockImplementation(async (url: string) => {
       if (url === '/datasets/project/p1') return { data: TWIN_DATASETS };
+      if (url === '/analyses') {
+        if (!analyses) throw new Error('analyses unavailable');
+        return { data: { items: analyses, total: analyses.length } };
+      }
       if (url.includes('/volcano-plot/')) return { data: { points: KO_CLOUD } };
       const pathway = (name: string) => ({
         data: { pathways: [{ pathway_id: name, pathway_name: name, padj: 0.001, regulation: 'UP' }] },
@@ -460,29 +499,143 @@ describe('StudyComparisonsTable — two analyses, one comparison name (R75)', ()
     });
   });
 
-  it('links each row through its own analysis and names its own leading process', async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <StudyComparisonsTable
-          projectId="p1"
-          comparisons={TWINS}
-          thresholds={DEFAULT_THRESHOLDS}
-          onCompare={onCompare}
-        />
-      </QueryClientProvider>
-    );
-    // Les jeux arrivent : les liens passent alors par l'analyse.
+  const renderTwins = (rows: ComparisonSummary[] = TWINS) => renderTable(DEFAULT_THRESHOLDS, rows);
+
+  /** Les deux lignes jumelles, dans l'ordre du résumé, une fois les jeux arrivés. */
+  async function twinRows() {
     await waitFor(() =>
       expect(screen.getAllByRole('link', { name: 'KO_vs_WT' }).map((a) => a.getAttribute('href'))).toEqual([
         '/projects/p1/analyses/a1/comparisons/KO_vs_WT?datasetId=deg-a',
         '/projects/p1/analyses/a2/comparisons/KO_vs_WT?datasetId=deg-b',
       ])
     );
-    const [rowA, rowB] = screen
+    return screen
       .getAllByRole('link', { name: 'KO_vs_WT' })
       .map((link) => link.closest('tr') as HTMLElement);
+  }
+
+  it('links each row through its own analysis and names its own leading process', async () => {
+    renderTwins();
+    const [rowA, rowB] = await twinRows();
     await waitFor(() => expect(within(rowA).getByText('Inflammatory response')).toBeInTheDocument());
     await waitFor(() => expect(within(rowB).getByText('Keratinization')).toBeInTheDocument());
+  });
+
+  // R82 : le jeu porte le nom de la comparaison, donc rien d'autre ne dit à quelle analyse
+  // appartient chaque ligne. La table le dit, à côté du nom.
+  it('shows the name of its analysis beside each comparison when the study has several', async () => {
+    renderTwins();
+    const [rowA, rowB] = await twinRows();
+
+    await waitFor(() => expect(within(rowA).getByText('First run')).toBeInTheDocument());
+    expect(within(rowB).getByText('Re-run with new parameters')).toBeInTheDocument();
+    // Le lien garde le nom de la comparaison pour seul texte : l'analyse est à côté, pas dedans.
+    expect(within(rowA).getByRole('link')).toHaveTextContent(/^KO_vs_WT$/);
+    expect(within(rowA).getByRole('rowheader')).toHaveTextContent('KO_vs_WT');
+    expect(within(rowA).getByRole('rowheader')).toHaveTextContent('First run');
+  });
+
+  it('names the analysis in the accessible name of each checkbox', async () => {
+    renderTwins();
+    await twinRows();
+
+    expect(await screen.findByRole('checkbox', { name: 'Select KO_vs_WT, First run' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('checkbox', { name: 'Select KO_vs_WT, Re-run with new parameters' })
+    ).toBeInTheDocument();
+  });
+
+  it('still sends the dataset of each ticked row to Compare', async () => {
+    const user = userEvent.setup();
+    renderTwins();
+    await twinRows();
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Select KO_vs_WT, Re-run with new parameters' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select KO_vs_WT, First run' }));
+    await user.click(screen.getByRole('button', { name: 'Compare' }));
+
+    expect(onCompare).toHaveBeenCalledWith([
+      { name: 'KO_vs_WT', datasetId: 'deg-b' },
+      { name: 'KO_vs_WT', datasetId: 'deg-a' },
+    ]);
+  });
+
+  it('shows no analysis name when every row comes from the same analysis', async () => {
+    analyses = [analysisNamed('a1', 'First run')];
+    renderTwins([
+      { ...comparisons[0], dataset_id: 'deg-a' },
+      { ...comparisons[1], dataset_id: 'deg-a' },
+    ]);
+    await waitFor(() =>
+      expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))[0]).toContain('/analyses/a1/')
+    );
+
+    expect(screen.queryByText('First run')).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Select KO_vs_WT' })).toBeInTheDocument();
+  });
+
+  // R83 : supprimer une analyse ne retire que son enregistrement ; ses comparaisons restent dans
+  // l'étude. Les lignes de ses jeux le disent, plutôt que de rester sans nom.
+  it('labels the rows of a deleted analysis "deleted analysis"', async () => {
+    analyses = [analysisNamed('a2', 'Re-run with new parameters')];
+    renderTwins();
+    const [rowA, rowB] = await twinRows();
+
+    await waitFor(() => expect(within(rowA).getByText('deleted analysis')).toBeInTheDocument());
+    expect(within(rowB).getByText('Re-run with new parameters')).toBeInTheDocument();
+    expect(
+      screen.getByRole('checkbox', { name: 'Select KO_vs_WT, deleted analysis' })
+    ).toBeInTheDocument();
+  });
+
+  it('never calls an analysis deleted before the list of analyses has arrived', async () => {
+    let release: (value: unknown) => void = () => {};
+    const pending = new Promise((resolve) => {
+      release = resolve;
+    });
+    const served = mockApi.get.getMockImplementation() as (url: string) => Promise<unknown>;
+    mockApi.get.mockImplementation(async (url: string) => (url === '/analyses' ? pending : served(url)));
+    renderTwins();
+    const [rowA] = await twinRows();
+
+    expect(screen.queryByText('deleted analysis')).not.toBeInTheDocument();
+    expect(within(rowA).queryByText('First run')).not.toBeInTheDocument();
+
+    release({ data: { items: analyses, total: 2 } });
+    await waitFor(() => expect(within(rowA).getByText('First run')).toBeInTheDocument());
+  });
+
+  it('does not call an analysis deleted when the list of analyses cannot be read', async () => {
+    analyses = null;
+    renderTwins();
+    await twinRows();
+    await waitFor(() =>
+      expect(mockApi.get).toHaveBeenCalledWith('/analyses', expect.anything())
+    );
+
+    expect(screen.queryByText('deleted analysis')).not.toBeInTheDocument();
+    expect(screen.queryByText('First run')).not.toBeInTheDocument();
+  });
+
+  it('leaves a row with no analysis unlabelled beside the rows of an analysis', async () => {
+    analyses = [analysisNamed('a1', 'First run')];
+    const datasets = [
+      ...TWIN_DATASETS,
+      dataset({ id: 'deg-up', name: 'Uploaded', type: DatasetType.DEG }),
+    ];
+    const served = mockApi.get.getMockImplementation() as (url: string) => Promise<unknown>;
+    mockApi.get.mockImplementation(async (url: string) =>
+      url === '/datasets/project/p1' ? { data: datasets } : served(url)
+    );
+    renderTwins([
+      { ...comparisons[0], dataset_id: 'deg-a' },
+      { ...comparisons[1], name: 'Uploaded', dataset_id: 'deg-up' },
+    ]);
+
+    const rowA = (await screen.findByRole('link', { name: 'KO_vs_WT' })).closest('tr') as HTMLElement;
+    await waitFor(() => expect(within(rowA).getByText('First run')).toBeInTheDocument());
+    const upload = screen.getByRole('link', { name: 'Uploaded' }).closest('tr') as HTMLElement;
+    expect(within(upload).queryByText('deleted analysis')).not.toBeInTheDocument();
+    expect(within(upload).queryByText('First run')).not.toBeInTheDocument();
   });
 });

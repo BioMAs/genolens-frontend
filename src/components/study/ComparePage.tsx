@@ -23,6 +23,11 @@
  *   - moins de deux : les deux sélecteurs et « Pick two comparisons to compare. ». Un nom que
  *     l'étude ne connaît pas le dit dans son sélecteur.
  *
+ * **Deux comparaisons du même nom** (deux analyses d'une étude, dont le pipeline nomme le jeu d'après
+ * la comparaison) se distinguent dans les sélecteurs, les axes et la requête par le nom de leur
+ * analyse : `First run: KO_vs_WT`, ou `deleted analysis: KO_vs_WT` quand l'analyse a été supprimée
+ * — ses comparaisons restent dans l'étude. Une comparaison au nom unique garde son nom.
+ *
  * **Les sélecteurs écrivent l'adresse** (`router.replace`), qui reste la seule source : un lien
  * copié ouvre les mêmes comparaisons.
  *
@@ -46,6 +51,7 @@ import { cn } from '@/lib/cn';
 import ContrastScatter from '@/components/ContrastScatter';
 import MultiComparisonVenn, { type ComparisonRef } from '@/components/MultiComparisonVenn';
 import LockedPart, { LOCKED_COPY } from '@/components/reading/LockedPart';
+import { useAnalyses } from '@/hooks/useAnalyses';
 import { useContrastScatter } from '@/hooks/useContrastScatter';
 import { useModuleAccess } from '@/hooks/useModuleAccess';
 import { useProject, useProjectDatasets } from '@/hooks/useProjectData';
@@ -54,6 +60,7 @@ import { useUserProfile } from '@/hooks/useUserProfile';
 import { buildComparisonRefs } from '@/lib/comparisonRefs';
 import { canUseMultiComparison, UPGRADE_HREF } from '@/utils/plan';
 import type { VolcanoThresholds } from '@/utils/volcano';
+import { analysisIdOfDataset, analysisLabel } from './analysisLabels';
 import { compareFigures } from './compareFigures';
 import { compareHref } from './studyRoutes';
 
@@ -103,7 +110,16 @@ export default function ComparePage({ projectId, names, datasetIds = NO_DATASET_
         ? 'venn'
         : 'locked';
 
-  const refs = useMemo(() => buildComparisonRefs(datasets ?? []), [datasets]);
+  // Le nom de l'analyse de chaque jeu, pour dire laquelle est laquelle quand deux analyses portent
+  // une comparaison du même nom (le jeu porte le nom de sa comparaison).
+  const { data: analysesData, isLoading: analysesLoading } = useAnalyses(projectId);
+  const analyses = analysesData?.items;
+  const refs = useMemo(() => {
+    const analysisOfDataset = new Map((datasets ?? []).map((d) => [d.id, analysisIdOfDataset(d)]));
+    return buildComparisonRefs(datasets ?? [], (datasetId) =>
+      analysisLabel(analysisOfDataset.get(datasetId), analyses)
+    );
+  }, [datasets, analyses]);
 
   const { valid, unresolved } = useMemo(() => {
     const resolved = resolveEntries(refs, names, datasetIds);
@@ -121,7 +137,9 @@ export default function ComparePage({ projectId, names, datasetIds = NO_DATASET_
     };
   }, [refs, names, datasetIds]);
 
-  if (isLoading) {
+  // Les libellés portent le nom des analyses, et le nuage les envoie avec sa requête : on attend la
+  // liste (ou son échec, sans nom alors) plutôt que de calculer deux fois sous deux libellés.
+  if (isLoading || analysesLoading) {
     return <div className="p-8 text-center text-body-sm text-muted">Loading…</div>;
   }
   if (isError || !datasets) {

@@ -25,6 +25,12 @@
  * cherché dans cette analyse seule (`scopeToAnalysis`) : deux analyses qui portent une comparaison
  * du même nom n'ont pas le même enrichissement.
  *
+ * **Le nom de l'analyse** s'écrit à côté de chaque comparaison (et dans le nom accessible de sa
+ * case) quand les lignes viennent de plusieurs analyses. Le pipeline nomme le jeu d'après la
+ * comparaison : sans lui, deux relances qui portent `KO_vs_WT` donneraient deux lignes identiques.
+ * Un jeu dont l'analyse a été supprimée (le serveur n'ôte que son enregistrement, ses comparaisons
+ * restent) se dit « deleted analysis » ; rien de tel tant que la liste des analyses n'est pas là.
+ *
  * **Le processus en tête** est la première voie de `useTopPathways`, lue dans le fichier
  * d'enrichissement que la lecture ouvrira (`findEnrichmentDataset` sur les jeux de l'analyse, la
  * règle de `useComparisonContext`) : la table et le chapitre 3 nomment la même voie. **Les réplicats**
@@ -42,12 +48,14 @@ import {
 } from '@/components/comparison/useComparisonContext';
 import { formatCount } from '@/components/reading/answers';
 import { findMetadataDataset, selectComparisonSamples } from '@/hooks/useComparisonSamples';
+import { useAnalyses } from '@/hooks/useAnalyses';
 import { useProjectDatasets, type ComparisonSummary } from '@/hooks/useProjectData';
 import { useSampleConditionMap } from '@/hooks/useSampleConditionMap';
 import { useTopPathways } from '@/hooks/useTopPathways';
 import { useVolcanoPoints } from '@/hooks/useVisualizations';
 import { deriveSignificance, type VolcanoThresholds } from '@/utils/volcano';
 import type { Dataset } from '@/types';
+import { analysisIdOfDataset, analysisLabel } from './analysisLabels';
 import { studyComparisonHref, type ComparePick } from './studyRoutes';
 import { useNearViewport } from './useNearViewport';
 
@@ -77,6 +85,22 @@ export default function StudyComparisonsTable({
   // Les jeux de l'étude : déjà demandés par la lecture et les volets, une seule entrée de cache.
   const { data: datasets = EMPTY_DATASETS } = useProjectDatasets(projectId);
   const { data: conditionMap } = useSampleConditionMap(findMetadataDataset(datasets));
+  // Les analyses de l'étude, pour nommer celle de chaque ligne : déjà demandées par la page.
+  const { data: analysesData } = useAnalyses(projectId);
+  const analyses = analysesData?.items;
+
+  // L'analyse de chaque jeu, d'après ses métadonnées : les liens, l'enrichissement et le nom de
+  // l'analyse la suivent.
+  const analysisIdByDataset = useMemo(
+    () => new Map(datasets.map((d) => [d.id, analysisIdOfDataset(d)])),
+    [datasets]
+  );
+  // Le nom de l'analyse ne s'écrit que quand les lignes viennent de plusieurs : avec une seule il
+  // n'apprendrait rien. Un jeu versé à part n'a pas d'analyse ; c'est l'un des « plusieurs ».
+  const severalAnalyses = useMemo(
+    () => new Set(comparisons.map((c) => analysisIdByDataset.get(c.dataset_id))).size > 1,
+    [comparisons, analysisIdByDataset]
+  );
 
   const [ticked, setTicked] = useState<string[]>([]);
   const toggle = useCallback((key: string) => {
@@ -85,7 +109,9 @@ export default function StudyComparisonsTable({
     );
   }, []);
 
-  // Une ligne qui disparaît (une analyse supprimée) ne reste pas cochée en silence.
+  // Une ligne qui disparaît du résumé (un jeu retiré depuis un autre onglet, par exemple) ne reste
+  // pas cochée en silence. Supprimer une analyse n'en retire aucune : le serveur n'ôte que son
+  // enregistrement, ses comparaisons restent dans l'étude (voir `analysisLabels`).
   const byKey = useMemo(() => new Map(comparisons.map((c) => [keyOf(c), c])), [comparisons]);
   const selected = ticked.filter((key) => byKey.has(key));
   const ready = selected.length >= 2;
@@ -141,13 +167,14 @@ export default function StudyComparisonsTable({
           <tbody>
             {comparisons.map((comparison) => {
               const key = keyOf(comparison);
-              const analysisId = analysisIdOf(datasets, comparison.dataset_id);
+              const analysisId = analysisIdByDataset.get(comparison.dataset_id);
               return (
                 <ComparisonRow
                   key={key}
                   projectId={projectId}
                   comparison={comparison}
                   analysisId={analysisId}
+                  analysisName={severalAnalyses ? analysisLabel(analysisId, analyses) : undefined}
                   thresholds={thresholds}
                   enrichmentDatasetId={
                     findEnrichmentDataset(
@@ -195,6 +222,11 @@ interface ComparisonRowProps {
   comparison: ComparisonSummary;
   /** L'analyse du jeu DEG de la ligne, quand il en a une : le lien et l'enrichissement la suivent. */
   analysisId: string | undefined;
+  /**
+   * Son nom, écrit à côté de la comparaison quand l'étude a plusieurs analyses (« deleted analysis »
+   * si elle a été supprimée) ; `undefined` sinon, ou tant que la liste des analyses n'est pas là.
+   */
+  analysisName: string | undefined;
   thresholds: VolcanoThresholds;
   enrichmentDatasetId: string | undefined;
   conditionMap: Record<string, string> | undefined;
@@ -208,6 +240,7 @@ function ComparisonRow({
   projectId,
   comparison,
   analysisId,
+  analysisName,
   thresholds,
   enrichmentDatasetId,
   conditionMap,
@@ -241,7 +274,7 @@ function ComparisonRow({
             type="checkbox"
             checked={selected}
             onChange={onToggle}
-            aria-label={`Select ${comparison.name}`}
+            aria-label={`Select ${comparison.name}${analysisName ? `, ${analysisName}` : ''}`}
             className="h-4 w-4 accent-[var(--gl-plum)]"
           />
         </td>
@@ -253,6 +286,10 @@ function ComparisonRow({
         >
           {comparison.name}
         </Link>
+        {analysisName && (
+          // À côté du nom, hors du lien : deux analyses peuvent porter la même comparaison.
+          <span className="block text-caption font-normal text-muted">{analysisName}</span>
+        )}
       </th>
       <td className="px-3 py-2.5 text-right font-medium tabular-nums text-up">
         {counts ? formatCount(counts.up) : <Pending failed={countsFailed} />}
@@ -324,12 +361,6 @@ function useRowCounts(comparison: ComparisonSummary, thresholds: VolcanoThreshol
     [points, thresholds]
   );
   return { counts, failed: isError };
-}
-
-/** L'analyse à laquelle appartient le jeu DEG d'une ligne, d'après ses métadonnées. */
-function analysisIdOf(datasets: Dataset[], datasetId: string): string | undefined {
-  const analysisId = datasets.find((d) => d.id === datasetId)?.dataset_metadata?.analysis_id;
-  return typeof analysisId === 'string' && analysisId !== '' ? analysisId : undefined;
 }
 
 /** « 3 vs 2 » : les échantillons de chaque côté, quand le nom se lit `A_vs_B` et que les deux en ont. */

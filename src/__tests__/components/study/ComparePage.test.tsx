@@ -15,7 +15,13 @@ import ComparePageRoute from '@/app/projects/[id]/compare/page';
 import type { ContrastScatterResult } from '@/hooks/useContrastScatter';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import api from '@/utils/api';
-import { DatasetStatus, DatasetType, type Dataset } from '@/types';
+import {
+  DatasetStatus,
+  DatasetType,
+  SelfServiceAnalysisStatus,
+  type Dataset,
+  type SelfServiceAnalysis,
+} from '@/types';
 import { DEFAULT_THRESHOLDS } from '@/utils/volcano';
 import scatterJson from '../../fixtures/contrastScatter.json';
 
@@ -94,13 +100,51 @@ const ONE_ANALYSIS = [
   ]),
 ];
 
-/** Deux analyses de l'étude portent chacune une comparaison « Re-run ». */
+/**
+ * Un jeu DEG tel que le pipeline l'écrit : une comparaison, et le jeu porte son nom. Seule
+ * l'analyse (`analysis_id`) dit d'où il vient.
+ */
+function pipelineDeg(id: string, comparisonName: string, analysisId: string): Dataset {
+  return {
+    id,
+    project_id: 'p1',
+    name: comparisonName,
+    type: DatasetType.DEG,
+    status: DatasetStatus.READY,
+    created_at: '2026-11-20T00:00:00Z',
+    updated_at: '2026-11-20T00:00:00Z',
+    dataset_metadata: { analysis_id: analysisId, comparison_name: comparisonName },
+  } as Dataset;
+}
+
+/** Une analyse de l'étude : seuls son identifiant et son nom comptent ici. */
+function analysisNamed(id: string, name: string): SelfServiceAnalysis {
+  return {
+    id,
+    project_id: 'p1',
+    name,
+    status: SelfServiceAnalysisStatus.DONE,
+    created_at: '2026-11-20T00:00:00Z',
+    updated_at: '2026-11-20T00:00:00Z',
+  } as unknown as SelfServiceAnalysis;
+}
+
+/**
+ * Deux analyses de l'étude portent chacune une comparaison « Re-run » ; la première porte aussi
+ * « KO_vs_WT ». Les jeux ont le nom de leur comparaison, comme en production : les noms de jeux ne
+ * distinguent donc rien.
+ */
 const TWO_ANALYSES = [
-  degDataset('deg-a', 'Analysis A', ['Re-run', 'KO_vs_WT']),
-  degDataset('deg-b', 'Analysis B', ['Re-run']),
+  pipelineDeg('deg-a', 'Re-run', 'a1'),
+  pipelineDeg('deg-a2', 'KO_vs_WT', 'a1'),
+  pipelineDeg('deg-b', 'Re-run', 'a2'),
 ];
+const ANALYSES_OF_TWO = [analysisNamed('a1', 'First run'), analysisNamed('a2', 'Re-run with new parameters')];
 
 let datasets: Dataset[];
+/** Ce que `/analyses` sert ; `null` : la requête n'aboutit pas. */
+let analyses: SelfServiceAnalysis[] | null;
+let analysesRequest: Promise<unknown> | null;
 let profile: Record<string, unknown>;
 let profileRequest: Promise<unknown> | null;
 
@@ -108,6 +152,11 @@ function routeApi() {
   mockApi.get.mockImplementation(async (url: string) => {
     if (url === '/projects/p1') return { data: { id: 'p1', name: 'Skin Study' } };
     if (url === '/datasets/project/p1') return { data: datasets };
+    if (url === '/analyses') {
+      if (analysesRequest) await analysesRequest;
+      if (!analyses) throw new Error('analyses unavailable');
+      return { data: { items: analyses, total: analyses.length } };
+    }
     if (url === '/users/me') {
       if (profileRequest) await profileRequest;
       return { data: profile };
@@ -158,6 +207,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   window.localStorage.clear();
   datasets = ONE_ANALYSIS;
+  analyses = ANALYSES_OF_TWO;
+  analysesRequest = null;
   profile = { role: 'USER', subscription_plan: 'TEAM', has_scientific_module: true };
   profileRequest = null;
   routeApi();
@@ -326,33 +377,93 @@ describe('Comparer — moins de deux comparaisons valides', () => {
   });
 });
 
-describe('Comparer — épinglée par jeu (R71)', () => {
-  it('compares two same-named comparisons of two analyses as two different datasets', async () => {
+describe('Comparer — épinglée par jeu (R71, R82)', () => {
+  it('compares two same-named comparisons of two analyses as two different datasets, named by analysis', async () => {
     datasets = TWO_ANALYSES;
     renderCompare(['Re-run', 'Re-run'], ['deg-a', 'deg-b']);
 
     await plot();
     expect(scatterCalls()).toHaveLength(1);
     expect(mockApi.post.mock.calls[0][0]).toBe('/datasets/deg-a/logfc-scatter');
+    // Le jeu porte le nom de la comparaison : ce sont les analyses qui nomment les deux.
     expect(mockApi.post.mock.calls[0][1]).toMatchObject({
       comparison_refs: [
-        { dataset_id: 'deg-a', comparison_name: 'Re-run', label: 'Analysis A: Re-run' },
-        { dataset_id: 'deg-b', comparison_name: 'Re-run', label: 'Analysis B: Re-run' },
+        { dataset_id: 'deg-a', comparison_name: 'Re-run', label: 'First run: Re-run' },
+        {
+          dataset_id: 'deg-b',
+          comparison_name: 'Re-run',
+          label: 'Re-run with new parameters: Re-run',
+        },
       ],
     });
-    expect(first()).toHaveDisplayValue('Analysis A: Re-run');
-    expect(second()).toHaveDisplayValue('Analysis B: Re-run');
+    expect(first()).toHaveDisplayValue('First run: Re-run');
+    expect(second()).toHaveDisplayValue('Re-run with new parameters: Re-run');
+  });
+
+  it('names by analysis only the comparisons whose name repeats', async () => {
+    datasets = TWO_ANALYSES;
+    renderCompare(['Re-run', 'KO_vs_WT'], ['deg-a', 'deg-a2']);
+    await plot();
+
+    expect(within(first()).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'First run: Re-run',
+      'KO_vs_WT',
+      'Re-run with new parameters: Re-run',
+    ]);
+  });
+
+  it('names the comparisons of a deleted analysis "deleted analysis"', async () => {
+    datasets = TWO_ANALYSES;
+    analyses = [analysisNamed('a2', 'Re-run with new parameters')];
+    renderCompare(['Re-run', 'Re-run'], ['deg-a', 'deg-b']);
+    await plot();
+
+    expect(first()).toHaveDisplayValue('deleted analysis: Re-run');
+    expect(second()).toHaveDisplayValue('Re-run with new parameters: Re-run');
+  });
+
+  it('asks the server once, with the analysis names, not before the analyses are known', async () => {
+    let release: (value?: unknown) => void = () => {};
+    analysesRequest = new Promise((resolve) => {
+      release = resolve;
+    });
+    datasets = TWO_ANALYSES;
+    renderCompare(['Re-run', 'Re-run'], ['deg-a', 'deg-b']);
+
+    await screen.findByText('Loading…');
+    // Un instant : une requête qui partirait avec des libellés provisoires partirait avant.
+    await waitFor(() => expect(mockApi.get).toHaveBeenCalledWith('/analyses', expect.anything()));
+    expect(scatterCalls()).toHaveLength(0);
+
+    release();
+    await plot();
+    expect(scatterCalls()).toHaveLength(1);
+    expect(mockApi.post.mock.calls[0][1]).toMatchObject({
+      comparison_refs: [{ label: 'First run: Re-run' }, { label: 'Re-run with new parameters: Re-run' }],
+    });
+  });
+
+  it('still compares when the analyses cannot be read, with the labels the datasets give', async () => {
+    datasets = TWO_ANALYSES;
+    analyses = null;
+    renderCompare(['Re-run', 'Re-run'], ['deg-a', 'deg-b']);
+
+    await plot();
+    // Rien à nommer : le jeu porte le nom de la comparaison, d'où un numéro.
+    expect(first()).toHaveDisplayValue('Re-run');
+    expect(second()).toHaveDisplayValue('Re-run (2)');
+    expect(scatterCalls()).toHaveLength(1);
   });
 
   it('pins the second one even when it is listed first in the study', async () => {
     datasets = TWO_ANALYSES;
-    renderCompare(['Re-run', 'KO_vs_WT'], ['deg-b', 'deg-a']);
+    renderCompare(['Re-run', 'KO_vs_WT'], ['deg-b', 'deg-a2']);
 
     await plot();
     expect(mockApi.post.mock.calls[0][1]).toMatchObject({
       comparison_refs: [
         { dataset_id: 'deg-b', comparison_name: 'Re-run' },
-        { dataset_id: 'deg-a', comparison_name: 'KO_vs_WT' },
+        { dataset_id: 'deg-a2', comparison_name: 'KO_vs_WT' },
       ],
     });
   });
@@ -365,7 +476,7 @@ describe('Comparer — épinglée par jeu (R71)', () => {
     expect(mockApi.post.mock.calls[0][1]).toMatchObject({
       comparison_refs: [
         { dataset_id: 'deg-a', comparison_name: 'Re-run' },
-        { dataset_id: 'deg-a', comparison_name: 'KO_vs_WT' },
+        { dataset_id: 'deg-a2', comparison_name: 'KO_vs_WT' },
       ],
     });
   });
@@ -382,13 +493,27 @@ describe('Comparer — épinglée par jeu (R71)', () => {
   it('writes both when a selector changes in a study with same-named comparisons', async () => {
     const user = userEvent.setup();
     datasets = TWO_ANALYSES;
-    renderCompare(['Re-run', 'KO_vs_WT'], ['deg-a', 'deg-a']);
+    renderCompare(['Re-run', 'KO_vs_WT'], ['deg-a', 'deg-a2']);
     await plot();
 
     await user.selectOptions(second(), 'deg-b::Re-run');
 
     expect(mockReplace).toHaveBeenCalledWith(
       '/projects/p1/compare?c=Re-run&ds=deg-a&c=Re-run&ds=deg-b'
+    );
+  });
+
+  it('round-trips a name with a slash and accents, pinned to its dataset', async () => {
+    const user = userEvent.setup();
+    const odd = 'Été / contrôle vs UVB';
+    datasets = [pipelineDeg('deg-a', odd, 'a1'), pipelineDeg('deg-b', odd, 'a2'), pipelineDeg('deg-c', 'KO_vs_WT', 'a2')];
+    renderCompare([odd, 'KO_vs_WT'], ['deg-a', 'deg-c']);
+    await plot();
+
+    await user.selectOptions(second(), 'deg-b::' + odd);
+
+    expect(mockReplace).toHaveBeenCalledWith(
+      `/projects/p1/compare?c=${encodeURIComponent(odd)}&ds=deg-a&c=${encodeURIComponent(odd)}&ds=deg-b`
     );
   });
 });
