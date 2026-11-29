@@ -8,6 +8,7 @@ import {
   REFRESH_TIMEOUT_MS,
   SESSION_HINT_COOKIE,
 } from './constants';
+import { LAST_READING_KEY } from '@/components/reading/lastReadingKey';
 import { SESSION_EXPIRED } from './messages';
 import { navigate } from './navigation';
 import { isPublicPath, loginPath } from './paths';
@@ -282,6 +283,15 @@ async function endLocalSession(): Promise<void> {
   }
 }
 
+/** Efface la derniere lecture de l'accueil ; un stockage bloque ne doit pas empecher de se deconnecter. */
+function forgetLastReading(): void {
+  try {
+    window.localStorage.removeItem(LAST_READING_KEY);
+  } catch {
+    // Rien a faire : la deconnexion continue.
+  }
+}
+
 /**
  * Ends the session. A failed call must not trap the user in a session they
  * asked to leave, nor leave them believing they are out: the page is left
@@ -296,8 +306,13 @@ async function endLocalSession(): Promise<void> {
  *    is still valid there: `gl_logout_pending` remembers to replay the logout
  *    (the sign-in page does, on every load), and `/?reauth=1` (no `next`) shows
  *    the form with a notice that the sign-out did not go through.
+ *
+ * Before any of it, the home's last-reading entry goes: it holds a study name and
+ * two sentences of its content, in browser storage that belongs to no account, so
+ * whoever signs in next on this browser would otherwise read it.
  */
 export async function signOut(): Promise<void> {
+  forgetLastReading();
   const result = await postLogout();
   document.cookie = 'account_status=; path=/; max-age=0';
   await endLocalSession();

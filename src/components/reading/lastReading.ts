@@ -12,9 +12,10 @@
  */
 
 import { COUNTS_LOAD_FAILED, type Answer, type AnswerKey } from './answers';
+import { LAST_READING_KEY } from './lastReadingKey';
 import { readingHref } from './readingRoutes';
 
-export const LAST_READING_KEY = 'gl-last-reading';
+export { LAST_READING_KEY };
 
 /** Les textes des réponses 1 (combien de gènes changent) et 4 (ce que cela veut dire). */
 export interface LastReadingAnswers {
