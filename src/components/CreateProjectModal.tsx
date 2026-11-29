@@ -10,6 +10,7 @@ import { ArrowUpCircle } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
+import { newAnalysisHref } from '@/lib/navigation/newAnalysisRoute';
 
 interface CreateProjectModalProps {
   isOpen: boolean;
@@ -51,8 +52,8 @@ export default function CreateProjectModal({ isOpen, onClose, onSuccess }: Creat
       setDescription('');
       onSuccess?.();
       onClose();
-      // Redirect to guided setup wizard
-      router.push(`/projects/${res.data.id}/setup`);
+      // La nouvelle analyse, l'étude créée pré-choisie.
+      router.push(newAnalysisHref(res.data.id));
     } catch (err) {
       console.error('Failed to create project:', err);
       if (axios.isAxiosError(err) && err.response?.status === 403) {

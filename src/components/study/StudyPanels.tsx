@@ -26,6 +26,7 @@ import Link from 'next/link';
 import { Upload } from 'lucide-react';
 import { buttonClasses } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
+import { newAnalysisHref } from '@/lib/navigation/newAnalysisRoute';
 import { Dot } from '@/components/ui/dot';
 import PCAPlot from '@/components/PCAPlot';
 import UMAPPlot from '@/components/UMAPPlot';
@@ -209,7 +210,7 @@ function SamplesAndDesign({
         title="Data files"
         action={
           canManageData ? (
-            <Link href={`/projects/${projectId}/setup`} className={buttonClasses({ variant: 'outline', size: 'sm' })}>
+            <Link href={newAnalysisHref(projectId)} className={buttonClasses({ variant: 'outline', size: 'sm' })}>
               <Upload className="h-3.5 w-3.5" aria-hidden /> Upload
             </Link>
           ) : null

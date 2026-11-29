@@ -6,7 +6,8 @@
  * De haut en bas :
  *   - l'en-tête : le nom de l'étude, sa description, les seuils auxquels tout est compté (en
  *     lecture seule, comme le Venn : ils se règlent dans la lecture d'une comparaison) et
- *     `New analysis`, vers l'assistant, à qui peut gérer les données ;
+ *     `New analysis`, vers la nouvelle analyse (`/new`, l'étude pré-choisie), à qui peut gérer
+ *     les données ;
  *   - une ligne courte pour les analyses pas encore prêtes (en file, en cours, en échec) ;
  *   - la table des comparaisons — toutes, le résumé de l'étude les donne d'un coup — où cocher
  *     deux lignes mène à Comparer ;
@@ -34,6 +35,7 @@ import StudyComparisonsTable from './StudyComparisonsTable';
 import StudyPanels from './StudyPanels';
 import StudyStatusLine from './StudyStatusLine';
 import { compareHref } from './studyRoutes';
+import { newAnalysisHref } from '@/lib/navigation/newAnalysisRoute';
 
 const EMPTY_ANALYSES: SelfServiceAnalysis[] = [];
 
@@ -84,7 +86,7 @@ export default function StudyPage({ projectId }: { projectId: string }) {
 
   const { project, comparisons } = summary;
   const newAnalysis = (
-    <Link href={`/projects/${projectId}/setup`} className={buttonClasses({ size: 'sm' })}>
+    <Link href={newAnalysisHref(projectId)} className={buttonClasses({ size: 'sm' })}>
       <Plus className="h-3.5 w-3.5" aria-hidden /> New analysis
     </Link>
   );

@@ -80,4 +80,32 @@ describe('legacyProjectRedirect', () => {
     expect(legacyProjectRedirect('/projects/a%26b%3Dc/setup')).toBe('/new?project=a%26b%3Dc');
     expect(legacyProjectRedirect('/projects/a%20b/analyses/new')).toBe('/new?project=a%20b');
   });
+
+  it('encode l’identifiant comme une valeur de requete dans /new, meme recu avec ses delimiteurs bruts', () => {
+    // Un segment de chemin peut porter `&`, `=` ou `+` en clair ; dans la requete de `/new`, ils
+    // couperaient la valeur (`project=a&b=c`) ou deviendraient une espace (`+`).
+    expect(legacyProjectRedirect('/projects/a&b=c/setup')).toBe('/new?project=a%26b%3Dc');
+    expect(legacyProjectRedirect('/projects/a+b/analyses/new')).toBe('/new?project=a%2Bb');
+    // Un segment mal encode est repris tel quel, puis encode.
+    expect(legacyProjectRedirect('/projects/a%zz/setup')).toBe('/new?project=a%25zz');
+  });
+
+  it('transmet ?rerun= a /new, et seulement a /new', () => {
+    expect(legacyProjectRedirect('/projects/p1/setup', { rerun: 'a1' })).toBe(
+      '/new?project=p1&rerun=a1',
+    );
+    expect(legacyProjectRedirect('/projects/p1/analyses/new', { rerun: 'a&1' })).toBe(
+      '/new?project=p1&rerun=a%261',
+    );
+    // Repete : le premier ; vide : rien.
+    expect(legacyProjectRedirect('/projects/p1/setup', { rerun: ['a1', 'a2'] })).toBe(
+      '/new?project=p1&rerun=a1',
+    );
+    expect(legacyProjectRedirect('/projects/p1/setup', { rerun: '' })).toBe('/new?project=p1');
+    // Les autres cibles n'en font rien.
+    expect(legacyProjectRedirect('/projects/p1/analyses', { rerun: 'a1' })).toBe('/projects/p1');
+    expect(legacyProjectRedirect('/projects/p1/multi-comparison', { rerun: 'a1' })).toBe(
+      '/projects/p1/compare',
+    );
+  });
 });
