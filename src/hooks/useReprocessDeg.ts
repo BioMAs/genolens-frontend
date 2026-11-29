@@ -80,7 +80,9 @@ export function useReprocessDeg(datasetId: string, projectId: string): Reprocess
    *    relit pas au montage (`refetchOnMount: false`), et la lecture, pas encore ouverte, afficherait
    *    l'ancien nuage une fois marqué périmé ;
    *  - le résumé de l'étude ;
-   *  - les nuages de contrastes qui lisent ce jeu, comme première ou comme seconde comparaison.
+   *  - les nuages de contrastes qui lisent ce jeu, comme première ou comme seconde comparaison :
+   *    redemandés eux aussi sans écran (`refetchType: 'all'`), pour la même raison que le nuage du
+   *    volcano.
    */
   const refreshWhatReprocessingChanged = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ['datasets', 'project', projectId] });
@@ -89,9 +91,14 @@ export function useReprocessDeg(datasetId: string, projectId: string): Reprocess
       refetchType: 'all',
     });
     void queryClient.invalidateQueries({ queryKey: ['project', projectId, 'summary'] });
+    // Même raison que pour le nuage : aucun nuage de contrastes n'est monté sur la page d'étude, où
+    // le retraitement finit, et le client de l'application ne relit rien au montage
+    // (`refetchOnMount: false`, `QueryProvider`) — Comparer, ouvert ensuite, montrerait l'ancienne
+    // réponse. On la redemande tout de suite, montée ou non.
     void queryClient.invalidateQueries({
       queryKey: ['contrast-scatter'],
       predicate: (query) => isContrastScatterOfDataset(query.queryKey, datasetId),
+      refetchType: 'all',
     });
   }, [datasetId, projectId, queryClient]);
 
