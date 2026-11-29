@@ -77,8 +77,9 @@ describe('le registre des visites ne cite que des ancres rendues', () => {
   it('temoin positif : le parcours des imports atteint la barre du haut et la page d’etude', () => {
     expect(REACHABLE.has('src/components/shell/TopNav.tsx')).toBe(true);
     expect(REACHABLE.has('src/components/study/StudyPage.tsx')).toBe(true);
-    // Un composant que plus aucune route n'importe n'est pas rendu.
-    expect(REACHABLE.has('src/components/projects/ProjectsView.tsx')).toBe(false);
+    // Un fichier present que plus aucune route n'importe n'est pas rendu.
+    expect(SOURCES).toContain('src/utils/__mocks__/api.ts');
+    expect(REACHABLE.has('src/utils/__mocks__/api.ts')).toBe(false);
     expect(SOURCES.length).toBeGreaterThan(300);
   });
 

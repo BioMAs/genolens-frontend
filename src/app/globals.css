@@ -829,33 +829,6 @@ body {
 }
 .gl-dot-pulse { animation: gl-pulse 1.4s ease-in-out infinite; }
 
-/* ── Helice de donnees (etat vide) ──────────────────────────────────────────
-   La geometrie vit dans helixGeometry.ts ; ici ne restent que les couleurs et
-   l'epaisseur, pour que les deux themes se reglent sans toucher au JavaScript.
-
-   Brin A = la marque (lagon), cote des genes up ; brin B = l'encre, cote des
-   genes down. La prune n'y figure pas : elle reste reservee a ce qui se clique. */
-:root {
-  --helix-a:     var(--sl-teal);
-  --helix-b:     var(--n-700);
-  --helix-ghost: var(--n-300);
-}
-.dark {
-  --helix-b:     #a9b6c9;
-  --helix-ghost: var(--n-200);
-}
-.helix-strand { stroke-linecap: round; stroke-linejoin: round; }
-.helix-strand-a { stroke: var(--helix-a); }
-.helix-strand-b { stroke: var(--helix-b); }
-.helix-strand[data-depth='front'] { stroke-width: 2.25; }
-.helix-strand[data-depth='back']  { stroke-width: 1.4; opacity: .26; }
-/* Une place libre : des points, pas un trait. */
-.helix-ghost line { stroke-dasharray: 0.1 5; }
-/* Le front de synthese : la prochaine paire s'ecrira ici. */
-@keyframes helix-frontier { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
-.helix-frontier { animation: helix-frontier 1.8s var(--ease-in-out) infinite; }
-.helix-frontier line { stroke: var(--helix-a) !important; }
-
 .gl-gene-token {
   border-bottom: 1px solid transparent;
   transition: border-color .15s;

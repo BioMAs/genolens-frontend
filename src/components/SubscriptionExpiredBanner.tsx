@@ -35,7 +35,7 @@ export default function SubscriptionExpiredBanner() {
     : null;
 
   // Soft fill + ink, the pattern used by the other warning surfaces
-  // (CreateProjectModal, EnrichmentRadarPlot). A solid `bg-warning` is not usable
+  // (EnrichmentRadarPlot). A solid `bg-warning` is not usable
   // here: `--color-warning` resolves to `--warning-ink`, which is #b45309 in light
   // mode but #f59e0b in dark — white on the latter lands at about 2.1:1. The soft
   // fill is theme-aware on both sides.

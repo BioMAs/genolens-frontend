@@ -156,9 +156,7 @@ ProjectDetail (page)
 │   ├── UMAPPlot
 │   ├── VolcanoPlot
 │   └── HeatmapVisualization
-├── AIChartAssistant
-└── CommentsSection
-    └── CommentThread
+└── AIChartAssistant
 ```
 
 ## 3. Flux de données typique

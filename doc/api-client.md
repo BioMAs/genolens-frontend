@@ -66,7 +66,7 @@ En local, sans domaine de cookie configuré, les cookies appartiennent à `local
 | Fichier | Rôle |
 |---|---|
 | `src/utils/api.ts` | Instance axios des appels de session (projets, datasets, analyses...), avec renouvellement sur « déconnecté » |
-| `src/utils/auth/client.ts` | Appels d'avant session (`login`, `verifyMfa`, `signup`, `forgotPassword`...), `refreshSession`, `authedFetch`, `signOut` |
+| `src/utils/auth/client.ts` | Appels d'avant session (`login`, `verifyMfa`, `signup`, `forgotPassword`...), `refreshSession`, `signOut` |
 | `src/utils/auth/server.ts` | Côté serveur : `getSessionUser` (vérification locale du jeton), `getServerUser` (profil via `/users/me`) |
 | `src/utils/auth/jwt.ts` | `verifyAccessToken` : signature ES256, `iss`, `aud` = `genolens`, expiration, `amr` contenant `otp` ou `recovery` |
 | `src/utils/auth/paths.ts` | `isPublicPath`, `safeNext`, `loginPath`, `reauthLoginPath`, `refreshPath` |
@@ -140,13 +140,9 @@ Une route de session ne répond jamais `401` pour un mauvais mot de passe ou un 
 
 Le renouvellement est **partagé** : `refreshSession()` (`src/utils/auth/client.ts`) n'a jamais plus d'un appel en vol. Une page qui monte une douzaine de requêtes avec un jeton tout juste expiré reçoit une douzaine de `401` ensemble, et elles attendent toutes le même `POST /auth/refresh`. Chacune est ensuite rejouée une fois (`_authRetried`). Un rejeu refusé à nouveau, ou un renouvellement refusé, termine la session.
 
-### Appels `fetch` (réponses en flux)
-
-Pour ce qu'axios ne sait pas servir (les réponses SSE du chat IA, par exemple), `authedFetch(url, init)` envoie les mêmes cookies et le même en-tête, avec la même reprise : une réponse « déconnecté » renouvelle la session et rejoue l'appel une fois. Si le renouvellement est refusé, la réponse d'origine est rendue.
-
 ### Au-delà de 15 minutes sur une page
 
-Le jeton d'accès dure 15 minutes. Une page laissée ouverte plus longtemps, puis une action (requête axios ou question au chat), se renouvelle sans bruit : la requête reçoit `401`, la session est renouvelée, la requête est rejouée. Au chargement d'une page protégée, c'est le middleware qui renouvelle (voir [architecture.md](architecture.md), section Middleware).
+Le jeton d'accès dure 15 minutes. Une page laissée ouverte plus longtemps, puis une action (une requête axios), se renouvelle sans bruit : la requête reçoit `401`, la session est renouvelée, la requête est rejouée. Au chargement d'une page protégée, c'est le middleware qui renouvelle (voir [architecture.md](architecture.md), section Middleware).
 
 ---
 
