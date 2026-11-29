@@ -38,10 +38,46 @@ describe('tour registry', () => {
     expect(search?.popover?.description).not.toMatch(/side ?menu|sidebar|home page|destination/i);
   });
 
-  it('place l’etape de recherche avant celle de l’activite, et laisse « Help » en dernier', () => {
+  it('place la recherche juste apres l’accueil, et laisse « Help » en dernier', () => {
     const elements = TOURS.dashboard.steps.map((s) => s.element);
     expect(elements.indexOf('[data-tour="search"]')).toBe(1);
     expect(elements.at(-1)).toBe('[data-tour="help-button"]');
+  });
+
+  it('est refaite pour le nouvel accueil : sa version a change, pour que chacun la revoie', () => {
+    // La version 1 etait celle du tableau de bord (chiffres, forfait, « New Project »).
+    expect(TOURS.dashboard.version).toBeGreaterThan(1);
+  });
+
+  it('ne cite plus un seul bloc de l’ancien tableau de bord', () => {
+    const elements = TOURS.dashboard.steps.map((s) => s.element);
+    for (const gone of ['dashboard-welcome', 'dashboard-kpis', 'dashboard-plan', 'dashboard-new-project']) {
+      expect(elements).not.toContain(`[data-tour="${gone}"]`);
+    }
+  });
+
+  it('montre l’accueil tel qu’il est : « New analysis » dans la barre, puis les etudes', () => {
+    const steps = TOURS.dashboard.steps;
+    const create = steps.find((s) => s.element === '[data-tour="new-analysis"]');
+    expect(create?.popover?.title).toBe('New analysis');
+    expect(create?.popover?.description).toMatch(/count table/i);
+    // La barre est en haut : une bulle a droite ou a gauche sortirait de l'ecran.
+    expect(create?.popover?.side).toBe('bottom');
+
+    const studies = steps.find((s) => s.element === '[data-tour="home-studies"]');
+    expect(studies?.popover?.title).toBe('Your studies');
+    expect(studies?.popover?.description).toMatch(/computing/i);
+    expect(studies?.popover?.description).toMatch(/last reading|read/i);
+
+    // Rien ne parle plus de projets, de forfait ni de chiffres cles : l'accueil n'a plus ces blocs.
+    const text = steps.map((s) => `${s.popover?.title} ${s.popover?.description}`).join(' ');
+    expect(text).not.toMatch(/key metrics|your plan|create a project|recent projects/i);
+  });
+
+  it('ancre la visite sur ce qui est toujours la : les etudes, meme sans etude et meme en chargement', () => {
+    // L'etape des etudes suit la seule ancre posee par chaque etat de la page (voir HomePage.test).
+    const anchored = TOURS.dashboard.steps.filter((s) => typeof s.element === 'string');
+    expect(anchored.map((s) => s.element)).toContain('[data-tour="home-studies"]');
   });
 
   it('ne cite plus les onglets du projet, remplaces par la page d’etude', () => {

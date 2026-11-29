@@ -1,7 +1,10 @@
 import { render, act } from '@testing-library/react';
 import { useAutoTour } from '@/hooks/useAutoTour';
 import { hasSeenTour, markTourSeen } from '@/lib/tours/storage';
-import type { TourId } from '@/lib/tours/registry';
+import { TOURS, type TourId } from '@/lib/tours/registry';
+
+/** La version courante de la visite de l'accueil : la lire, pas la recopier, pour qu'un nouveau passage ne casse rien. */
+const DASHBOARD_VERSION = TOURS.dashboard.version;
 
 const startTour = jest.fn();
 jest.mock('@/contexts/TourContext', () => ({
@@ -61,15 +64,24 @@ describe('useAutoTour', () => {
     nextFrame();
     expect(startTour).toHaveBeenCalledTimes(1);
     expect(startTour).toHaveBeenCalledWith('dashboard');
-    expect(hasSeenTour('dashboard', 1)).toBe(true);
+    expect(hasSeenTour('dashboard', DASHBOARD_VERSION)).toBe(true);
   });
 
   it('does not start the tour if already seen', () => {
-    markTourSeen('dashboard', 1);
+    markTourSeen('dashboard', DASHBOARD_VERSION);
     mount('search');
     render(<Harness />);
     nextFrame();
     expect(startTour).not.toHaveBeenCalled();
+  });
+
+  it('starts the rebuilt home tour again for someone who saw the old dashboard tour', () => {
+    // La version 1 etait celle du tableau de bord ; l'accueil a une autre visite, donc une autre version.
+    markTourSeen('dashboard', 1);
+    mount('search');
+    render(<Harness />);
+    nextFrame();
+    expect(startTour).toHaveBeenCalledWith('dashboard');
   });
 
   it('starts the project tour once the study page anchor exists', () => {
@@ -97,7 +109,7 @@ describe('useAutoTour', () => {
       nextFrame();
       nextFrame();
       expect(startTour).not.toHaveBeenCalled();
-      expect(hasSeenTour('dashboard', 1)).toBe(false);
+      expect(hasSeenTour('dashboard', DASHBOARD_VERSION)).toBe(false);
     });
 
     it('waits for the first VISIBLE anchored step, then starts', () => {
@@ -106,19 +118,21 @@ describe('useAutoTour', () => {
       nextFrame();
       expect(startTour).not.toHaveBeenCalled();
 
-      mount('dashboard-welcome');
+      mount('new-analysis');
       nextFrame();
       expect(startTour).toHaveBeenCalledWith('dashboard');
-      expect(hasSeenTour('dashboard', 1)).toBe(true);
+      expect(hasSeenTour('dashboard', DASHBOARD_VERSION)).toBe(true);
     });
 
     it('does not start if no anchor is ever visible, and leaves the tour unseen', () => {
       mount('search', { visible: false });
-      mount('dashboard-welcome', { visible: false });
+      mount('new-analysis', { visible: false });
+      mount('home-studies', { visible: false });
+      mount('help-button', { visible: false });
       render(<Harness />);
       for (let i = 0; i < 70; i += 1) nextFrame();
       expect(startTour).not.toHaveBeenCalled();
-      expect(hasSeenTour('dashboard', 1)).toBe(false);
+      expect(hasSeenTour('dashboard', DASHBOARD_VERSION)).toBe(false);
     });
   });
 

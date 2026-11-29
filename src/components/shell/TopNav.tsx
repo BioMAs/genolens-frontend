@@ -138,6 +138,7 @@ export default function TopNav({ user, userRole = null }: TopNavProps) {
 
         <Link
           href="/new"
+          data-tour="new-analysis"
           aria-current={pathname === '/new' ? 'page' : undefined}
           // Icone seule sous 60rem (36px), icone et libelle au-dela. Le pseudo-element
           // porte la zone de clic a 44px sans grossir le bouton, comme l'aide.

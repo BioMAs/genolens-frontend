@@ -97,13 +97,13 @@ describe('TourContext', () => {
 
     it('drops the steps of an anchor hidden at this width', async () => {
       mount('search', false);
-      mount('dashboard-welcome', true);
+      mount('home-studies', true);
       mount('help-button', false);
 
       const elements = await startedSteps();
       expect(elements).not.toContain('[data-tour="search"]');
       expect(elements).not.toContain('[data-tour="help-button"]');
-      expect(elements).toContain('[data-tour="dashboard-welcome"]');
+      expect(elements).toContain('[data-tour="home-studies"]');
     });
 
     it('keeps the unanchored welcome step and the anchors that are not mounted', async () => {
@@ -112,7 +112,7 @@ describe('TourContext', () => {
       const elements = await startedSteps();
       // L'accueil (sans ancre) ouvre toujours la visite ; une ancre pas encore montee reste.
       expect(elements[0]).toBeUndefined();
-      expect(elements).toContain('[data-tour="dashboard-kpis"]');
+      expect(elements).toContain('[data-tour="home-studies"]');
     });
 
     it('keeps every step on a wide screen', async () => {

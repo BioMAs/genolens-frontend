@@ -12,6 +12,7 @@
  */
 
 import { COUNTS_LOAD_FAILED, type Answer, type AnswerKey } from './answers';
+import { readingHref } from './readingRoutes';
 
 export const LAST_READING_KEY = 'gl-last-reading';
 
@@ -86,6 +87,17 @@ export function parseLastReading(raw: string | null): LastReading | null {
   }
   if (isTimestamp(entry.at)) result.at = entry.at;
   return result;
+}
+
+/**
+ * Où la reprise ramène : la lecture dans son analyse quand l'entrée en nomme une (le chemin que la
+ * table de l'étude prend pour un jeu d'analyse), sinon la lecture de l'étude. Le nom est encodé :
+ * « KO/WT #2 » ne doit ni couper le chemin ni ouvrir un fragment.
+ */
+export function lastReadingHref({ projectId, comparisonName, analysisId }: LastReading): string {
+  return analysisId
+    ? `/projects/${projectId}/analyses/${encodeURIComponent(analysisId)}/comparisons/${encodeURIComponent(comparisonName)}`
+    : readingHref(projectId, comparisonName);
 }
 
 /** L'entrée brute du stockage, ou `null` : un stockage bloqué (navigation privée, réglages) ne lève pas. */

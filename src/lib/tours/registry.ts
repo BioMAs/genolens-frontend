@@ -13,13 +13,15 @@ const anchor = (key: string) => `[data-tour="${key}"]`;
 export const TOURS: Record<TourId, TourDefinition> = {
   dashboard: {
     id: 'dashboard',
-    version: 1,
+    // Version 2 : l'accueil n'est plus le tableau de bord (chiffres, forfait, « New Project »). La
+    // visite est refaite pour lui, et chacun la revoit une fois.
+    version: 2,
     steps: [
       {
         popover: {
           title: 'Welcome to GenoLens 👋',
           description:
-            'This quick guide walks you through the essentials. You can replay it anytime.',
+            'A study holds one count table and every comparison you draw from it. This quick guide shows where things are. You can replay it anytime.',
         },
       },
       {
@@ -34,41 +36,25 @@ export const TOURS: Record<TourId, TourDefinition> = {
         },
       },
       {
-        element: anchor('dashboard-welcome'),
+        // Dans la barre, a chaque largeur : c'est le seul geste qui cree une etude.
+        element: anchor('new-analysis'),
         popover: {
-          title: 'Your activity',
+          title: 'New analysis',
           description:
-            'A summary of your recent projects and activity appears here.',
+            'Import a count table to start a study. GenoLens computes its comparisons, and you read them in the study.',
           side: 'bottom',
-          align: 'start',
-        },
-      },
-      {
-        element: anchor('dashboard-kpis'),
-        popover: {
-          title: 'Key metrics',
-          description: 'Your comparisons, analyses and usage at a glance.',
-          side: 'bottom',
-          align: 'start',
-        },
-      },
-      {
-        element: anchor('dashboard-plan'),
-        popover: {
-          title: 'Your plan',
-          description: 'Track your quotas and subscription from this card.',
-          side: 'left',
-          align: 'start',
-        },
-      },
-      {
-        element: anchor('dashboard-new-project'),
-        popover: {
-          title: 'Create a project',
-          description:
-            'Get started: create a project to import your data and run an analysis.',
-          side: 'left',
           align: 'end',
+        },
+      },
+      {
+        // Posee par chaque etat de la page (en chargement, vide, en liste) : l'etape ne flotte jamais.
+        element: anchor('home-studies'),
+        popover: {
+          title: 'Your studies',
+          description:
+            'One row per study: its comparisons, whether something is still computing, and when it last changed. Once you have read a comparison, a card above the list takes you straight back to it.',
+          side: 'top',
+          align: 'start',
         },
       },
       {
