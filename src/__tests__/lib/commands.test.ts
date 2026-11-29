@@ -309,7 +309,7 @@ describe('comparaisons', () => {
     expect(new Set(twins.map((c) => c.id)).size).toBe(2);
   });
 
-  /** Les lignes de comparaison, sans le lien vers la liste complete. */
+  /** Les lignes de comparaison. */
   const onlyComparisons = (commands: ReturnType<typeof comparisonCommands>) =>
     commands.filter((c) => c.kind === 'comparison');
 
@@ -328,19 +328,16 @@ describe('comparaisons', () => {
     ).toEqual(names);
   });
 
-  it('ferme le groupe sur la liste complete, avant toute frappe', () => {
-    // La palette ne cherche que dans les 100 plus recentes : au-dela, c'est la
-    // liste complete qui retrouve une comparaison. Elle a quitte la barre du
-    // haut, la palette doit donc y mener.
+  it('ne ferme plus sur une liste complete : /comparisons redirige vers l’accueil', () => {
+    // La liste des comparaisons de toutes les etudes n'existe plus (lot 5). Une ligne
+    // « All comparisons » mene a l'accueil, qui ne la montre pas : elle n'est pas proposee.
     const commands = comparisonCommands([LESIONAL, RETINOL], '');
-    expect(commands.at(-1)).toMatchObject({ label: 'All comparisons', href: '/comparisons' });
-  });
-
-  it('trouve la liste complete par son nom, meme quand aucune comparaison ne correspond', () => {
-    for (const q of ['all comp', 'comparaisons', 'deg']) {
-      expect(comparisonCommands([LESIONAL], q).map((c) => c.href)).toContain('/comparisons');
+    expect(commands.map((c) => c.kind)).toEqual(['comparison', 'comparison']);
+    for (const q of ['', 'all comp', 'comparaisons', 'deg', 'lesional']) {
+      const hrefs = comparisonCommands([LESIONAL, RETINOL], q).map((c) => c.href);
+      expect(hrefs).not.toContain('/comparisons');
+      expect(hrefs).not.toContain('/dashboard');
     }
-    expect(comparisonCommands([LESIONAL], 'lesional').map((c) => c.href)).not.toContain('/comparisons');
   });
 
   it('ne mene pas a une liste vide', () => {

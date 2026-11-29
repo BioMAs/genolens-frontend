@@ -315,14 +315,13 @@ describe('comparaisons', () => {
     expect(push).toHaveBeenCalledWith('/projects/p-skin/comparisons/Retinol_vs_Vehicle');
   });
 
-  it('propose les dernieres comparaisons avant toute frappe, six au plus, puis la liste complete', () => {
+  it('propose les dernieres comparaisons avant toute frappe, six au plus, sans lien vers une liste complete', () => {
     comparisons = Array.from({ length: 10 }, (_, i) => comparison(`Contrast_${i}_vs_Ctrl`));
     render(<CommandPalette />);
     const options = comparisonOptions();
-    expect(options).toHaveLength(7);
-    expect(options[6]).toHaveTextContent('All comparisons');
-    fireEvent.click(options[6]);
-    expect(push).toHaveBeenCalledWith('/comparisons');
+    expect(options).toHaveLength(6);
+    // `/comparisons` redirige vers l'accueil depuis le lot 5 : la palette n'y mene plus.
+    expect(screen.queryByText('All comparisons')).not.toBeInTheDocument();
   });
 
   it('range le groupe entre le compte et les actions', () => {
