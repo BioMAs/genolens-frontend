@@ -218,6 +218,7 @@ describe('HomePage — the studies', () => {
       'Comparisons',
       'State',
       'Updated',
+      'Actions',
     ]);
 
     const first = await waitFor(() => {
@@ -271,6 +272,43 @@ describe('HomePage — the studies', () => {
     listFails = false;
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('link', { name: 'Skin Study' })).toBeInTheDocument();
+  });
+});
+
+describe('HomePage — deleting a study (the one gesture the projects list alone offered)', () => {
+  beforeEach(() => {
+    projects = [study('p1', 'Skin Study'), study('p2', 'Liver atlas')];
+    mockApi.delete.mockResolvedValue({ data: undefined });
+  });
+
+  it('asks for the study name before deleting, then deletes it and refreshes the list', async () => {
+    renderHome();
+    await studiesTable();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Delete Liver atlas' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete project' });
+    const confirm = within(dialog).getByRole('button', { name: 'Delete' });
+    expect(confirm).toBeDisabled();
+
+    await userEvent.type(within(dialog).getByLabelText(/Type Liver atlas to confirm/), 'Liver atlas');
+    projects = [study('p1', 'Skin Study')];
+    await userEvent.click(confirm);
+
+    await waitFor(() => expect(mockApi.delete).toHaveBeenCalledWith('/projects/p2'));
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Liver atlas' })).not.toBeInTheDocument());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Skin Study' })).toBeInTheDocument();
+  });
+
+  it('deletes nothing when the dialog is cancelled', async () => {
+    renderHome();
+    await studiesTable();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Delete Skin Study' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+
+    expect(mockApi.delete).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
 

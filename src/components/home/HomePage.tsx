@@ -17,6 +17,9 @@
  *     que le tableau de bord demandait déjà (`useUserDashboardStats` : une demande par étude de
  *     la liste), jamais d'une demande de plus par étude. Elles se lisent sur la liste COMPLÈTE : une
  *     recherche ne vide pas « Computing now ».
+ *   - **Supprimer une étude** : l'ancienne liste des projets en offrait le geste (la corbeille d'une
+ *     carte), et aucune autre page ne l'offre — sans lui, on ne libérerait plus une place du forfait.
+ *     La table reprend la même confirmation (`DeleteProjectModal`, qui demande le nom).
  *   - **Latest notes** réutilise le fil d'activité du tableau de bord (les cinq études les plus
  *     récentes, six lignes).
  *
@@ -25,7 +28,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Search } from 'lucide-react';
+import { Search, Trash2 } from 'lucide-react';
+import DeleteProjectModal from '@/components/DeleteProjectModal';
 import { PageHeader } from '@/components/ui/page-header';
 import { Button, buttonClasses } from '@/components/ui/button';
 import { Dot } from '@/components/ui/dot';
@@ -60,6 +64,7 @@ export default function HomePage() {
     const timer = setTimeout(() => setSearch(searchInput.trim()), 300);
     return () => clearTimeout(timer);
   }, [searchInput]);
+  const [toDelete, setToDelete] = useState<Project | null>(null);
   // Effacer ne se debat pas : on ne fait pas attendre 300 ms une liste complete.
   const clearSearch = () => {
     setSearchInput('');
@@ -199,6 +204,7 @@ export default function HomePage() {
                 statsMap={statsMap}
                 statsLoading={statsLoading}
                 loading={shown.isLoading}
+                onDelete={setToDelete}
               />
             )}
 
@@ -224,6 +230,8 @@ export default function HomePage() {
           />
         </aside>
       </div>
+
+      <DeleteProjectModal project={toDelete} onClose={() => setToDelete(null)} />
     </div>
   );
 }
@@ -233,11 +241,13 @@ function StudiesTable({
   statsMap,
   statsLoading,
   loading,
+  onDelete,
 }: {
   rows: Project[];
   statsMap: Record<string, ProjectDashboardStats>;
   statsLoading: boolean;
   loading: boolean;
+  onDelete: (study: Project) => void;
 }) {
   return (
     <div className="overflow-x-auto rounded-card border border-line bg-surface" aria-busy={loading || undefined}>
@@ -257,13 +267,16 @@ function StudiesTable({
             <th scope="col" className="hidden px-3 py-2 sm:table-cell">
               Updated
             </th>
+            <th scope="col" className="w-10 px-3 py-2">
+              <span className="sr-only">Actions</span>
+            </th>
           </tr>
         </thead>
         <tbody>
           {loading
             ? [0, 1, 2].map((i) => (
                 <tr key={i} className="border-b border-line last:border-b-0">
-                  <td colSpan={4} className="px-3 py-3">
+                  <td colSpan={5} className="px-3 py-3">
                     <div className="skeleton h-4 w-2/3" />
                   </td>
                 </tr>
@@ -296,6 +309,17 @@ function StudiesTable({
                     </td>
                     <td className="hidden px-3 py-2 text-secondary sm:table-cell">
                       <time dateTime={study.updated_at}>{formatRelative(study.updated_at)}</time>
+                    </td>
+                    <td className="px-3 py-2 text-right">
+                      <button
+                        type="button"
+                        aria-label={`Delete ${study.name}`}
+                        title="Delete study"
+                        onClick={() => onDelete(study)}
+                        className="rounded-control p-1 text-muted transition-colors hover:bg-danger-soft hover:text-danger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                      </button>
                     </td>
                   </tr>
                 );
