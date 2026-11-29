@@ -1,14 +1,10 @@
 import type { AppUser } from '@/utils/auth/types';
-import PageBreadcrumb from './shell/PageBreadcrumb';
 import TopNav from './shell/TopNav';
 
 interface AppShellProps {
   user: AppUser;
   userRole: string | null;
-  /**
-   * Bandeaux de compte (licence, abonnement, demo), AVANT le fil d'Ariane : le
-   * fil se lit avec le titre qu'il situe, un bandeau ne doit pas s'intercaler.
-   */
+  /** Bandeaux de compte (licence, abonnement, demo), en tete du contenu. */
   banners?: React.ReactNode;
   children: React.ReactNode;
 }
@@ -19,16 +15,19 @@ interface AppShellProps {
  * Composant SERVEUR : ni hooks ni API client. C'est ce qui oblige le fil
  * d'Ariane a passer par un contexte plutot que par des props — un nom de projet
  * charge cote page ne peut pas redescendre jusqu'a `PageBreadcrumb`, qui est
- * client.
+ * client et que la barre du haut monte.
  *
  *   ┌────────────────────────────────────────────────────┐
- *   │  TopNav (sticky, 64px) — marque, destinations,     │
- *   │  recherche, aide, compte                           │
+ *   │  TopNav (sticky, 64px) — marque, fil d'Ariane,     │
+ *   │  recherche ⌘K, New analysis, aide, compte          │
  *   ├────────────────────────────────────────────────────┤
  *   │  main.app-content                                  │
- *   │    PageBreadcrumb        ← premiere ligne          │
+ *   │    {banners}                                       │
  *   │    {children}                                      │
  *   └────────────────────────────────────────────────────┘
+ *
+ * Le fil d'Ariane etait la premiere ligne de `main` ; il est dans la barre, et la
+ * coquille n'en monte plus : un seul fil par ecran.
  *
  * Le DOCUMENT defile, a toutes les largeurs : la barre est collee en haut et le
  * contenu passe dessous. Il n'y a plus de conteneur de defilement interne, donc
@@ -43,7 +42,6 @@ export default function AppShell({ user, userRole, banners, children }: AppShell
       <TopNav user={user} userRole={userRole} />
       <main className="app-content">
         {banners}
-        <PageBreadcrumb />
         {children}
       </main>
     </div>

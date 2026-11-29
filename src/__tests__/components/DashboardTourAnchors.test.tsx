@@ -5,7 +5,7 @@ import { TOURS } from '@/lib/tours/registry';
 describe('dashboard tour anchors', () => {
   it('references only the keys we render in Dashboard/TopNav', () => {
     const rendered = new Set([
-      'nav-workspace',
+      'search',
       'dashboard-welcome',
       'dashboard-kpis',
       'dashboard-plan',

@@ -4,10 +4,10 @@ import type { DriveStep } from 'driver.js';
  * Les ancres d'une visite guidee : lesquelles sont reellement a l'ecran.
  *
  * Un element peut exister dans le DOM sans etre visible. La barre du haut en est
- * l'exemple : `data-tour="nav-workspace"` et `help-button` sont presents a toutes
- * les largeurs, mais `display:none` sous 60rem, ou leurs entrees passent dans le
- * tiroir. driver.js choisit sa cible par `querySelector` : il la trouve, la mesure
- * a 0x0 et pose la bulle dans le coin de la page. Deux consequences :
+ * l'exemple : `data-tour="help-button"` est present a toutes les largeurs, mais
+ * `display:none` sous 60rem, ou son entree passe dans le tiroir. driver.js
+ * choisit sa cible par `querySelector` : il la trouve, la mesure a 0x0 et pose la
+ * bulle dans le coin de la page. Deux consequences :
  *
  *   - `renderedSteps` retire de la visite les etapes dont l'ancre est la sans
  *     etre visible ;

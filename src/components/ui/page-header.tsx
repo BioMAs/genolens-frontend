@@ -60,9 +60,10 @@ export interface PageHeaderProps {
   /** Onglets de section, sous l'en-tete. */
   tabs?: React.ReactNode;
   /**
-   * Enrichit le fil d'Ariane (premiere ligne du contenu) avec le vrai nom de
+   * Enrichit le fil d'Ariane (celui de la barre du haut) avec le vrai nom de
    * l'objet — « Skin Study » plutot que « Project ». Sans lui, le fil
-   * retombe sur la table de routes, qui reste correcte.
+   * retombe sur la table de routes, qui reste correcte. L'en-tete ne dessine
+   * aucune miette : il les declare, la barre les affiche.
    */
   crumbs?: Crumb[];
   className?: string;

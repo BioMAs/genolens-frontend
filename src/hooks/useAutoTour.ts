@@ -11,7 +11,7 @@ const MAX_FRAMES = 60; // ~1s at 60fps before giving up
 /**
  * Auto-launches the given tour the first time (per version) its page is
  * visited, once its first VISIBLE anchored step is present in the DOM. An anchor
- * that exists but has no layout box (the desktop bar below 60rem) does not count:
+ * that exists but has no layout box (e.g. the help menu below 60rem) does not count:
  * the tour waits for the next one instead of opening on a bubble in the corner.
  * Silent no-op if already seen or if no anchor ever becomes visible.
  */

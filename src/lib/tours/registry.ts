@@ -1,6 +1,6 @@
 import type { DriveStep } from 'driver.js';
 
-export type TourId = 'dashboard' | 'project-overview' | 'analyses';
+export type TourId = 'dashboard' | 'project-overview';
 
 export interface TourDefinition {
   id: TourId;
@@ -23,13 +23,14 @@ export const TOURS: Record<TourId, TourDefinition> = {
         },
       },
       {
-        element: anchor('nav-workspace'),
+        // Les outils n'ont plus d'autre entree que la recherche : la visite le dit.
+        element: anchor('search'),
         popover: {
-          title: 'Navigation',
+          title: 'Search and tools',
           description:
-            'Reach your home page, your projects and the tools from this bar at the top.',
+            'Press ⌘K to find a gene, a project or a comparison, and to open the tools: power analysis, the ontology browser and drug discovery.',
           side: 'bottom',
-          align: 'start',
+          align: 'end',
         },
       },
       {
@@ -87,48 +88,12 @@ export const TOURS: Record<TourId, TourDefinition> = {
     version: 1,
     steps: [
       {
-        element: anchor('nav-project'),
-        popover: {
-          title: 'Project sections',
-          description:
-            'Use these tabs to move between the overview, setup, analyses and multi-comparison.',
-          // La rangee d'onglets est en haut de la page : une bulle a droite en sortirait.
-          side: 'bottom',
-          align: 'start',
-        },
-      },
-      {
         element: anchor('project-overview'),
         popover: {
           title: 'Project overview',
           description:
             'Find your datasets, analyses and project activity here.',
           side: 'top',
-          align: 'start',
-        },
-      },
-    ],
-  },
-  analyses: {
-    id: 'analyses',
-    version: 1,
-    steps: [
-      {
-        element: anchor('analyses-list'),
-        popover: {
-          title: 'Your analyses',
-          description:
-            'Your self-service analyses and their status are listed here.',
-          side: 'top',
-          align: 'start',
-        },
-      },
-      {
-        element: anchor('analyses-new'),
-        popover: {
-          title: 'New analysis',
-          description: 'Launch a new analysis from this button.',
-          side: 'left',
           align: 'start',
         },
       },
@@ -142,12 +107,12 @@ export function getTour(id: TourId): TourDefinition {
 
 /**
  * Resolve which tour (if any) owns a given route.
- * Order matters: check the deeper `/analyses` route before the
- * generic project-overview route.
+ *
+ * `/projects/{id}/analyses` n'a plus de visite : la page redirige vers l'etude, et
+ * la liste des analyses dont les deux ancres etaient le sujet n'est plus rendue.
  */
 export function tourIdForPathname(pathname: string): TourId | null {
   if (pathname === '/dashboard') return 'dashboard';
-  if (/^\/projects\/[^/]+\/analyses\/?$/.test(pathname)) return 'analyses';
   if (/^\/projects\/[^/]+\/?$/.test(pathname)) return 'project-overview';
   return null;
 }

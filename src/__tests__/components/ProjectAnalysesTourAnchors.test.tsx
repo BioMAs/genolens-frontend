@@ -2,25 +2,13 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { TOURS } from '@/lib/tours/registry';
 
-describe('project & analyses tour anchors', () => {
-  const rendered = new Set([
-    'nav-project',
-    'project-overview',
-    'analyses-list',
-    'analyses-new',
-  ]);
+describe('project tour anchors', () => {
+  // L'etude a remplace les onglets du projet et la liste des analyses : il ne reste
+  // que l'ancre de la page d'etude.
+  const rendered = new Set(['project-overview']);
 
   it('project-overview steps reference rendered keys', () => {
     for (const step of TOURS['project-overview'].steps) {
-      if (typeof step.element === 'string') {
-        const key = step.element.replace(/^\[data-tour="|"\]$/g, '');
-        expect(rendered.has(key)).toBe(true);
-      }
-    }
-  });
-
-  it('analyses steps reference rendered keys', () => {
-    for (const step of TOURS.analyses.steps) {
       if (typeof step.element === 'string') {
         const key = step.element.replace(/^\[data-tour="|"\]$/g, '');
         expect(rendered.has(key)).toBe(true);
@@ -63,7 +51,7 @@ describe('every tour anchor is set by a component', () => {
 
   it('temoin positif : les sources sont lues et le scanner reconnait les deux formes', () => {
     expect(SOURCES.length).toBeGreaterThan(200);
-    expect(isSet('nav-project')).toBe(true);
+    expect(isSet('project-overview')).toBe(true);
     expect(isSet('help-button')).toBe(true);
     expect(isSet('no-such-anchor')).toBe(false);
   });

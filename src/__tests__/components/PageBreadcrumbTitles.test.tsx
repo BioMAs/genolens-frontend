@@ -1,13 +1,12 @@
 /**
- * Le fil d'Ariane, en tête du contenu de la page.
+ * Le fil d'Ariane de la page, dans la barre du haut.
  *
  * Il vivait dans la barre de contexte, qui affichait UN mot dérivé de 19 `if`
  * successifs — sur sept routes la même chaîne que le `<h1>` de la page, sur les
- * autres un nom générique. La barre du haut n'a plus de contexte à porter (elle
- * porte la marque, les destinations, la recherche et le compte) : le fil
- * d'Ariane est la première ligne de `main`, juste au-dessus du titre de page. Il
- * donne la seule information que la page ne donne pas elle-même, à savoir où l'on
- * se situe et comment remonter.
+ * autres un nom générique. Il a été la première ligne de `main`, au-dessus du
+ * titre ; depuis que la barre du haut n'a plus de destinations, c'est elle qui le
+ * porte, entre la marque et la recherche. Il donne la seule information que la
+ * page ne donne pas elle-même, à savoir où l'on se situe et comment remonter.
  *
  * La garde de régression du `/docs/<slug>` est conservée : les règles `/docs`
  * avaient été ajoutées APRÈS un bloc de `includes()`, si bien qu'un slug de
@@ -117,14 +116,15 @@ describe('la ligne du fil d’Ariane', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('s’aligne sur la page qu’il surplombe : sa mesure et ses gouttières, pas celles de la barre', () => {
+  it('se pose dans la barre : une enveloppe qui peut se raccourcir, sans la mesure ni les gouttières de la page', () => {
     usePathname.mockReturnValue('/docs');
-    render(<PageBreadcrumb />);
-    const row = screen.getByRole('navigation', { name: /breadcrumb/i }).parentElement as HTMLElement;
-    // Les memes jetons que `.page-container` : le bord gauche du fil est celui du titre.
-    expect(row).toHaveClass('mx-auto', 'w-full', 'max-w-[var(--measure-default)]', 'px-[var(--page-gutter)]');
-    expect(row).not.toHaveClass('max-w-[1360px]');
-    expect(row).not.toHaveClass('md:px-10');
+    render(<PageBreadcrumb className="hidden min-[60rem]:block" />);
+    const wrapper = screen.getByRole('navigation', { name: /breadcrumb/i }).parentElement as HTMLElement;
+    // `min-w-0` : la piste se raccourcit (la derniere miette tronque) au lieu de pousser la barre ;
+    // la classe de l'appelant dit a partir de quelle largeur elle s'affiche.
+    expect(wrapper).toHaveClass('min-w-0', 'hidden', 'min-[60rem]:block');
+    // Le fil n'est plus une ligne de `main` : ni la mesure de la page, ni ses gouttieres, ni le 1360px de la barre.
+    expect(wrapper.className).not.toMatch(/measure-default|page-gutter|1360|md:px-10|\bpt-/);
   });
 
   it('ramène le TEXTE de la première miette au bord du titre, pas sa boîte', () => {

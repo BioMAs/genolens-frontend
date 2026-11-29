@@ -6,7 +6,7 @@ import { cn } from '@/lib/cn';
 import type { Crumb } from '@/lib/navigation/breadcrumbs';
 
 /**
- * Le fil d'Ariane, premiere ligne du contenu (`PageBreadcrumb` le monte).
+ * Le fil d'Ariane de la barre du haut (`PageBreadcrumb` le monte, `TopNav` le pose).
  *
  * Discret : les miettes liees sont en gris attenue, seule la page courante est
  * en encre. Il situe le titre qu'il surplombe sans lui disputer l'attention.

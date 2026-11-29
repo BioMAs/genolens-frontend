@@ -936,8 +936,9 @@ body {
 }
 
 /* ── Tiroir de navigation sous 60rem ─────────────────────────────────────
-   La barre du haut n'a plus la place des trois destinations ni de l'aide : elles
-   passent dans ce tiroir, que MobileNavToggle ouvre (data-state) et ferme.
+   La barre du haut n'a plus la place de l'aide (ni du fil d'Ariane, qui se
+   retire) : l'aide passe dans ce tiroir, que MobileNavToggle ouvre (data-state)
+   et ferme. Il ne porte plus de destinations : la barre n'en a plus.
 
    Ferme, il est hors ecran ET `visibility: hidden` : un simple translateX le
    laissait dans l'ordre de tabulation et dans l'arbre d'accessibilite, donc un
@@ -974,8 +975,8 @@ body {
   background: rgb(0 0 0 / 0.5);
 }
 
-/* A partir de 60rem la barre porte elle-meme les destinations et l'aide : le
-   bouton, son voile et le tiroir n'ont plus d'objet. */
+/* A partir de 60rem la barre porte elle-meme l'aide : le bouton, son voile et le
+   tiroir n'ont plus d'objet. */
 @media (min-width: 60rem) {
   .mobile-nav-toggle,
   .mobile-nav-scrim,

@@ -96,18 +96,18 @@ describe('TourContext', () => {
     };
 
     it('drops the steps of an anchor hidden at this width', async () => {
-      mount('nav-workspace', false);
+      mount('search', false);
       mount('dashboard-welcome', true);
       mount('help-button', false);
 
       const elements = await startedSteps();
-      expect(elements).not.toContain('[data-tour="nav-workspace"]');
+      expect(elements).not.toContain('[data-tour="search"]');
       expect(elements).not.toContain('[data-tour="help-button"]');
       expect(elements).toContain('[data-tour="dashboard-welcome"]');
     });
 
     it('keeps the unanchored welcome step and the anchors that are not mounted', async () => {
-      mount('nav-workspace', false);
+      mount('search', false);
 
       const elements = await startedSteps();
       // L'accueil (sans ancre) ouvre toujours la visite ; une ancre pas encore montee reste.
@@ -116,11 +116,11 @@ describe('TourContext', () => {
     });
 
     it('keeps every step on a wide screen', async () => {
-      mount('nav-workspace', true);
+      mount('search', true);
       mount('help-button', true);
 
       const elements = await startedSteps();
-      expect(elements).toContain('[data-tour="nav-workspace"]');
+      expect(elements).toContain('[data-tour="search"]');
       expect(elements).toContain('[data-tour="help-button"]');
     });
   });

@@ -56,7 +56,7 @@ describe('useAutoTour', () => {
   });
 
   it('starts the tour once and marks it seen when the anchor exists', () => {
-    mount('nav-workspace');
+    mount('search');
     render(<Harness />);
     nextFrame();
     expect(startTour).toHaveBeenCalledTimes(1);
@@ -66,18 +66,18 @@ describe('useAutoTour', () => {
 
   it('does not start the tour if already seen', () => {
     markTourSeen('dashboard', 1);
-    mount('nav-workspace');
+    mount('search');
     render(<Harness />);
     nextFrame();
     expect(startTour).not.toHaveBeenCalled();
   });
 
-  it('starts the project tour once the project tabs exist', () => {
+  it('starts the project tour once the study page anchor exists', () => {
     render(<Harness id="project-overview" />);
     nextFrame();
     expect(startTour).not.toHaveBeenCalled();
 
-    mount('nav-project');
+    mount('project-overview');
     nextFrame();
     expect(startTour).toHaveBeenCalledWith('project-overview');
     expect(hasSeenTour('project-overview', 1)).toBe(true);
@@ -90,9 +90,9 @@ describe('useAutoTour', () => {
     expect(startTour).not.toHaveBeenCalled();
   });
 
-  describe('an anchor that exists but is not visible (desktop bar below 60rem)', () => {
+  describe('an anchor that exists but is not visible (display:none at this width)', () => {
     it('does not start on the hidden first anchor', () => {
-      mount('nav-workspace', { visible: false });
+      mount('search', { visible: false });
       render(<Harness />);
       nextFrame();
       nextFrame();
@@ -101,7 +101,7 @@ describe('useAutoTour', () => {
     });
 
     it('waits for the first VISIBLE anchored step, then starts', () => {
-      mount('nav-workspace', { visible: false });
+      mount('search', { visible: false });
       render(<Harness />);
       nextFrame();
       expect(startTour).not.toHaveBeenCalled();
@@ -113,7 +113,7 @@ describe('useAutoTour', () => {
     });
 
     it('does not start if no anchor is ever visible, and leaves the tour unseen', () => {
-      mount('nav-workspace', { visible: false });
+      mount('search', { visible: false });
       mount('dashboard-welcome', { visible: false });
       render(<Harness />);
       for (let i = 0; i < 70; i += 1) nextFrame();

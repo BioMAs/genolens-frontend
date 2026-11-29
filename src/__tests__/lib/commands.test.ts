@@ -9,7 +9,6 @@ import {
   scoreCommand,
   type CommandActions,
 } from '@/lib/commands';
-import { DESTINATIONS } from '@/lib/navigation/destinations';
 import type { GeneSearchResult } from '@/types/gene-search';
 
 /**
@@ -32,9 +31,10 @@ const build = (over: Partial<Parameters<typeof buildCommands>[0]> = {}) =>
   buildCommands({ projects: [], actions: ACTIONS, ...over });
 
 describe('catalogue', () => {
-  it('propose les routes meme sans projet', () => {
+  it('propose les outils et le profil meme sans projet', () => {
     const groups = build();
-    expect(groups.find((g) => g.heading === 'Go to')!.items).toHaveLength(4);
+    expect(groups.find((g) => g.heading === 'Tools')!.items).toHaveLength(3);
+    expect(groups.find((g) => g.heading === 'Account')!.items).toHaveLength(1);
   });
 
   it('omet le groupe des projets quand il n’y en a aucun', () => {
@@ -114,7 +114,7 @@ describe('filtrage', () => {
     // C'est cet ordre qui porte la hierarchie du produit : le tri ne doit pas
     // le redistribuer au hasard.
     const out = filterCommands(build(), 's');
-    const nav = out.find((g) => g.heading === 'Go to');
+    const nav = out.find((g) => g.heading === 'Tools');
     if (nav && nav.items.length > 1) {
       const scores = nav.items.map((i) => scoreCommand(i, 's'));
       expect([...scores].sort((a, b) => (b as number) - (a as number))).toEqual(scores);
@@ -189,45 +189,80 @@ describe('genes', () => {
 });
 
 /**
- * « Go to » est le DOUBLE de la barre du haut : un lieu present dans l'un et
- * absent de l'autre est un bug, dans un sens (une route que la palette ne sait
- * pas atteindre) comme dans l'autre (une route que la navigation a retiree et
- * que la palette propose encore).
+ * La barre du haut n'a plus de destinations (Home / Projects / Tools) : le groupe
+ * « Go to » qui les repetait disparait avec elles, et les outils — qui n'avaient
+ * que cette entree — passent dans la palette, sous « Tools », pour tout le monde.
+ * Le verrou d'un outil reste celui de sa page : la palette ne lit aucun profil,
+ * elle propose et la page decide.
+ *
+ * Le profil reste atteignable (il vit dans le menu du compte) : « Account ». Ni la
+ * liste globale des comparaisons (ses lignes sont des resultats de recherche, voir
+ * `comparisonCommands`) ni la documentation (menu d'aide) n'y sont proposees.
  */
-describe('« Go to » suit la navigation', () => {
-  const goTo = () => build().find((g) => g.heading === 'Go to')!.items;
+describe('« Tools » : les outils sont dans la palette', () => {
+  const tools = () => build().find((g) => g.heading === 'Tools')!.items;
+  const account = () => build().find((g) => g.heading === 'Account')!.items;
+  const hrefsFor = (query: string) =>
+    flattenCommands(filterCommands(build(), query)).map((c) => c.href);
 
-  it('propose Home, Projects, Tools puis le profil — et rien d’autre', () => {
-    expect(goTo().map((c) => [c.label, c.href])).toEqual([
-      ['Home', '/dashboard'],
-      ['Projects', '/projects'],
-      ['Tools', '/tools'],
-      ['Profile & plan', '/profile'],
+  it('n’a plus de groupe « Go to »', () => {
+    expect(build().some((g) => g.heading === 'Go to')).toBe(false);
+  });
+
+  it('range « Tools » en tete : Power analysis, Ontology browser, Drug discovery', () => {
+    expect(build()[0].heading).toBe('Tools');
+    expect(tools().map((c) => [c.label, c.href, c.kind])).toEqual([
+      ['Power analysis', '/tools/power-analysis', 'navigate'],
+      ['Ontology browser', '/tools/ontology', 'navigate'],
+      ['Drug discovery', '/tools/drug-discovery', 'navigate'],
     ]);
   });
 
-  it('reprend les destinations de la barre du haut telles quelles', () => {
-    expect(goTo().slice(0, DESTINATIONS.length).map((c) => [c.label, c.href])).toEqual(
-      DESTINATIONS.map((d) => [d.label, d.href]),
+  it('ne propose plus Home, Projects ni la page Tools : la marque, les etudes et l’adresse y menent', () => {
+    const hrefs = flattenCommands(build()).map((c) => c.href);
+    expect(hrefs).not.toContain('/dashboard');
+    expect(hrefs).not.toContain('/projects');
+    expect(hrefs).not.toContain('/tools');
+    const labels = flattenCommands(build()).map((c) => c.label);
+    for (const gone of ['Home', 'Projects', 'Tools', 'Comparisons', 'Documentation', 'Dashboard']) {
+      expect(labels).not.toContain(gone);
+    }
+  });
+
+  it('garde le profil, sous « Account »', () => {
+    expect(account().map((c) => [c.label, c.href])).toEqual([['Profile & plan', '/profile']]);
+  });
+
+  it('est le meme pour tout le monde : ni role, ni drapeau de module, ni contexte n’y entrent', () => {
+    // `buildCommands` ne recoit aucun profil : un outil verrouille s'ouvre sur le
+    // verrou de sa page, il ne manque pas dans la palette.
+    const other = build({
+      projects: [{ id: 'p1', name: 'Skin' }],
+      actions: { ...ACTIONS, theme: 'dark', restartTour: undefined },
+    });
+    expect(other.find((g) => g.heading === 'Tools')).toEqual(
+      build().find((g) => g.heading === 'Tools'),
     );
   });
 
-  it('ne propose plus ni Comparisons ni Documentation', () => {
-    // La liste globale a quitte la navigation, et la documentation vit dans le
-    // menu d'aide : les garder ici les ferait reapparaitre par la fenetre.
-    const hrefs = goTo().map((c) => c.href);
-    expect(hrefs).not.toContain('/comparisons');
-    expect(hrefs).not.toContain('/docs');
-    const labels = goTo().map((c) => c.label);
-    expect(labels).not.toContain('Comparisons');
-    expect(labels).not.toContain('Documentation');
-    expect(labels).not.toContain('Dashboard');
+  it('trouve chaque outil par son nom, par un prefixe ou par un mot-cle', () => {
+    expect(hrefsFor('power')).toEqual(['/tools/power-analysis']);
+    expect(hrefsFor('ontology')).toEqual(['/tools/ontology']);
+    expect(hrefsFor('drug')).toEqual(['/tools/drug-discovery']);
+    expect(hrefsFor('sample size')).toContain('/tools/power-analysis');
+    expect(hrefsFor('gene ontology')).toContain('/tools/ontology');
+    expect(hrefsFor('repurposing')).toContain('/tools/drug-discovery');
   });
 
-  it('trouve toujours Home par « dashboard » et par « accueil »', () => {
-    for (const q of ['dashboard', 'accueil']) {
-      const hits = flattenCommands(filterCommands(build(), q));
-      expect(hits.map((c) => c.href)).toContain('/dashboard');
+  it('liste les trois outils pour « tools » et « outils », sans en connaitre un seul nom', () => {
+    for (const q of ['tools', 'outils']) {
+      expect(hrefsFor(q)).toEqual(['/tools/power-analysis', '/tools/ontology', '/tools/drug-discovery']);
+    }
+  });
+
+  it('trouve toujours le profil par « account » et par « billing »', () => {
+    for (const q of ['account', 'billing', 'profile']) {
+      expect(hrefsFor(q)).toContain('/profile');
     }
   });
 });
@@ -335,7 +370,7 @@ describe('comparaisons', () => {
     const headings = build({ projects: [{ id: 'p1', name: 'Skin' }], comparisons: items }).map(
       (g) => g.heading,
     );
-    expect(headings).toEqual(['Go to', 'Projects', 'Comparisons', 'Actions']);
+    expect(headings).toEqual(['Tools', 'Account', 'Projects', 'Comparisons', 'Actions']);
   });
 
   it('omet le groupe quand il n’y a aucune comparaison', () => {

@@ -18,31 +18,40 @@ describe('tour registry', () => {
     }
   });
 
-  it('anchors the dashboard navigation step on the top bar, not the removed sidebar', () => {
+  it('ne cite plus les destinations de la barre du haut : « nav-workspace » a disparu avec elles', () => {
     const elements = TOURS.dashboard.steps.map((s) => s.element);
-    expect(elements).toContain('[data-tour="nav-workspace"]');
+    expect(elements).not.toContain('[data-tour="nav-workspace"]');
     expect(elements).not.toContain('[data-tour="sidebar-workspace"]');
   });
 
-  it('anchors the project tour on the project tabs, not the removed sidebar', () => {
-    const elements = TOURS['project-overview'].steps.map((s) => s.element);
-    expect(elements).toContain('[data-tour="nav-project"]');
-    expect(elements).not.toContain('[data-tour="sidebar-project"]');
+  it('dit ou sont passes les outils : l’etape de navigation est devenue celle de la recherche ⌘K', () => {
+    const search = TOURS.dashboard.steps.find((s) => s.element === '[data-tour="search"]');
+    expect(search).toBeDefined();
+    expect(search?.popover?.title).toBe('Search and tools');
+    // Les outils n'ont plus d'autre entree que la palette : la visite doit le dire.
+    expect(search?.popover?.description).toMatch(/⌘K/);
+    expect(search?.popover?.description).toMatch(/power analysis/i);
+    expect(search?.popover?.description).toMatch(/ontology/i);
+    expect(search?.popover?.description).toMatch(/drug discovery/i);
+    // La barre est en haut : une bulle a droite serait hors de l'ecran. Et elle ne parle plus de menu lateral.
+    expect(search?.popover?.side).toBe('bottom');
+    expect(search?.popover?.description).not.toMatch(/side ?menu|sidebar|home page|destination/i);
   });
 
-  it('opens the bubbles of the navigation bars downward and no longer speaks of a side menu', () => {
-    for (const anchorKey of ['nav-workspace', 'nav-project']) {
-      const steps = Object.values(TOURS)
-        .flatMap((t) => t.steps)
-        .filter((s) => s.element === `[data-tour="${anchorKey}"]`);
-      // Garde du garde-fou : sans etape lue, la boucle ne verifierait rien.
-      expect(steps.length).toBeGreaterThan(0);
-      for (const step of steps) {
-        // Les barres sont en haut : une bulle a droite serait hors de l'ecran.
-        expect(step.popover?.side).toBe('bottom');
-        expect(step.popover?.description).not.toMatch(/side ?menu|sidebar/i);
-      }
-    }
+  it('place l’etape de recherche avant celle de l’activite, et laisse « Help » en dernier', () => {
+    const elements = TOURS.dashboard.steps.map((s) => s.element);
+    expect(elements.indexOf('[data-tour="search"]')).toBe(1);
+    expect(elements.at(-1)).toBe('[data-tour="help-button"]');
+  });
+
+  it('ne cite plus les onglets du projet, remplaces par la page d’etude', () => {
+    const elements = TOURS['project-overview'].steps.map((s) => s.element);
+    expect(elements).not.toContain('[data-tour="nav-project"]');
+    expect(elements).toContain('[data-tour="project-overview"]');
+  });
+
+  it('n’a plus la visite des analyses : sa page redirige vers l’etude, et ses deux ancres n’existent plus', () => {
+    expect(Object.keys(TOURS).sort()).toEqual(['dashboard', 'project-overview']);
   });
 
   it('describes the help step as the Help menu, not as a replay button', () => {
@@ -62,7 +71,8 @@ describe('tour registry', () => {
   it('maps pathnames to tour ids', () => {
     expect(tourIdForPathname('/dashboard')).toBe('dashboard');
     expect(tourIdForPathname('/projects/abc')).toBe('project-overview');
-    expect(tourIdForPathname('/projects/abc/analyses')).toBe('analyses');
+    // La liste des analyses redirige vers l'etude : elle n'a plus de visite propre.
+    expect(tourIdForPathname('/projects/abc/analyses')).toBeNull();
     expect(tourIdForPathname('/projects/abc/setup')).toBeNull();
     expect(tourIdForPathname('/login')).toBeNull();
   });
