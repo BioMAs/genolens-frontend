@@ -135,19 +135,6 @@ useEffect(() => {
 
 ---
 
-### `useComments.ts` — Gestion des commentaires
-
-**Query keys** : `['comments', projectId]`, `['comment', id]`
-
-| Fonction | Type | Description |
-|---|---|---|
-| `useComments(projectId)` | Query | Commentaires d'un projet |
-| `useCreateComment()` | Mutation | Ajouter un commentaire |
-| `useUpdateComment()` | Mutation | Modifier un commentaire |
-| `useDeleteComment()` | Mutation | Supprimer un commentaire |
-
----
-
 ### `useCurrentUser.ts` — Info utilisateur courant
 
 **Query keys** : `['user', 'current']`
@@ -206,18 +193,6 @@ interface SubscriptionInfo {
 const { data: genes, isLoading } = useGeneSearch('TP53');
 // Retourne: [{ id, symbol, name, species }, ...]
 ```
-
----
-
-### `useComparisons.ts` — Comparaisons DEG
-
-**Query keys** : `['comparisons', projectId]`, `['comparison', id]`
-
-| Fonction | Type | Description |
-|---|---|---|
-| `useComparisons(projectId)` | Query | Liste des comparaisons DEG |
-| `useGetComparison(id)` | Query | Détails d'une comparaison |
-| `useCreateComparison()` | Mutation | Créer une nouvelle comparaison |
 
 ---
 
@@ -286,16 +261,6 @@ append({ role: 'user', content: 'Interprète les résultats DEG' });
 | `useProjectMembers(projectId)` | Query | Liste des membres d'un projet |
 | `useAddMember()` | Mutation | Ajouter un membre au projet |
 | `useRemoveMember()` | Mutation | Retirer un membre du projet |
-
----
-
-### `useProjectDashboardStats.ts` — Stats dashboard projet
-
-**Query keys** : `['project-stats', projectId]`
-
-| Fonction | Type | Description |
-|---|---|---|
-| `useProjectDashboardStats(projectId)` | Query | KPIs du projet (counts, tailles, etc.) |
 
 ---
 
@@ -418,14 +383,14 @@ const invalidateProjectQueries = (projectId: string) => {
 
 ## Configuration TanStack Query
 
-Fichier : `src/lib/queryClient.ts`
+Fichier : `src/components/QueryProvider.tsx` (un client par montage du fournisseur, créé dans un `useState`)
 
 ```tsx
-export const queryClient = new QueryClient({
+new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 1000 * 60 * 2,   // 2 min - données "fraîches"
-      gcTime: 1000 * 60 * 5,       // 5 min - cache存活 (formerly cacheTime)
+      gcTime: 1000 * 60 * 5,       // 5 min - durée en cache (ex-cacheTime)
       refetchOnWindowFocus: false,  // Ne pas re-fetch au focus
       refetchOnMount: false,        // Ne pas re-fetch si données existantes
       retry: 1,                     // Une seule tentative en cas d'erreur
@@ -442,8 +407,7 @@ export const queryClient = new QueryClient({
 useProjectData (combiné)
 ├── useProjects()
 ├── useDatasets(projectId)
-├── useAnalyses(projectId)
-└── useProjectDashboardStats(projectId)
+└── useAnalyses(projectId)
 
 useAnalysisResults(analysisId)
 ├── useAnalysis(analysisId)
@@ -456,7 +420,6 @@ useProjectDetail(projectId)
 ├── useProject(id)
 ├── useDatasets(projectId)
 ├── useAnalyses(projectId)
-├── useComments(projectId)
 ├── useProjectMembers(projectId)
 └── useProjectHistory(projectId)
 ```

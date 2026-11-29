@@ -6,7 +6,7 @@
  * Split out of `GeneExpressionViewer` so the gene can come from outside. The viewer owned its
  * own gene: local state, an autocomplete, and an effect that auto-selected `allGenes[0]` on
  * mount. None of that works in a detail card, where the subject is whatever the user clicked.
- * The viewer keeps the autocomplete and renders this.
+ * The viewer itself has since been removed.
  *
  * Three things fixed while extracting, all of which were breaking dark mode or lying:
  * the direction colours were hard-coded `#3b82f6`/`#ef4444` instead of the shared palette, the

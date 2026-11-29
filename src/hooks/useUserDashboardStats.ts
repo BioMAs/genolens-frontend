@@ -2,8 +2,8 @@
  * Hook to aggregate dashboard statistics across all user projects.
  * Accepts the project list from the parent to share the React Query cache.
  * Uses useQueries so each project's stats are fetched in parallel and
- * stored under ['project-dashboard-stats', projectId] — the same key used
- * by useProjectDashboardStats — enabling instant cache hits for project cards.
+ * stored under ['project-dashboard-stats', projectId], the key the home page
+ * invalidates when a study changes.
  */
 import { useQueries } from '@tanstack/react-query';
 import api from '@/utils/api';

@@ -140,8 +140,6 @@ Les pages de `/auth/*` sont publiques pour le middleware (il ne les protège pas
 **Description** : Hub principal de gestion des projets. Affiche la liste des projets avec filtres, recherche et bouton de création.
 
 **Composants clés** :
-- `ProjectList` — Liste paginée des projets
-- `CreateProjectModal` — Modal de création de projet
 - Filtres par date, nom, propriétaire
 
 ---
@@ -166,7 +164,6 @@ Les pages de `/auth/*` sont publiques pour le middleware (il ne les protège pas
 - `ProjectHeader` — Nom, description, actions du projet
 - `DatasetExplorer` — Upload et liste des datasets
 - `AnalysisResultsHub` — Résultats DEG, GSEA, GO enrichment
-- `CommentsSection` — Commentaires du projet
 - `ExternalIntegrationsPanel` — Données UniProt/NCBI
 
 ---

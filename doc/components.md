@@ -68,13 +68,10 @@ Primitives réutilisables, écrites à la main (aucune dépendance Radix) :
 | Composant | Description |
 |---|---|
 | `ProjectHub` | Hub liste des projets |
-| `ProjectList` | Liste paginée des projets |
 | `ProjectDetail` | Détail d'un projet (vue principale) |
 | `ProjectDetailWithQuery` | ProjectDetail avec React Query intégré |
 | `ProjectHistory` | Historique d'activité du projet |
 | `ProjectStatsDashboard` | Stats avancées du projet |
-| `CreateProjectModal` | Modal de création de projet |
-| `EditDatasetModal` | Modal d'édition de dataset |
 | `ProjectMembersModal` | Gestion des membres du projet |
 
 ### Datasets & Upload
@@ -147,9 +144,6 @@ Primitives réutilisables, écrites à la main (aucune dépendance Radix) :
 |---|---|
 | `BookmarkButton` | Bouton de bookmark sur un élément |
 | `BookmarkManager` | Gestionnaire global de bookmarks |
-| `CommentsSection` | Section commentaires d'un projet |
-| `CommentThread` | Thread de commentaires imbriqués |
-| `CommentEditor` | Éditeur de commentaire (rich text) |
 
 ### Export & Utilities
 
@@ -158,7 +152,6 @@ Primitives réutilisables, écrites à la main (aucune dépendance Radix) :
 | `ExportMenu` | Menu d'export (PNG, PDF, CSV...) |
 | `GeneListManager` | Gestionnaire de listes de gènes |
 | `GlobalGeneSearch` | Recherche globale de gènes |
-| `GeneExpressionViewer` | Visualiseur d'expression génique |
 
 ### Skeletons & Loading
 
@@ -342,9 +335,7 @@ AppShell
     │   │   ├── UMAPPlot
     │   │   ├── VolcanoPlot
     │   │   └── DEGClusteringView
-    │   ├── AIChartAssistant
-    │   └── CommentsSection
-    │       └── CommentThread
+    │   └── AIChartAssistant
     │
     ├── AdminPanel
     │   ├── UserManagement
@@ -366,7 +357,7 @@ AppShell
 ### Checklist
 
 1. **Emplacement** : Placer dans le dossier approprié (`components/`)
-2. **Nomination** : PascalCase, descriptif (ex: `GeneExpressionViewer.tsx`)
+2. **Nomination** : PascalCase, descriptif (ex: `GeneExpressionBoxplot.tsx`)
 3. **Types** : Définir les props avec TypeScript interfaces
 4. **Memoization** : Si le composant est lourd (plots), utiliser `memo`
 5. **Skeletons** : Prévoir un état de chargement

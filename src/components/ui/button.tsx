@@ -88,8 +88,7 @@ export function buttonClasses(opts: {
 /**
  * `type` vaut "button" par defaut : sans cela, un bouton place dans un <form>
  * sans type explicite le soumet au clic, ce qui produit des envois accidentels.
- * Les consommateurs qui veulent soumettre passent type="submit" — c'est deja
- * le cas des deux seuls formulaires concernes (CommentEditor, CommentsSection).
+ * Les consommateurs qui veulent soumettre passent type="submit".
  */
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = 'default', size = 'default', type = 'button', ...props }, ref) => (

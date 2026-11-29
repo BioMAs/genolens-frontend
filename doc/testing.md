@@ -68,13 +68,14 @@ Les doublures de `src/test-utils/` ne s'appellent pas `use*` et vivent hors de `
 ### Pattern de test pour les hooks
 
 ```tsx
-// hooks/__tests__/useProjects.test.tsx
+// src/__tests__/hooks/useProjects.test.tsx
 import { renderHook, waitFor } from '@testing-library/react';
-import { useProjects } from '../useProjects';
-import { QueryClientProvider } from '@tanstack/react-query';
-import { queryClient } from '@/lib/queryClient';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useProjects } from '@/hooks/useProjects';
 
 describe('useProjects', () => {
+  // Un client neuf par fichier, sans nouvel essai : un echec se voit tout de suite.
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }) => (
     <QueryClientProvider client={queryClient}>
       {children}
@@ -176,7 +177,7 @@ jest.mock('@/utils/auth/navigation', () => ({ navigate: jest.fn() }));
 expect(navigate).toHaveBeenCalledWith('/dashboard');
 ```
 
-**3. Le transport** a deux doublures. L'instance axios (`src/utils/api.ts`) se teste avec un adaptateur `jest.fn` à la place du réseau, `refreshSession` et `navigate` remplacés (voir `src/__tests__/utils/api.test.ts`). Pour le code qui appelle `fetch` (les flux SSE du chat IA passent par `authedFetch`), `installFakeFetch` de `@/test-utils/fetchDoubles` remplace le `fetch` global le temps de chaque test et fournit les réponses (`refusal`, `refreshed`, `sseResponse`) : le vrai `authedFetch` s'exécute dessus, ce qui prouve qu'une session est renouvelée et l'appel rejoué.
+**3. Le transport** a deux doublures. L'instance axios (`src/utils/api.ts`) se teste avec un adaptateur `jest.fn` à la place du réseau, `refreshSession` et `navigate` remplacés (voir `src/__tests__/utils/api.test.ts`). Pour le code qui appelle `fetch` (le côté serveur de l'authentification, `src/utils/auth/server.ts`), `installFakeFetch` de `@/test-utils/fetchDoubles` remplace le `fetch` global le temps de chaque test ; le test y empile les réponses attendues (voir `src/__tests__/utils/auth/server.test.ts`).
 
 **Le middleware et la vérification du jeton** tournent hors DOM (`/** @jest-environment node */` en tête de fichier) :
 - `src/__tests__/middleware.test.ts` simule `verifyAccessToken` : ce qui est testé, c'est la décision et son ordre (session, renouvellement, connexion, `reauth=1`, `safeNext`).
