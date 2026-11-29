@@ -196,6 +196,16 @@ const SAMPLE_ROWS = [
   { sample_id: 's5', condition: 'WT', batch: 'B1' },
 ];
 
+/** Les jeux et les comparaisons que sert l'étude : une copie par test, qu'un test peut compléter. */
+let datasets: Dataset[];
+let comparisons: ComparisonSummary[];
+/** Les analyses supprimées depuis le début du test : `/analyses` ne les sert plus. */
+let deletedAnalyses: Set<string>;
+/** Tant qu'elle n'est pas résolue, `/analyses` ne répond pas ; `null` : elle répond aussitôt. */
+let analysesRequest: Promise<unknown> | null;
+/** `/analyses` n'aboutit pas. */
+let analysesFail: boolean;
+
 let ownerId = 'u1';
 /** Qui a lancé les analyses ; l'utilisateur courant est `u1`. */
 let launcherId = 'u1';
@@ -209,16 +219,22 @@ function routeApi() {
         data: {
           project: { id: 'p1', name: 'Skin Study', owner_id: ownerId },
           stats: { processing_count: 0 },
-          comparisons: COMPARISONS,
+          comparisons,
           original_files: [],
         },
       };
     }
     if (url === '/analyses') {
-      const items = ANALYSES.map((a) => ({ ...a, user_id: launcherId, ...analysisOverrides }));
+      if (analysesRequest) await analysesRequest;
+      if (analysesFail) throw new Error('analyses unavailable');
+      const items = ANALYSES.filter((a) => !deletedAnalyses.has(a.id)).map((a) => ({
+        ...a,
+        user_id: launcherId,
+        ...analysisOverrides,
+      }));
       return { data: { items, total: items.length } };
     }
-    if (url === '/datasets/project/p1') return { data: DATASETS };
+    if (url === '/datasets/project/p1') return { data: datasets };
     if (url === '/users/me') return { data: mockProfile };
     if (url === '/projects/p1/members') {
       return {
@@ -265,6 +281,11 @@ beforeEach(() => {
   ownerId = 'u1';
   launcherId = 'u1';
   analysisOverrides = {};
+  datasets = DATASETS;
+  comparisons = COMPARISONS;
+  deletedAnalyses = new Set();
+  analysesRequest = null;
+  analysesFail = false;
   routeApi();
 });
 
@@ -427,7 +448,10 @@ describe('StudyPanels — deleting an analysis (R68)', () => {
     const panel = await open('Method and quality');
     const block = await panel.findByRole('region', { name: 'First run' });
     await user.click(within(block).getByRole('button', { name: 'Delete analysis, First run' }));
-    expect(confirm).toHaveBeenCalledWith('Delete analysis "First run"?');
+    // R83 : le serveur n'ôte que l'enregistrement de l'analyse ; la confirmation le dit.
+    expect(confirm).toHaveBeenCalledWith(
+      'Delete analysis "First run"? Its comparisons and result files stay in the study.'
+    );
     expect(mockApi.delete).toHaveBeenCalledWith('/analyses/a1');
   });
 
@@ -458,6 +482,128 @@ describe('StudyPanels — deleting an analysis (R68)', () => {
     await panel.findByRole('button', { name: 'Reprocess DEG, Uploaded DEG' });
     expect(panel.getByRole('region', { name: 'First run' })).toBeInTheDocument();
     expect(panel.queryByRole('button', { name: /Delete analysis/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('StudyPanels — results of a deleted analysis (R83)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  /** Un jeu DEG tel que le pipeline l'écrit : le nom du jeu égale celui de sa comparaison. */
+  const pipelineDeg = (id: string, comparisonName: string, analysisId: string) =>
+    dataset({
+      id,
+      name: comparisonName,
+      type: DatasetType.DEG,
+      dataset_metadata: { analysis_id: analysisId, comparison_name: comparisonName },
+    });
+  const summaryOf = (name: string, datasetId: string): ComparisonSummary => ({
+    name,
+    deg_up: 1,
+    deg_down: 1,
+    deg_total: 2,
+    has_enrichment: false,
+    dataset_id: datasetId,
+    dataset_type: 'SINGLE',
+  });
+
+  /** Une étude dont une ancienne analyse (`a0`) n'existe plus : ses jeux et comparaisons restent. */
+  function withDeletedRun() {
+    datasets = [...DATASETS, pipelineDeg('deg-old', 'Old_vs_WT', 'a0')];
+    comparisons = [...COMPARISONS, summaryOf('Old_vs_WT', 'deg-old')];
+  }
+
+  it("groups the DEG files of an analysis that no longer exists apart, under their own title", async () => {
+    withDeletedRun();
+    renderPanels();
+    const panel = await open('Method and quality');
+
+    const deleted = await panel.findByRole('region', { name: 'From a deleted analysis' });
+    expect(
+      within(deleted).getByRole('button', { name: 'Reprocess DEG, Old_vs_WT' })
+    ).toBeInTheDocument();
+    expect(within(deleted).getByText(/analysis was deleted/)).toBeInTheDocument();
+    expect(within(deleted).queryByRole('button', { name: /Uploaded DEG/ })).not.toBeInTheDocument();
+  });
+
+  it('keeps "Other results" for the files that never belonged to an analysis', async () => {
+    withDeletedRun();
+    renderPanels();
+    const panel = await open('Method and quality');
+
+    const others = await panel.findByRole('region', { name: 'Other results' });
+    expect(within(others).getByText(/outside an analysis/)).toBeInTheDocument();
+    expect(within(others).getByRole('button', { name: 'Reprocess DEG, Uploaded DEG' })).toBeInTheDocument();
+    // Le fichier d'une analyse supprimée n'a pas été « ajouté hors de toute analyse ».
+    expect(within(others).queryByRole('button', { name: /Old_vs_WT/ })).not.toBeInTheDocument();
+  });
+
+  it('has no such group while every DEG file belongs to a live analysis', async () => {
+    renderPanels();
+    const panel = await open('Method and quality');
+    await panel.findByRole('button', { name: 'Reprocess DEG, Uploaded DEG' });
+
+    expect(panel.queryByRole('region', { name: 'From a deleted analysis' })).not.toBeInTheDocument();
+  });
+
+  it('does not call a file deleted before the list of analyses has arrived', async () => {
+    withDeletedRun();
+    let release: (value?: unknown) => void = () => {};
+    analysesRequest = new Promise((resolve) => {
+      release = resolve;
+    });
+    renderPanels();
+    const panel = await open('Method and quality');
+    await panel.findByRole('button', { name: 'Reprocess DEG, Old_vs_WT' });
+
+    expect(panel.queryByRole('region', { name: 'From a deleted analysis' })).not.toBeInTheDocument();
+
+    release();
+    expect(await panel.findByRole('region', { name: 'From a deleted analysis' })).toBeInTheDocument();
+  });
+
+  it('does not call a file deleted when the list of analyses cannot be read', async () => {
+    withDeletedRun();
+    analysesFail = true;
+    renderPanels();
+    const panel = await open('Method and quality');
+    await panel.findByRole('button', { name: 'Reprocess DEG, Old_vs_WT' });
+    await waitFor(() => expect(mockApi.get).toHaveBeenCalledWith('/analyses', expect.anything()));
+
+    expect(panel.queryByRole('region', { name: 'From a deleted analysis' })).not.toBeInTheDocument();
+  });
+
+  it('does not call the files of a live analysis that is not ready deleted', async () => {
+    // `a2` est en cours : elle existe, ses fichiers ne viennent pas d'une analyse supprimée.
+    datasets = [...DATASETS, pipelineDeg('deg-running', 'Run_vs_WT', 'a2')];
+    comparisons = [...COMPARISONS, summaryOf('Run_vs_WT', 'deg-running')];
+    renderPanels();
+    const panel = await open('Method and quality');
+    await panel.findByRole('button', { name: 'Reprocess DEG, Run_vs_WT' });
+
+    expect(panel.queryByRole('region', { name: 'From a deleted analysis' })).not.toBeInTheDocument();
+  });
+
+  it('moves the DEG files of an analysis out of its block once it is deleted, and keeps them', async () => {
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+    mockApi.delete.mockImplementation(async (url: string) => {
+      deletedAnalyses.add(url.split('/').pop() as string);
+      return { data: {} };
+    });
+    const user = userEvent.setup();
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    expect(within(block).getByRole('button', { name: 'Reprocess DEG, DEG KO vs WT' })).toBeInTheDocument();
+
+    await user.click(within(block).getByRole('button', { name: 'Delete analysis, First run' }));
+
+    // Le bloc de l'analyse disparaît ; ses fichiers restent, sous leur vrai titre.
+    await waitFor(() => expect(panel.queryByRole('region', { name: 'First run' })).not.toBeInTheDocument());
+    const deleted = await panel.findByRole('region', { name: 'From a deleted analysis' });
+    expect(within(deleted).getByRole('button', { name: 'Reprocess DEG, DEG KO vs WT' })).toBeInTheDocument();
+    const others = panel.getByRole('region', { name: 'Other results' });
+    expect(within(others).queryByRole('button', { name: /DEG KO vs WT/ })).not.toBeInTheDocument();
+    expect(within(others).getByRole('button', { name: 'Reprocess DEG, Uploaded DEG' })).toBeInTheDocument();
   });
 });
 

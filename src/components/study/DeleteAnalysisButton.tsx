@@ -5,8 +5,9 @@
  *
  * Le geste de la carte d'analyse (`AnalysisStatusCard`, que le lot 7 supprime avec l'onglet
  * Analyses), sorti ici : même mutation (`useDeleteAnalysis`, `DELETE /analyses/{id}`, puis la
- * liste des analyses redemandée), même confirmation (`Delete analysis "<nom>"?`), même attente
- * (« Deleting… ») et même message d'échec.
+ * liste des analyses redemandée), même attente (« Deleting… ») et même message d'échec. La
+ * confirmation (`Delete analysis "<nom>"?`) ajoute ce que la carte taisait : les comparaisons et
+ * les fichiers de résultats restent dans l'étude, car le serveur n'ôte que l'analyse elle-même.
  *
  * **Le droit.** La carte montrait le bouton à tout le monde et laissait le serveur refuser
  * (403). Ici le bouton n'apparaît qu'à ceux que le serveur accepte (`delete_analysis`) : celui qui
@@ -22,6 +23,14 @@ import { useDeleteAnalysis } from '@/hooks/useAnalyses';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useProjectSummary } from '@/hooks/useProjectData';
 import type { SelfServiceAnalysis } from '@/types';
+
+/**
+ * Ce que la confirmation dit de la suppression. Le serveur n'ôte que l'enregistrement de l'analyse :
+ * ses comparaisons et ses fichiers de résultats restent dans l'étude (rangés « From a deleted
+ * analysis » dans Method and quality). L'ancienne confirmation se taisait, et laissait croire
+ * qu'ils partaient avec elle.
+ */
+const STAYS_IN_THE_STUDY = 'Its comparisons and result files stay in the study.';
 
 /** Qui peut supprimer une analyse : la règle de `DELETE /analyses/{id}`. */
 export function useCanDeleteAnalysis(projectId: string) {
@@ -48,7 +57,7 @@ export default function DeleteAnalysisButton({
   if (!canDelete(analysis)) return null;
 
   const handleDelete = () => {
-    if (!window.confirm(`Delete analysis "${analysis.name}"?`)) return;
+    if (!window.confirm(`Delete analysis "${analysis.name}"? ${STAYS_IN_THE_STUDY}`)) return;
     deleteAnalysis.mutate(analysis.id);
   };
   const label = deleteAnalysis.isPending ? 'Deleting…' : 'Delete analysis';

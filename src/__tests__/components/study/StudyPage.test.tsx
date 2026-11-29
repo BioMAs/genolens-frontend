@@ -77,6 +77,7 @@ const comparison = (name: string, datasetId: string): ComparisonSummary => ({
 
 let comparisons: ComparisonSummary[];
 let analyses: SelfServiceAnalysis[];
+let datasets: Dataset[];
 
 /** Le propriétaire de l'étude ; l'utilisateur courant est `u1`. */
 let ownerId = 'u1';
@@ -144,7 +145,7 @@ function routeApi() {
       };
     }
     if (url === '/analyses') return { data: { items: analyses, total: analyses.length } };
-    if (url === '/datasets/project/p1') return { data: DATASETS };
+    if (url === '/datasets/project/p1') return { data: datasets };
     if (url === '/projects/p1/members') return { data: { members: [] } };
     if (url.includes('/volcano-plot/')) return { data: { points: [] } };
     throw new Error(`unexpected GET ${url}`);
@@ -166,6 +167,7 @@ beforeEach(() => {
   window.localStorage.clear();
   comparisons = [comparison('KO_vs_WT', 'deg-1'), comparison(SPACED, 'deg-1')];
   analyses = [];
+  datasets = DATASETS;
   ownerId = 'u1';
   routeApi();
 });
@@ -270,7 +272,9 @@ describe('StudyPage — analyses that are not ready (R61)', () => {
     const line = await screen.findByRole('list', { name: 'Analyses not ready' });
 
     await user.click(within(line).getByRole('button', { name: 'Delete analysis, Broken run' }));
-    expect(confirm).toHaveBeenCalledWith('Delete analysis "Broken run"?');
+    expect(confirm).toHaveBeenCalledWith(
+      'Delete analysis "Broken run"? Its comparisons and result files stay in the study.'
+    );
     expect(mockApi.delete).toHaveBeenCalledWith('/analyses/a3');
     confirm.mockRestore();
   });
@@ -304,7 +308,9 @@ describe('StudyPage — analyses that are not ready (R61)', () => {
     expect(within(item).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
 
     await user.click(within(item).getByRole('button', { name: 'Delete analysis, Stopped run' }));
-    expect(confirm).toHaveBeenCalledWith('Delete analysis "Stopped run"?');
+    expect(confirm).toHaveBeenCalledWith(
+      'Delete analysis "Stopped run"? Its comparisons and result files stay in the study.'
+    );
     expect(mockApi.delete).toHaveBeenCalledWith('/analyses/a5');
     confirm.mockRestore();
   });
@@ -326,6 +332,58 @@ describe('StudyPage — analyses that are not ready (R61)', () => {
     renderStudy();
     await screen.findByRole('table');
     expect(screen.queryByRole('list', { name: 'Analyses not ready' })).not.toBeInTheDocument();
+  });
+});
+
+describe('StudyPage — after an analysis is deleted (R82, R83)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  /** Un jeu DEG tel que le pipeline l'écrit : son nom est celui de sa comparaison. */
+  const pipelineDeg = (id: string, analysisId: string): Dataset =>
+    ({
+      id,
+      project_id: 'p1',
+      name: 'KO_vs_WT',
+      type: DatasetType.DEG,
+      status: DatasetStatus.READY,
+      created_at: '2026-11-20T00:00:00Z',
+      updated_at: '2026-11-20T00:00:00Z',
+      dataset_metadata: { analysis_id: analysisId, comparison_name: 'KO_vs_WT' },
+    }) as Dataset;
+
+  it('keeps the comparisons of the deleted analysis in the table, named as deleted', async () => {
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+    mockApi.delete.mockImplementation(async (url: string) => {
+      const id = url.split('/').pop();
+      analyses = analyses.filter((a) => a.id !== id);
+      return { data: {} };
+    });
+    analyses = [
+      analysis('a1', 'First run', SelfServiceAnalysisStatus.DONE),
+      analysis('a2', 'Re-run with new parameters', SelfServiceAnalysisStatus.DONE),
+    ];
+    datasets = [pipelineDeg('deg-a', 'a1'), pipelineDeg('deg-b', 'a2')];
+    comparisons = [comparison('KO_vs_WT', 'deg-a'), comparison('KO_vs_WT', 'deg-b')];
+    const user = userEvent.setup();
+    renderStudy();
+
+    // Avant : deux lignes du même nom, chacune avec le nom de son analyse.
+    const table = await screen.findByRole('table');
+    await waitFor(() => expect(within(table).getByText('First run')).toBeInTheDocument());
+    expect(within(table).getByText('Re-run with new parameters')).toBeInTheDocument();
+
+    await user.click(screen.getByText('Method and quality'));
+    const block = await screen.findByRole('region', { name: 'First run' });
+    await user.click(within(block).getByRole('button', { name: 'Delete analysis, First run' }));
+
+    // Après : les deux comparaisons restent, la première dit que son analyse n'existe plus.
+    await waitFor(() => expect(within(table).getByText('deleted analysis')).toBeInTheDocument());
+    expect(within(table).queryByText('First run')).not.toBeInTheDocument();
+    expect(within(table).getAllByRole('link', { name: 'KO_vs_WT' })).toHaveLength(2);
+    expect(within(table).getByText('Re-run with new parameters')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('region', { name: 'From a deleted analysis' })
+    ).toBeInTheDocument();
   });
 });
 

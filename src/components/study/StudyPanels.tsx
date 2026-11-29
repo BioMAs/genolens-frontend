@@ -9,8 +9,9 @@
  *   leur type et leur état, comme l'onglet Datasets les listait, avec le lien `Upload`.
  * - **Method and quality** : un bloc par analyse prête (ses paramètres, son contrôle qualité,
  *   ce que montrait la page d'analyse, « DEG patterns » et « Delete analysis ») et, pour chaque
- *   jeu DEG, « Reprocess DEG » — parti de la lecture. Les jeux DEG versés hors de toute analyse
- *   ont leur propre bloc.
+ *   jeu DEG, « Reprocess DEG » — parti de la lecture. Deux blocs à part : les jeux DEG d'une
+ *   analyse supprimée (« From a deleted analysis » : le serveur n'ôte que l'analyse, ses jeux
+ *   restent) et ceux versés hors de toute analyse (« Other results »).
  * - **Saved genes** : signets, listes de gènes et ensembles de gènes, les trois gestionnaires
  *   que le menu ⋯ du projet ouvrait.
  * - **People and activity** : les membres, au propriétaire seul comme le menu ⋯, et l'historique.
@@ -63,6 +64,7 @@ import {
   samplesDatasetOf,
   vstDatasetOf,
 } from './analysisQuality';
+import { isFromDeletedAnalysis } from './analysisLabels';
 import { useSampleDesign } from './useSampleDesign';
 
 /** La raison du verrou des ensembles de gènes : celle que le menu ⋯ donnait. */
@@ -107,7 +109,12 @@ export default function StudyPanels({ projectId }: { projectId: string }) {
         title="Method and quality"
         hint={plural(readyAnalyses.length, 'analysis', 'analyses')}
       >
-        <MethodAndQuality projectId={projectId} datasets={datasets} analyses={readyAnalyses} />
+        <MethodAndQuality
+          projectId={projectId}
+          datasets={datasets}
+          analyses={readyAnalyses}
+          allAnalyses={analysesData?.items}
+        />
       </StudyPanel>
       <StudyPanel title="Saved genes" hint="Bookmarks, gene lists, gene sets">
         <SavedGenes projectId={projectId} />
@@ -345,10 +352,14 @@ function MethodAndQuality({
   projectId,
   datasets,
   analyses,
+  allAnalyses,
 }: {
   projectId: string;
   datasets: Dataset[];
+  /** Les analyses prêtes : un bloc chacune. */
   analyses: SelfServiceAnalysis[];
+  /** Toutes les analyses de l'étude, quel que soit leur état ; `undefined` tant qu'on ne les connaît pas. */
+  allAnalyses: SelfServiceAnalysis[] | undefined;
 }) {
   const { data: summary } = useProjectSummary(projectId);
 
@@ -363,9 +374,15 @@ function MethodAndQuality({
     degs: degDatasets.filter((d) => belongsToAnalysis(d, analysis)),
   }));
   const claimed = new Set(blocks.flatMap(({ degs }) => degs.map((d) => d.id)));
-  const others = degDatasets.filter((d) => !claimed.has(d.id));
+  const unclaimed = degDatasets.filter((d) => !claimed.has(d.id));
+  // Supprimer une analyse n'ôte que son enregistrement : ses jeux DEG restent, avec un
+  // `analysis_id` qui ne désigne plus personne. Ils ne sont pas « hors de toute analyse » — ils
+  // viennent d'une analyse qui n'existe plus. Seule la liste de toutes les analyses (et non des
+  // prêtes : une analyse en cours existe) le dit, et seulement une fois arrivée.
+  const fromDeleted = unclaimed.filter((d) => isFromDeletedAnalysis(d, allAnalyses));
+  const others = unclaimed.filter((d) => !fromDeleted.includes(d));
 
-  if (blocks.length === 0 && others.length === 0) {
+  if (blocks.length === 0 && fromDeleted.length === 0 && others.length === 0) {
     return <p className="text-body-sm text-muted">No analysis has finished in this study yet.</p>;
   }
 
@@ -381,6 +398,14 @@ function MethodAndQuality({
           degs={degs}
         />
       ))}
+      {fromDeleted.length > 0 && (
+        <PanelSection title="From a deleted analysis">
+          <p className="text-body-sm text-secondary">
+            Differential expression files whose analysis was deleted. Their comparisons stay in the study.
+          </p>
+          <ReprocessList projectId={projectId} degs={fromDeleted} />
+        </PanelSection>
+      )}
       {others.length > 0 && (
         <PanelSection title="Other results">
           <p className="text-body-sm text-secondary">
