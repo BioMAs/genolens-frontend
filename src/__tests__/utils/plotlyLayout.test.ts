@@ -73,9 +73,9 @@ describe('buildPlotlyLayout', () => {
 
 describe('mergePlotlyLayout — mise en page arbitraire', () => {
   /**
-   * L'implémentation actuelle de chat/PlotlyFigure fait `{...défauts, ...layout}` :
-   * la spec entrante écrase TOUT. Sans conséquence tant qu'il n'y a pas de
-   * défauts de thème ; fatale dès que cette fabrique est branchée.
+   * L'ancienne chat/PlotlyFigure (retirée) faisait `{...défauts, ...layout}` :
+   * la spec entrante écrasait TOUT. Sans conséquence tant qu'il n'y avait pas de
+   * défauts de thème ; fatale dès que cette fabrique serait branchée.
    */
   const HOSTILE = {
     paper_bgcolor: 'white',

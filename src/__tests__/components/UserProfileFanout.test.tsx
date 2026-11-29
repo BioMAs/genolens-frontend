@@ -2,11 +2,11 @@
  * The comparison page must read `/users/me` ONCE, however many components
  * look at the profile.
  *
- * `AIInterpretationPanel`, `EnrichmentRadarPlot` and `AIChartAssistant` (one
- * per chart: volcano, PCA, UMAP...) each fetched it in their own `useEffect`,
- * outside React Query: one identical request per component, each logging its
- * own "Failed to fetch user profile" when the API struggled — as on 2026-10-12,
- * when the bookmark burst exhausted the database pool.
+ * `AIInterpretationPanel`, `EnrichmentRadarPlot` and the chart assistants (one
+ * per chart: volcano, PCA, UMAP... — since removed) each fetched it in their
+ * own `useEffect`, outside React Query: one identical request per component,
+ * each logging its own "Failed to fetch user profile" when the API struggled —
+ * as on 2026-10-12, when the bookmark burst exhausted the database pool.
  *
  * Real components, real hooks and a real QueryClient; only HTTP is mocked.
  */
@@ -17,7 +17,6 @@ import api from '@/utils/api';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import AIInterpretationPanel from '@/components/AIInterpretationPanel';
 import EnrichmentRadarPlot from '@/components/EnrichmentRadarPlot';
-import AIChartAssistant from '@/components/AIChartAssistant';
 
 jest.mock('@/utils/api');
 
@@ -34,7 +33,7 @@ const PATHWAYS = [
   { pathway_name: 'DNA repair', category: 'KEGG', padj: 1e-4, gene_ratio: 0.1, regulation: 'ALL' },
 ];
 
-/** Serves every GET the three components send on mount. */
+/** Serves every GET the two components send on mount. */
 function serveGets(profile: () => Promise<{ data: unknown }>) {
   mockApi.get.mockImplementation((url: string) => {
     if (url === '/users/me') return profile();
@@ -58,8 +57,6 @@ function renderComparisonReaders() {
       <ThemeProvider>
         <AIInterpretationPanel datasetId={DATASET_ID} comparisonName={COMPARISON} />
         <EnrichmentRadarPlot datasetId={DATASET_ID} comparisonName={COMPARISON} />
-        <AIChartAssistant datasetId={DATASET_ID} chartType="pca" contextKey="pca" context={{}} />
-        <AIChartAssistant datasetId={DATASET_ID} chartType="umap" contextKey="umap" context={{}} />
       </ThemeProvider>
     </QueryClientProvider>,
   );
@@ -90,7 +87,6 @@ describe('profile readers on the comparison page', () => {
 
     renderComparisonReaders();
 
-    await waitFor(() => expect(screen.getAllByText('Ask AI')).toHaveLength(2));
     expect(await screen.findByText('Generate Interpretation')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: /AI Select/ })).toBeEnabled();
 
@@ -102,8 +98,6 @@ describe('profile readers on the comparison page', () => {
 
     renderComparisonReaders();
 
-    await waitFor(() => expect(screen.getAllByText('AI Chart Assistant')).toHaveLength(2));
-    expect(screen.queryByText('Ask AI')).not.toBeInTheDocument();
     expect(await screen.findByText('AI Biological Interpretation')).toBeInTheDocument();
     expect(screen.queryByText('Generate Interpretation')).not.toBeInTheDocument();
     expect(await screen.findByRole('button', { name: /AI Select/ })).toBeDisabled();
@@ -116,8 +110,8 @@ describe('profile readers on the comparison page', () => {
 
     renderComparisonReaders();
 
-    // The assistants settle on the gate, the radar locks AI, the panel stays hidden.
-    await waitFor(() => expect(screen.getAllByText('AI Chart Assistant')).toHaveLength(2));
+    // The radar locks AI, the panel stays hidden.
+    await waitFor(() => expect(profileCalls()).toHaveLength(1));
     expect(await screen.findByRole('button', { name: /AI Select/ })).toBeDisabled();
     expect(screen.queryByText('AI Biological Interpretation')).not.toBeInTheDocument();
   });

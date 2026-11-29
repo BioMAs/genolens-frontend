@@ -128,28 +128,6 @@ describe('le fil d’Ariane et la mesure des pages', () => {
     expect(mounting('Breadcrumb ')).toEqual(['src/components/shell/PageBreadcrumb.tsx']);
     expect(mounting('PageBreadcrumb')).toEqual(['src/components/shell/TopNav.tsx']);
   });
-
-  /**
-   * La rangee d'onglets du projet est sous le fil d'Ariane et au-dessus de la
-   * meme page : meme mesure, memes gouttieres, donc meme bord gauche. Une rangee a
-   * 1360px / 40px decalerait les onglets de 72px a 1440 par rapport au titre.
-   */
-  it('la rangee d’onglets du projet cite la mesure et la gouttiere de .page-container', () => {
-    const projectRow = readFileSync('src/components/project/ProjectNav.tsx', 'utf8').replace(
-      /\/\*[\s\S]*?\*\//g,
-      '',
-    );
-    const body = rule('.page-container');
-    const measure = body.match(/max-width:\s*var\((--[\w-]+)\)/)?.[1];
-    const gutter = body.match(/padding:\s*var\(--[\w-]+\)\s+var\((--[\w-]+)\)/)?.[1];
-    expect(measure).toBeDefined();
-    expect(gutter).toBeDefined();
-
-    expect(projectRow).toContain(`max-w-[var(${measure})]`);
-    expect(projectRow).toContain(`px-[var(${gutter})]`);
-    expect(projectRow).not.toContain('1360');
-    expect(projectRow).not.toMatch(/\bmd:px-10\b/);
-  });
 });
 
 describe('les ancres et les elements colles sous la barre du haut', () => {
@@ -190,21 +168,6 @@ describe('les ancres et les elements colles sous la barre du haut', () => {
         .map(([, value]) => `${file}: ${value.trim()}`),
     );
     expect(offenders).toEqual([]);
-  });
-
-  it('chaque cible d’un « Go to … » de la page d’analyse porte la marge sur la barre', () => {
-    const file = 'src/components/analyses/AnalysisResultsHub.tsx';
-    const src = stripComments(readFileSync(file, 'utf8'));
-    const targets = [...src.matchAll(/targetId="([\w-]+)"/g)].map((m) => m[1]);
-    // Garde-fou du garde-fou : sans cible lue, la boucle ne verifierait rien.
-    expect(targets.length).toBeGreaterThanOrEqual(5);
-
-    for (const id of targets) {
-      // La balise ouvrante qui porte `id="<id>"` (sur une ou plusieurs lignes).
-      const tag = src.match(new RegExp(`<\\w+(?:[^<>]|=>)*?\\bid="${id}"(?:[^<>]|=>)*?>`))?.[0];
-      expect(tag).toBeDefined();
-      expect(tag).toContain('scroll-mt-[calc(var(--sticky-top)+1rem)]');
-    }
   });
 
   it('temoin positif : le scanner reconnait les marges litterales et laisse passer la bonne', () => {

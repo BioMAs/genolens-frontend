@@ -3,7 +3,7 @@
 /**
  * « Delete analysis » : supprimer une analyse de l'étude.
  *
- * Le geste de la carte d'analyse (`AnalysisStatusCard`, que le lot 7 supprime avec l'onglet
+ * Le geste de la carte d'analyse (`AnalysisStatusCard`, retirée avec l'onglet
  * Analyses), sorti ici : même mutation (`useDeleteAnalysis`, `DELETE /analyses/{id}`, puis la
  * liste des analyses redemandée), même attente (« Deleting… ») et même message d'échec. La
  * confirmation (`Delete analysis "<nom>"?`) ajoute ce que la carte taisait : les comparaisons et

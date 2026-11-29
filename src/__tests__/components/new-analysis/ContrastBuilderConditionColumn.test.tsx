@@ -1,38 +1,24 @@
 /**
- * La colonne de condition choisie dans le wizard doit arriver au lancement.
+ * La colonne de condition choisie dans le constructeur de comparaisons doit être rendue à la page.
  *
  * Le ContrastBuilder laisse choisir n'importe quelle colonne de la feuille
  * d'échantillons, mais ce choix n'était jamais envoyé : le pipeline R
  * reprenait sa propre liste d'alias (condition / group / treatment /
  * genotype). Une colonne `genotype_detail` faisait échouer l'analyse, et une
  * feuille qui avait aussi une colonne `condition` était comparée sur la
- * mauvaise colonne. Le choix part maintenant dans `params.condition_column`.
+ * mauvaise colonne. Le choix part maintenant dans `params.condition_column` ;
+ * ce fichier garde la moitié qui le rend (`onBuilt`), `launchParams.test.ts` celle qui l'envoie.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import ContrastBuilder from '@/components/new-analysis/ContrastBuilder';
-import StepLaunch from '@/components/wizard/steps/StepLaunch';
-import { DEFAULT_DESEQ2_PARAMS } from '@/components/new-analysis/methodDefaults';
 
 jest.mock('@/hooks/useDatasets', () => ({ useDatasetQuery: jest.fn() }));
 jest.mock('@/utils/api', () => ({ __esModule: true, default: { post: jest.fn() } }));
-jest.mock('@/hooks/useAnalyses', () => ({
-  useCreateAnalysis: jest.fn(),
-  useAnalysis: jest.fn(() => ({ data: undefined })),
-}));
-jest.mock('@/hooks/useProjectData', () => ({
-  useProjectDatasets: jest.fn(() => ({ data: [] })),
-}));
-jest.mock('@/components/analyses/AnalysisQuotaNotice', () => ({
-  __esModule: true,
-  default: () => null,
-  useAnalysisQuotaBlocked: () => false,
-}));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { useDatasetQuery } = require('@/hooks/useDatasets');
 const api = require('@/utils/api').default;
-const { useCreateAnalysis } = require('@/hooks/useAnalyses');
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 beforeEach(() => jest.clearAllMocks());
@@ -58,7 +44,7 @@ describe('ContrastBuilder', () => {
     ],
   };
 
-  it('hands the chosen grouping column to the wizard with the contrast file', async () => {
+  it('hands the chosen grouping column to the page with the contrast file', async () => {
     useDatasetQuery.mockReturnValue({ data: sheet, isLoading: false, isError: false });
     api.post.mockResolvedValue({ data: { dataset_id: 'contrast-ds' } });
     const onBuilt = jest.fn();
@@ -101,53 +87,4 @@ describe('ContrastBuilder', () => {
 
     await waitFor(() => expect(onBuilt).toHaveBeenCalledWith('contrast-ds', 'groupe'));
   });
-});
-
-// ── StepLaunch ───────────────────────────────────────────────────────────────
-
-describe('StepLaunch', () => {
-  function renderLaunch(conditionColumn: string | null | undefined) {
-    const mutateAsync = jest.fn().mockResolvedValue({ id: 'analysis-1' });
-    useCreateAnalysis.mockReturnValue({ mutateAsync, isPending: false });
-    render(
-      <StepLaunch
-        projectId="p1"
-        analysisName="KO vs WT"
-        dataType="transcriptomics"
-        matrixDatasetId="matrix-ds"
-        samplesDatasetId="samples-ds"
-        contrastsDatasetId="contrast-ds"
-        conditionColumn={conditionColumn}
-        deseq2Params={{ ...DEFAULT_DESEQ2_PARAMS, species: 'mouse' }}
-        analysisId={null}
-        onLaunched={jest.fn()}
-        onComplete={jest.fn()}
-        onBack={jest.fn()}
-      />
-    );
-    fireEvent.click(screen.getByRole('button', { name: /launch analysis/i }));
-    return mutateAsync;
-  }
-
-  it('sends the chosen condition column in the launch params', async () => {
-    const mutateAsync = renderLaunch('genotype_detail');
-
-    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
-    const payload = mutateAsync.mock.calls[0][0];
-    expect(payload.params.condition_column).toBe('genotype_detail');
-    // Les autres réglages ne sont pas écrasés.
-    expect(payload.params.species).toBe('mouse');
-    expect(payload.params.fdr).toBe(DEFAULT_DESEQ2_PARAMS.fdr);
-    expect(payload.comparisons_dataset_id).toBe('contrast-ds');
-  });
-
-  it.each([null, undefined])(
-    'sends a null condition column for an uploaded contrast file (%s)',
-    async (conditionColumn) => {
-      const mutateAsync = renderLaunch(conditionColumn);
-
-      await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
-      expect(mutateAsync.mock.calls[0][0].params.condition_column).toBeNull();
-    }
-  );
 });

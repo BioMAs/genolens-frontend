@@ -27,7 +27,7 @@
  * au-dessus d'une vue agrandie, d'où `modal={focus !== null}` ; seule la vue volcano n'en reçoit
  * pas, sa carte de sélection tient lieu de fiche.
  *
- * Remplace `ComparisonDetail`, qui reste dans le dépôt jusqu'au lot de nettoyage. Ses états de
+ * Remplace `ComparisonDetail`, retiré depuis. Ses états de
  * chargement, d'erreur et d'absence sont repris tels quels.
  */
 

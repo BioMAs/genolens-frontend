@@ -1,5 +1,5 @@
 /**
- * Formats partages par les blocs du dashboard. Un seul endroit pour dire
+ * Formats partages par les blocs de l'accueil. Un seul endroit pour dire
  * « 3h ago » ou « Treated vs Control », sinon chaque bloc invente le sien.
  */
 

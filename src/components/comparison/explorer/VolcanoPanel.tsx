@@ -31,7 +31,6 @@ import { useVolcanoPoints } from '@/hooks/useVisualizations';
 import { isSignificant, UNKNOWN_GENE, type VolcanoPoint } from '@/utils/volcano';
 import { normalizeGeneKey } from '@/utils/geneKeys';
 import ColorblindToggle from '@/components/ui/ColorblindToggle';
-import AIChartAssistant from '@/components/AIChartAssistant';
 import { useChartTheme, useChartPalette } from '@/utils/chartTheme';
 import { buildPlotlyLayout, withDemoImageExport } from '@/utils/plotlyLayout';
 import { useIsDemoAccount } from '@/hooks/useIsDemoAccount';
@@ -51,8 +50,7 @@ const Plot = dynamic(() => import('react-plotly.js'), {
  * Plotly styles in JavaScript, so it cannot resolve `var(--border)`. Reading the computed value
  * instead would be wrong here: `ThemeContext` toggles the `.dark` class *inside an effect*, so a
  * read during render returns the previous theme's colours. These are the resolved values of
- * `--border`, `--text-muted` and `--text-secondary` from `globals.css`; `DEGBarChart` repeats
- * its direction colours for the same reason.
+ * `--border`, `--text-muted` and `--text-secondary` from `globals.css`.
  */
 
 /** Trace order is the contract for Plotly's `curveNumber`, so it is fixed here. */
@@ -276,24 +274,6 @@ export default function VolcanoPanel({ dataset, comparisonName }: Props) {
     [chartTheme, thresholds]
   );
 
-  const aiContext = useMemo(() => {
-    const top = (bucket: Bucket, descending: boolean) =>
-      bucket.genes
-        .map((gene, i) => ({ gene_id: gene, log_fc: bucket.x[i] }))
-        .sort((a, b) => (descending ? b.log_fc - a.log_fc : a.log_fc - b.log_fc))
-        .slice(0, 5);
-
-    return {
-      comparison_name: comparisonName,
-      up_count: buckets.up.genes.length,
-      down_count: buckets.down.genes.length,
-      padj_threshold: thresholds.padj,
-      logfc_threshold: thresholds.logfc,
-      top_up_genes: top(buckets.up, true),
-      top_down_genes: top(buckets.down, false),
-    };
-  }, [buckets, comparisonName, thresholds]);
-
   if (isLoading) {
     return (
       <div className="flex h-96 items-center justify-center text-body-sm" style={{ color: 'var(--text-muted)' }}>
@@ -329,15 +309,6 @@ export default function VolcanoPanel({ dataset, comparisonName }: Props) {
         </div>
         <ColorblindToggle />
       </div>
-
-      <AIChartAssistant
-        datasetId={dataset.id}
-        chartType="volcano"
-        contextKey={comparisonName}
-        context={aiContext}
-        label="Volcano Plot"
-        panelClassName="max-h-[500px]"
-      />
 
       <div className="h-[26rem] w-full" data-testid="volcano-plot">
         <Plot

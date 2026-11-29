@@ -312,9 +312,9 @@ const CHROME_KEYS = ['paper_bgcolor', 'plot_bgcolor', 'font', 'hoverlabel', 'col
  * Fusionne une mise en page ARBITRAIRE — typiquement produite par l'assistant —
  * avec le theme.
  *
- * L'implementation actuelle de `chat/PlotlyFigure` fait `{...defauts, ...layout}`,
- * donc la spec entrante ecrase TOUT. C'est sans consequence aujourd'hui, faute
- * de defauts de theme ; ce sera fatal des que cette fabrique sera branchee.
+ * L'ancienne `chat/PlotlyFigure` (retiree) faisait `{...defauts, ...layout}`,
+ * donc la spec entrante ecrasait TOUT : sans consequence faute de defauts de
+ * theme, fatal des que cette fabrique serait branchee.
  *
  * L'ordre est porteur : la chrome est reappliquee EN DERNIER, de facon
  * inconditionnelle. Une cle nouvelle, emise par une version future de l'agent,

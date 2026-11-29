@@ -3,8 +3,8 @@ import type { AnalysisParams } from '@/types';
 /**
  * Les valeurs de départ des réglages de méthode, et la forme des réglages d'enrichissement.
  *
- * Sorties de `StepAnalysisSettings` sans changer une valeur : `MethodFields` et `launchParams` en
- * ont besoin, et elles ne doivent pas dépendre d'un écran.
+ * Sorties de l'ancien écran de réglages (`StepAnalysisSettings`, retiré) sans changer une valeur :
+ * `MethodFields` et `launchParams` en ont besoin, et elles ne doivent pas dépendre d'un écran.
  */
 
 export const DEFAULT_DESEQ2_PARAMS: AnalysisParams = {

@@ -6,7 +6,6 @@ import api from '@/utils/api';
 import { EnrichmentResult } from '@/types';
 import Link from 'next/link';
 import { ExternalLink, TableIcon, Activity, Loader2, ChevronDown, ChevronUp } from 'lucide-react';
-import AIChartAssistant from '@/components/AIChartAssistant';
 import { PlotData, Layout } from 'plotly.js';
 import { useChartTheme, useChartScales, useChartPalette } from '@/utils/chartTheme';
 import { buildPlotlyLayout, withDemoImageExport } from '@/utils/plotlyLayout';
@@ -465,28 +464,6 @@ export default function EnrichmentAnalysis({ datasetId }: EnrichmentAnalysisProp
             )}
             
             {error && <div className="p-4 bg-danger-soft text-danger-ink rounded-sm">{error}</div>}
-
-            {/* AI Assistant */}
-            {!loading && !error && allResults.length > 0 && (
-                <div className="mb-3">
-                    <AIChartAssistant
-                        datasetId={datasetId}
-                        chartType="enrichment"
-                        contextKey={`${categoryFilter || 'ALL'}-${selectedComparison || 'all'}`}
-                        context={{
-                            category: categoryFilter || 'ALL',
-                            comparison_name: selectedComparison || 'all',
-                            regulation: regulationFilter,
-                            top_terms: filteredResults.slice(0, 8).map((t) => ({
-                                name: t.pathway_name,
-                                pvalue: t.padj,
-                                gene_count: t.gene_count ?? 0,
-                            })),
-                        }}
-                        label="Enrichment"
-                    />
-                </div>
-            )}
 
             {/* Category Filter */}
             {!loading && !error && allResults.length > 0 && (

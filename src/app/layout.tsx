@@ -4,7 +4,6 @@ import "./globals.css";
 import QueryProvider from "@/components/QueryProvider";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ThemeProvider } from "@/contexts/ThemeContext";
-import { ChatModeProvider } from "@/contexts/ChatModeContext";
 import AppFrame from "@/components/AppFrame";
 import { getServerUser } from "@/utils/auth/server";
 import { cn } from '@/lib/cn';
@@ -101,15 +100,13 @@ export default async function RootLayout({
         <ErrorBoundary>
           <QueryProvider>
             <ThemeProvider>
-              <ChatModeProvider>
-                {user ? (
-                  <AppFrame user={user} userRole={user.role}>
-                    {children}
-                  </AppFrame>
-                ) : (
-                  <main>{children}</main>
-                )}
-              </ChatModeProvider>
+              {user ? (
+                <AppFrame user={user} userRole={user.role}>
+                  {children}
+                </AppFrame>
+              ) : (
+                <main>{children}</main>
+              )}
             </ThemeProvider>
           </QueryProvider>
         </ErrorBoundary>

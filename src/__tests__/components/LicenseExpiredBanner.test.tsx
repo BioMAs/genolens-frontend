@@ -37,7 +37,7 @@ describe('LicenseExpiredBanner', () => {
     expect(banner.className).toContain('top-[var(--topbar-height)]');
   });
 
-  it('stacks below the top bar (z-40) and far below the palette and dialogs (z-10000)', () => {
+  it('stacks below the top bar (z-40) and far below the dialogs (z-10000) and the palette (z-10003)', () => {
     render(<LicenseExpiredBanner />);
     const banner = screen.getByRole('alert');
 

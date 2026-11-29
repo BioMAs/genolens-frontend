@@ -7,7 +7,7 @@
  *
  * A correction to what the split was described as, while we are here: that panel did **two**
  * jobs, not three. Its GEO search tab existed but was never listed in the tab array, so it was
- * unreachable — and duplicated `wizard/GeoImportPanel`, which does the same thing on
+ * unreachable — and duplicated `new-analysis/GeoImportPanel`, which does the same thing on
  * `useGeoSearch` and is actually mounted. It went with the panel rather than being carried over.
  */
 'use client';

@@ -2,7 +2,7 @@ import type { AnalysisParams, OmicsDataType, SelfServiceAnalysisCreate } from '@
 import type { EnrichmentConfig } from './methodDefaults';
 
 /**
- * The `params` of `POST /analyses`, assembled from the wizard's separate settings.
+ * The `params` of `POST /analyses`, assembled from the separate method settings.
  *
  * The enrichment settings live apart from the DESeq2 ones, and only the databases used to be
  * merged in: the "Enrichment FDR threshold" field was edited, summarised on screen, and never
@@ -36,8 +36,8 @@ export interface LaunchInputs {
 }
 
 /**
- * The body of `POST /analyses`. The wizard's launch step and the one-page new analysis both send
- * this, so the two cannot drift apart: the grouping column rides in `params.condition_column`.
+ * The body of `POST /analyses`, sent by the one-page new analysis: the grouping column rides in
+ * `params.condition_column`.
  */
 export function buildLaunchRequest(inputs: LaunchInputs): SelfServiceAnalysisCreate {
   return {

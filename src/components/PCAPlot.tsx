@@ -17,7 +17,6 @@ import { Dataset } from '@/types';
 import { useChartPalette } from '@/utils/chartTheme';
 import ColorblindToggle from '@/components/ui/ColorblindToggle';
 import ChartCard, { type ChartState } from '@/components/charts/ChartCard';
-import AIChartAssistant from '@/components/AIChartAssistant';
 import { CHART_AXIS, CHART_GRID } from '@/components/charts/rechartsDefaults';
 
 interface PCAPlotProps {
@@ -178,20 +177,6 @@ export default function PCAPlot({ dataset, metadataDataset }: PCAPlotProps) {
             </select>
           )}
           <ColorblindToggle />
-          <AIChartAssistant
-            datasetId={dataset.id}
-            chartType="pca"
-            contextKey="pca-default"
-            context={{
-              variance_pc1: pcaData ? +(pcaData.explained_variance[0] * 100).toFixed(1) : 0,
-              variance_pc2: pcaData ? +(pcaData.explained_variance[1] * 100).toFixed(1) : 0,
-              n_samples: nSamples,
-              n_genes: 0,
-              sample_groups: Array.from(new Set((plotData as PCADataPoint[]).map((d) => String(d.category ?? 'Unknown')))),
-              group_separation: true,
-            }}
-            label="PCA Plot"
-          />
         </>
       }
     >

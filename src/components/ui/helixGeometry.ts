@@ -1,5 +1,5 @@
 /**
- * Geometrie de l'helice de donnees du dashboard.
+ * Geometrie de l'helice de donnees (l'etat vide `EmptyStateHelix` la dessine).
  *
  * Une double helice couchee, vue de face : les deux brins sont deux sinusoides
  * en opposition de phase, et la PROFONDEUR (devant/derriere) se lit sur le

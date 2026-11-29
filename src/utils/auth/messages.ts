@@ -34,7 +34,7 @@ export const PASSWORDS_DIFFER = 'Both passwords must match.';
 export const RESEND_SENT = "If this address needs confirming, we've sent a new link.";
 
 /**
- * What the visitor reads where a streamed call (the chat, the chart assistant)
+ * What the visitor reads where a streamed call (one made with `authedFetch`)
  * met a session that could not be renewed: in words, not as the raw refusal.
  */
 export const SESSION_EXPIRED = 'Your session has expired. Sign in again to continue.';

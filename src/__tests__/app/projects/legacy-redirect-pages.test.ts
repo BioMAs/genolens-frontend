@@ -5,8 +5,8 @@
  *
  * `jest.setup.tsx` moque `next/navigation` sans exporter `redirect` : il est
  * redefini localement, et leve comme le vrai pour que la page s'arrete la.
- * Les composants que ces pages rendaient existent toujours (le lot 7 les
- * retire) ; ils ne sont plus atteints par ces routes.
+ * Les composants que ces pages rendaient ont été retirés : ces routes ne font
+ * plus que rediriger.
  */
 import AnalysesPage from '@/app/projects/[id]/analyses/page';
 import AnalysisResultsPage from '@/app/projects/[id]/analyses/[analysisId]/page';

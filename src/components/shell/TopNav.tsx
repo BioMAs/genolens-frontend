@@ -68,7 +68,7 @@ const SCROLL_THRESHOLD = 4;
  * (le menu d'aide, dans `HelpMenu`).
  *
  * Empilement : z-40, au-dessus du contenu et de ses bandeaux collés (z-30), sous
- * la palette de commandes et les dialogues (z-[10000]). Les menus (aide, compte,
+ * les dialogues (z-[10000]) et la palette de commandes (z-[10003]). Les menus (aide, compte,
  * tiroir) sont poses DANS la barre, donc dans son contexte d'empilement.
  */
 export default function TopNav({ user, userRole = null }: TopNavProps) {

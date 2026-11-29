@@ -20,7 +20,8 @@ export default function LicenseExpiredBanner() {
     // `sticky` SOUS la barre du haut, pas `fixed` par-dessus : a `top-0` il
     // recouvrait la marque, la navigation et le menu du compte de la barre
     // collee. Dans le flux, il reste toujours visible (z-30, sous la barre a
-    // z-40 et sous la palette de commandes et les dialogues a z-[10000]).
+    // z-40, sous les dialogues a z-[10000] et sous la palette de commandes a
+    // z-[10003]).
     <div
       role="alert"
       className="sticky top-[var(--topbar-height)] z-30 bg-danger-fill text-on-accent text-body-sm text-center py-2 px-4 shadow-md"

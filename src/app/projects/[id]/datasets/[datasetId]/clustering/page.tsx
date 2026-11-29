@@ -42,11 +42,7 @@ export default function ClusteringPage() {
 
       {/* Main Content */}
       <div className="flex-1">
-             <ClusteringAnalysis 
-                projectId={projectId} 
-                datasetId={datasetId} 
-                datasetName={datasetName} 
-        />
+             <ClusteringAnalysis datasetId={datasetId} />
       </div>
     </div>
   );

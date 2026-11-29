@@ -8,7 +8,7 @@ import { cn } from '@/lib/cn';
  * tokens so it adapts to light/dark mode.
  *
  * Shared by the AI interpretation/dialogue surfaces (AIInterpretationPanel,
- * AIChartAssistant, CosmeticsAIPanel).
+ * CosmOmicsAIPanel).
  */
 
 /** Render inline spans: **bold**, *italic*, `code`. */

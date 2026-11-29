@@ -5,14 +5,13 @@
  *
  * Les hooks de données sont réels ; `api` est simulé et routé par URL, comme un petit serveur : un
  * fichier envoyé devient un jeu prêt (READY) de l'étude qui l'a reçu. Les requêtes de la page sont
- * comparées à celles de l'assistant actuel (`StepUploadFiles`, `StepLaunch`) rendu avec les mêmes
- * entrées : la page change la mise en page, pas ce qui part au serveur.
+ * comparées, champ par champ, à celles que l'ancien assistant (`StepUploadFiles`, `StepLaunch`,
+ * retiré depuis) envoyait pour les mêmes entrées, relevées avant son retrait : la page change la
+ * mise en page, pas ce qui part au serveur.
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import NewAnalysisPage from '@/components/new-analysis/NewAnalysisPage';
-import StepUploadFiles from '@/components/wizard/steps/StepUploadFiles';
-import StepLaunch from '@/components/wizard/steps/StepLaunch';
 import { buildLaunchParams } from '@/components/new-analysis/launchParams';
 import {
   DEFAULT_DESEQ2_PARAMS,
@@ -224,14 +223,6 @@ async function fillPage(analysisName = 'KO vs WT') {
   fireEvent.change(screen.getByLabelText('Analysis name'), { target: { value: analysisName } });
 }
 
-/**
- * Laisse les requêtes en vol se poser (React Query notifie sur un `setTimeout`). L'assistant
- * appelle `refetch()` après un envoi : si la première lecture de la liste est encore en vol, il s'y
- * raccroche au lieu d'en relancer une — sans conséquence avec un vrai réseau, où l'envoi dure plus
- * longtemps que cette lecture, mais le faux serveur répond tout de suite.
- */
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
-
 /** Retient la réponse aux `POST url` jusqu'à `release()` : l'envoi est parti, le serveur se tait. */
 function holdReplies(url: string) {
   const route = mockApi.post.getMockImplementation()!;
@@ -282,6 +273,23 @@ async function uploadsSent() {
   );
 }
 
+/** Un envoi de fichier tel que `uploadsSent` le relit : le fichier, puis les champs du formulaire. */
+const uploadRequest = (
+  file: { name: string; type: string; text: string },
+  name: string,
+  datasetType: DatasetType,
+  projectId = 'p1'
+) => ({
+  url: '/datasets/upload',
+  config: { headers: { 'Content-Type': 'multipart/form-data' } },
+  fields: [
+    ['file', file],
+    ['name', name],
+    ['dataset_type', datasetType],
+    ['project_id', projectId],
+  ],
+});
+
 // ── La page ──────────────────────────────────────────────────────────────────
 
 describe('NewAnalysisPage — one page in three blocks', () => {
@@ -316,11 +324,11 @@ describe('NewAnalysisPage — one page in three blocks', () => {
     expect(postsTo('/analyses')).toHaveLength(0);
   });
 
-  it('sends, for the same inputs, the parameters buildLaunchParams gives in the current wizard', async () => {
+  it('sends, for the same inputs, the parameters buildLaunchParams gives', async () => {
     renderPage('p1');
     await fillPage();
 
-    // Réglages repliés : l'espèce et la méthode, changées comme dans l'assistant.
+    // Réglages repliés : l'espèce et la méthode, changées.
     fireEvent.change(screen.getByDisplayValue('Homo sapiens (Human)'), { target: { value: 'mouse' } });
     fireEvent.change(screen.getByDisplayValue('All three, DESeq2 decides (recommended)'), {
       target: { value: 'deseq2' },
@@ -467,73 +475,34 @@ describe('NewAnalysisPage — the study (R90)', () => {
 // ── R91 : les envois de fichiers ─────────────────────────────────────────────
 
 describe('NewAnalysisPage — upload requests (R91)', () => {
-  it('sends the count table, the sample sheet and the built comparisons exactly as StepUploadFiles does', async () => {
-    // L'assistant actuel, avec les mêmes fichiers.
-    const wizard = render(
-      withClient(
-        <StepUploadFiles
-          projectId="p1"
-          matrixDatasetId={null}
-          samplesDatasetId={null}
-          contrastsDatasetId={null}
-          conditionColumn={null}
-          onComplete={jest.fn()}
-        />
-      )
-    );
-    const fileInputs = () => wizard.container.querySelectorAll<HTMLInputElement>('input[type="file"]');
-    await settle();
-    fireEvent.change(fileInputs()[0], {
-      target: { files: [new File(['gene_id\tS1\nG1\t10\n'], 'counts.tsv')] },
-    });
-    await waitFor(() => expect(postsTo('/datasets/upload')).toHaveLength(1));
-    await wizard.findByText('matrix-ds.tsv');
-    fireEvent.change(fileInputs()[1], {
-      target: { files: [new File(['sample_id\tcondition\nS1\tKO\n'], 'samples.tsv')] },
-    });
-    await waitFor(() => expect(postsTo('/datasets/upload')).toHaveLength(2));
-    await buildComparisons(wizard.container);
-    await waitFor(() => expect(postsTo('/datasets/upload')).toHaveLength(3));
-    const expected = await uploadsSent();
-    wizard.unmount();
-
-    mockApi.post.mockClear();
-    datasets = [];
+  it('sends the count table, the sample sheet and the built comparisons as three uploads', async () => {
     renderPage('p1');
     await fillPage();
-    expect(await uploadsSent()).toEqual(expected);
-    expect(expected.map((u) => u.fields.find(([key]) => key === 'dataset_type')?.[1])).toEqual([
-      DatasetType.MATRIX,
-      DatasetType.METADATA_SAMPLE,
-      DatasetType.METADATA_CONTRAST,
+    expect(await uploadsSent()).toEqual([
+      uploadRequest(
+        { name: 'counts.tsv', type: '', text: 'gene_id\tS1\nG1\t10\n' },
+        'Count Matrix',
+        DatasetType.MATRIX
+      ),
+      uploadRequest(
+        { name: 'samples.tsv', type: '', text: 'sample_id\tcondition\nS1\tKO\n' },
+        'Sample Metadata',
+        DatasetType.METADATA_SAMPLE
+      ),
+      uploadRequest(
+        {
+          name: 'contrasts.tsv',
+          type: 'text/tab-separated-values',
+          text: 'comparison\tcondition1\tcondition2\nKO_vs_WT\tKO\tWT\n',
+        },
+        'Contrast File',
+        DatasetType.METADATA_CONTRAST
+      ),
     ]);
   });
 
-  it('sends an uploaded contrast file as StepUploadFiles does', async () => {
+  it('sends an uploaded contrast file as one contrast upload', async () => {
     const contrast = 'comparison\tcondition1\tcondition2\nKO_vs_WT\tKO\tWT\n';
-    const wizard = render(
-      withClient(
-        <StepUploadFiles
-          projectId="p1"
-          matrixDatasetId={null}
-          samplesDatasetId={null}
-          contrastsDatasetId={null}
-          conditionColumn={null}
-          onComplete={jest.fn()}
-        />
-      )
-    );
-    fireEvent.click(wizard.getByRole('button', { name: 'Upload a contrast file instead' }));
-    const inputs = wizard.container.querySelectorAll<HTMLInputElement>('input[type="file"]');
-    fireEvent.change(inputs[inputs.length - 1], {
-      target: { files: [new File([contrast], 'contrasts.tsv')] },
-    });
-    await waitFor(() => expect(postsTo('/datasets/upload')).toHaveLength(1));
-    const expected = await uploadsSent();
-    wizard.unmount();
-
-    mockApi.post.mockClear();
-    datasets = [];
     renderPage('p1');
     chooseFile(block('Your counts'), 'counts.tsv');
     await waitFor(() => expect(block('Samples and groups')).toBeEnabled());
@@ -545,45 +514,48 @@ describe('NewAnalysisPage — upload requests (R91)', () => {
     );
     chooseFile(block('Comparisons'), 'contrasts.tsv', contrast);
     await waitFor(() => expect(postsTo('/datasets/upload')).toHaveLength(1));
-    expect(await uploadsSent()).toEqual(expected);
+    expect(await uploadsSent()).toEqual([
+      uploadRequest(
+        { name: 'contrasts.tsv', type: '', text: contrast },
+        'Contrast File',
+        DatasetType.METADATA_CONTRAST
+      ),
+    ]);
   });
 });
 
 // ── R92 : le lancement ───────────────────────────────────────────────────────
 
 describe('NewAnalysisPage — the launch (R92)', () => {
-  it('sends exactly the request StepLaunch sends, then opens the study', async () => {
-    const wizard = render(
-      withClient(
-        <StepLaunch
-          projectId="p1"
-          analysisName="KO vs WT"
-          dataType="transcriptomics"
-          matrixDatasetId="matrix-ds"
-          samplesDatasetId="samples-ds"
-          contrastsDatasetId="contrast-ds"
-          conditionColumn="condition"
-          deseq2Params={buildLaunchParams(DEFAULT_DESEQ2_PARAMS, DEFAULT_ENRICHMENT, 'human')}
-          analysisId={null}
-          onLaunched={jest.fn()}
-          onComplete={jest.fn()}
-          onBack={jest.fn()}
-        />
-      )
-    );
-    fireEvent.click(wizard.getByRole('button', { name: /launch analysis/i }));
-    await waitFor(() => expect(postsTo('/analyses')).toHaveLength(1));
-    const [, expected] = postsTo('/analyses')[0];
-    wizard.unmount();
-
-    mockApi.post.mockClear();
+  it('sends the analysis request, then opens the study', async () => {
     renderPage('p1');
     await fillPage('KO vs WT');
     fireEvent.click(screen.getByRole('button', { name: 'Start the analysis' }));
 
     await waitFor(() => expect(postsTo('/analyses')).toHaveLength(1));
-    expect(postsTo('/analyses')[0][1]).toEqual(expected);
-    expect(expected).toMatchObject({ data_type: 'transcriptomics', project_id: 'p1' });
+    expect(postsTo('/analyses')[0][1]).toEqual({
+      project_id: 'p1',
+      name: 'KO vs WT',
+      data_type: 'transcriptomics',
+      matrix_dataset_id: 'matrix-ds',
+      samples_dataset_id: 'samples-ds',
+      comparisons_dataset_id: 'contrast-ds',
+      params: {
+        design: 'auto',
+        fdr: 0.05,
+        min_log2fc: Math.log2(1.5),
+        min_reads: 100_000,
+        min_genes: 500,
+        min_count: 10,
+        min_reps: 'auto',
+        threads: 1,
+        de_method: 'all',
+        enrichment_databases: null,
+        enrichment_fdr: 0.05,
+        species: 'human',
+        condition_column: 'condition',
+      },
+    });
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/projects/p1'));
   });
 

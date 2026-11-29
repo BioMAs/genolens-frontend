@@ -53,7 +53,6 @@ describe('.eyebrow — casse de phrase, sans capitales ni crénage', () => {
 describe('titres de page — Newsreader', () => {
   it.each([
     ['src/components/ui/page-header.tsx'],
-    ['src/components/dashboard/DashboardHero.tsx'],
   ])('le <h1> de %s porte font-display', (file) => {
     const h1 = /<h1[\s\S]*?<\/h1>/.exec(readFileSync(file, 'utf8'))?.[0] ?? '';
     expect(h1).toContain('font-display');

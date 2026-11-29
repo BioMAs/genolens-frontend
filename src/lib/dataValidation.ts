@@ -1,5 +1,5 @@
 /**
- * Checks behind the wizard's "Data Validation & QC" step.
+ * Checks behind the new analysis page's data check (`DataCheck`).
  *
  * Per-sample metrics come from the count matrix's dataset_metadata (written at
  * upload by the backend's compute_count_matrix_qc); cross-file checks compare the
@@ -8,7 +8,7 @@
  * the pipeline will drop, skip or fail on something.
  */
 
-// Wizard defaults for the pipeline's per-sample QC filter (StepAnalysisSettings).
+// The defaults of the pipeline's per-sample QC filter (`DEFAULT_DESEQ2_PARAMS`).
 export const MIN_READS_PER_SAMPLE = 100_000;
 export const MIN_DETECTED_GENES_PER_SAMPLE = 500;
 export const MIN_TOTAL_SAMPLES = 4;

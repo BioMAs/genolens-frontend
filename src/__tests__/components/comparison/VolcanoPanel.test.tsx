@@ -108,12 +108,6 @@ jest.mock('next/dynamic', () => ({
   },
 }));
 
-jest.mock('@/components/AIChartAssistant', () => {
-  const Stub = () => null;
-  Stub.displayName = 'AIChartAssistant';
-  return { __esModule: true, default: Stub };
-});
-
 import VolcanoPanel from '@/components/comparison/explorer/VolcanoPanel';
 import SelectionCard from '@/components/comparison/explorer/SelectionCard';
 import { ComparisonSelectionProvider } from '@/contexts/ComparisonSelectionContext';
