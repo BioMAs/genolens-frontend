@@ -13,6 +13,11 @@
  * peignent « rien », puis le client relit : pas de décalage d'hydratation. L'instantané est la
  * chaîne brute (stable tant que le stockage ne change pas), l'analyse se fait au rendu. Un
  * `storage` d'un autre onglet remet la carte à jour.
+ *
+ * **L'entrée est par navigateur, pas par compte** : une étude supprimée depuis, ou celle d'un autre
+ * compte connecté sur le même navigateur, s'y lirait encore (son nom, deux phrases). `studyIds` est
+ * la liste des études du compte que l'accueil a déjà ; une entrée qui n'y figure pas ne s'affiche
+ * pas. Sans liste (`null`, la liste est tronquée et ne permet pas de juger) la carte reste.
  */
 
 import { useMemo, useSyncExternalStore } from 'react';
@@ -34,10 +39,11 @@ function subscribe(notify: () => void) {
   return () => window.removeEventListener('storage', onStorage);
 }
 
-export default function ResumeCard() {
+export default function ResumeCard({ studyIds }: { studyIds?: ReadonlySet<string> | null }) {
   const raw = useSyncExternalStore(subscribe, readLastReadingRaw, () => null);
   const entry = useMemo(() => parseLastReading(raw), [raw]);
   if (!entry) return null;
+  if (studyIds && !studyIds.has(entry.projectId)) return null;
 
   const { studyName, answers, at } = entry;
   return (

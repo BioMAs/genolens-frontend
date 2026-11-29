@@ -143,6 +143,34 @@ describe('HomePage — the resume card', () => {
     expect(within(card).getByText('The barrier is reinforced.')).toBeInTheDocument();
   });
 
+  it('shows no card for a study the account no longer lists (deleted, or another account’s)', async () => {
+    // L'entrée est par navigateur : celle d'un autre compte, ou d'une étude supprimée, ne s'affiche pas.
+    projects = [study('p1', 'Skin Study')];
+    window.localStorage.setItem(
+      LAST_READING_KEY,
+      JSON.stringify({ projectId: 'other-account', comparisonName: 'KO_vs_WT', studyName: 'Someone else’s study' })
+    );
+    renderHome();
+    await studiesTable();
+    expect(screen.queryByRole('link', { name: /KO vs WT/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Someone else/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the card when the list is cut short and cannot tell', async () => {
+    projects = [study('p1', 'Skin Study')];
+    const list = mockApi.get.getMockImplementation()!;
+    mockApi.get.mockImplementation(async (url: string, config?: { params?: Record<string, unknown> }) => {
+      const result = await list(url, config);
+      if (url === '/projects/') return { data: { ...result.data, total: 150 } };
+      return result;
+    });
+    window.localStorage.setItem(LAST_READING_KEY, JSON.stringify({ projectId: 'p77', comparisonName: 'KO_vs_WT' }));
+    renderHome();
+    await studiesTable();
+    expect(await screen.findByRole('link', { name: /KO vs WT/ })).toBeInTheDocument();
+    expect(screen.getByText(/The 1 most recently updated of 150 studies/)).toBeInTheDocument();
+  });
+
   it('asks the server for nothing on its account', async () => {
     projects = [study('p1', 'Skin Study')];
     window.localStorage.setItem(

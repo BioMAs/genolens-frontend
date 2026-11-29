@@ -85,6 +85,14 @@ export default function HomePage() {
 
   const computing = everyStudy.filter((p) => isComputing(statsMap[p.id]));
 
+  // Les études du compte, pour que la carte de reprise ne montre qu'une étude qu'on peut encore ouvrir.
+  // Au-delà de la page (plus de 100 études) la liste ne permet pas de juger : `null`, la carte reste.
+  const total = all.data?.total ?? everyStudy.length;
+  const listed = useMemo(
+    () => (total > everyStudy.length ? null : new Set(everyStudy.map((p) => p.id))),
+    [total, everyStudy]
+  );
+
   if (all.isLoading) {
     return (
       <div className="page-container">
@@ -140,15 +148,13 @@ export default function HomePage() {
     );
   }
 
-  const total = all.data?.total ?? everyStudy.length;
-
   return (
     <div className="page-container">
       <PageHeader title="Your studies" />
 
       <div className="mt-8 grid grid-cols-1 items-start gap-x-8 gap-y-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <div className="min-w-0 space-y-12">
-          <ResumeCard />
+          <ResumeCard studyIds={listed} />
 
           <section data-tour="home-studies" aria-labelledby="home-studies-title" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">

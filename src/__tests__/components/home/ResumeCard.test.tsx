@@ -111,6 +111,18 @@ describe('ResumeCard', () => {
     }
   });
 
+  it('shows nothing for a study the list does not hold, and the card when it does or cannot tell', () => {
+    store({ projectId: 'p1', comparisonName: 'KO_vs_WT' });
+    const { container, rerender } = render(<ResumeCard studyIds={new Set(['p2'])} />);
+    expect(container).toBeEmptyDOMElement();
+
+    rerender(<ResumeCard studyIds={new Set(['p1', 'p2'])} />);
+    expect(screen.getByRole('link', { name: /KO vs WT/ })).toBeInTheDocument();
+
+    rerender(<ResumeCard studyIds={null} />);
+    expect(screen.getByRole('link', { name: /KO vs WT/ })).toBeInTheDocument();
+  });
+
   it('makes no request', () => {
     store({ projectId: 'p1', comparisonName: 'KO_vs_WT', answers: { counts: '12 up and 3 down' } });
     render(<ResumeCard />);
