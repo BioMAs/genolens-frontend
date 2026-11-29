@@ -250,6 +250,40 @@ describe('HomePage — the studies', () => {
     expect(within(rowOf('Liver atlas')).getByText('Ready')).toBeInTheDocument();
   });
 
+  it('reads Failed, not Ready, for a study with failed datasets and no results', async () => {
+    projects = [study('p1', 'Skin Study'), study('p2', 'Liver atlas')];
+    stats = {
+      p1: { datasets_failed: 1, datasets_ready: 1, total_comparisons: 0 },
+    };
+    renderHome();
+    await studiesTable();
+
+    await waitFor(() => expect(within(rowOf('Skin Study')).getByText('Failed')).toBeInTheDocument());
+    expect(within(rowOf('Skin Study')).queryByText('Ready')).not.toBeInTheDocument();
+    // Les autres études ne changent pas.
+    expect(within(rowOf('Liver atlas')).getByText('Ready')).toBeInTheDocument();
+  });
+
+  it('reads “Ready · 2 failed” for a study with results and failed datasets', async () => {
+    projects = [study('p1', 'Skin Study')];
+    stats = { p1: { datasets_failed: 2, datasets_ready: 3, total_comparisons: 4 } };
+    renderHome();
+    await studiesTable();
+
+    await waitFor(() => expect(within(rowOf('Skin Study')).getByText('Ready · 2 failed')).toBeInTheDocument());
+    expect(within(rowOf('Skin Study')).queryByText('Failed')).not.toBeInTheDocument();
+  });
+
+  it('keeps Computing over the failures while something is still in progress', async () => {
+    projects = [study('p1', 'Skin Study')];
+    stats = { p1: { datasets_processing: 1, datasets_failed: 1, total_comparisons: 0 } };
+    renderHome();
+    await studiesTable();
+
+    await waitFor(() => expect(within(rowOf('Skin Study')).getByText('Computing')).toBeInTheDocument());
+    expect(within(rowOf('Skin Study')).queryByText('Failed')).not.toBeInTheDocument();
+  });
+
   it('does not say Ready before it knows', async () => {
     projects = [study('p1', 'Skin Study')];
     mockApi.get.mockImplementation(async (url: string) => {

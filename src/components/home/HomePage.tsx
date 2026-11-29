@@ -53,6 +53,25 @@ const EMPTY: Project[] = [];
 const isComputing = (stats: ProjectDashboardStats | undefined) =>
   stats ? stats.datasets_processing > 0 : undefined;
 
+/** Ce que dit la colonne « State », d'après les statistiques déjà demandées (aucune requête de plus). */
+type StudyState =
+  | { kind: 'computing' }
+  | { kind: 'failed' }
+  | { kind: 'ready'; failed: number };
+
+/**
+ * L'état d'une étude : `Computing` tant qu'un jeu est en cours (il l'emporte : le reste n'est pas
+ * fini) ; sinon `Failed` quand des jeux ont échoué et qu'aucune comparaison n'existe, `Ready` avec
+ * le nombre d'échecs quand il y a des résultats ET des échecs, et `Ready` seul sans échec. Jamais un
+ * « Ready » qui cache un échec. `undefined` tant que les statistiques manquent.
+ */
+function studyState(stats: ProjectDashboardStats | undefined): StudyState | undefined {
+  if (!stats) return undefined;
+  if (stats.datasets_processing > 0) return { kind: 'computing' };
+  if (stats.datasets_failed > 0 && stats.total_comparisons === 0) return { kind: 'failed' };
+  return { kind: 'ready', failed: stats.datasets_failed };
+}
+
 export default function HomePage() {
   useAutoTour('dashboard');
   const { user } = useCurrentUser();
@@ -283,7 +302,7 @@ function StudiesTable({
               ))
             : rows.map((study) => {
                 const stats = statsMap[study.id];
-                const computing = isComputing(stats);
+                const state = studyState(stats);
                 return (
                   <tr key={study.id} className="border-b border-line last:border-b-0">
                     <td className="max-w-0 px-3 py-2">
@@ -298,11 +317,18 @@ function StudiesTable({
                       {stats ? stats.total_comparisons : statsLoading ? '…' : '—'}
                     </td>
                     <td className="px-3 py-2">
-                      {computing === undefined ? null : computing ? (
+                      {state === undefined ? null : state.kind === 'computing' ? (
                         <span className="inline-flex items-center gap-2 text-ai">
                           <Dot variant="processing" size={7} />
                           Computing
                         </span>
+                      ) : state.kind === 'failed' ? (
+                        <span className="inline-flex items-center gap-2 text-danger-ink">
+                          <Dot variant="failed" size={7} />
+                          Failed
+                        </span>
+                      ) : state.failed > 0 ? (
+                        <span className="text-secondary">{`Ready · ${state.failed} failed`}</span>
                       ) : (
                         <span className="text-secondary">Ready</span>
                       )}
