@@ -9,12 +9,13 @@ order: 10
 
 ## Where to see your plan
 
-Your plan and your remaining quota appear in two places:
+Your plan and your remaining quota appear in three places:
 
-- the **Dashboard**, under **My plan**;
-- your **Profile** (menu at the top right, or **⌘K / Ctrl+K → Profile & plan**), under **Usage & quotas** and **Subscription & Billing**.
+- the **New analysis** page, in the notice above **Start the analysis**, which says how many analyses you have left this month;
+- the top bar, where a small badge shows your AI credits (for instance *12 AI*, or *Unlimited*);
+- your **Profile** (account menu at the top right, or **⌘K / Ctrl+K → Profile & plan**), under **Usage & quotas** and **Subscription & Billing**.
 
-The meters show **Analyses** (left this month), **Projects** (owned) and **AI credits**.
+The meters of the Profile show **Analyses** (left this month), **Projects** (the studies you own) and **AI credits**.
 
 ## The plans
 
@@ -22,11 +23,11 @@ The meters show **Analyses** (left this month), **Projects** (owned) and **AI cr
 |---|---|---|---|
 | Analyses, exploration, enrichment (ORA) | ✓ | ✓ | ✓ |
 | Table and figure exports | ✓ | ✓ | ✓ |
-| Sharing projects | ✓ | ✓ | ✓ |
+| Sharing studies | ✓ | ✓ | ✓ |
 | Monthly analyses | limited | higher limit | unlimited |
-| Projects | limited | unlimited | unlimited |
-| AI interpretation and assistants | | ✓ | ✓ |
-| Multi-comparison, enrichment of a gene selection | | ✓ | ✓ |
+| Projects (studies) | limited | unlimited | unlimited |
+| AI interpretation | | ✓ | ✓ |
+| Compare three to five comparisons (Venn diagram), enrichment of a gene selection | | ✓ | ✓ |
 | PDF reports (with the Reporting add-on) | | ✓ | ✓ |
 
 The exact limits of your plan are shown on your meters and on the **Pricing** page.
@@ -39,7 +40,7 @@ The exact limits of your plan are shown on your meters and on the **Pricing** pa
 - **The quota resets on the 1st of each month.** Unused analyses do not carry over.
 - You receive an email when you have used 80% of your monthly quota.
 
-When the quota is used up, **Launch Analysis** is disabled until the next reset. Your existing results stay fully accessible. An analysis that was already running when you reached the limit still finishes.
+When the quota is used up, **Start the analysis** is disabled until the next reset. Your existing results stay fully accessible. An analysis that was already running when you reached the limit still finishes.
 
 > Exploring results, changing thresholds, running GSEA, exporting and generating reports never use the analysis quota.
 
@@ -54,7 +55,7 @@ Add-ons are extra modules on top of your plan. An administrator enables them on 
 | **Drug Discovery** | Drug target ranking and matching of your comparisons against it. |
 | **Skin claims** | Cosmetic claims from skin transcriptomics. |
 
-Your **Profile** lists them under **Add-on modules**. A locked module shows a button to request access.
+Your **Profile** lists them under **Add-on modules**. A part of a comparison that needs an add-on you do not have is neither computed nor shown: a locked block takes its place, with an **Ask for access** button.
 
 ## Changing plan
 

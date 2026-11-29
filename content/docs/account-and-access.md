@@ -9,7 +9,7 @@ order: 20
 
 ## Your profile
 
-Open your **Profile** from the menu at the top right. It shows your email address, when your account was created and when you last signed in, as well as your plan, your quotas and your add-ons. **Sign out** is at the top of the page.
+Open the account menu at the top right and choose **Profile**. You can also press **⌘K** and choose *Profile & plan*. The page shows your email address, your security settings, your add-on modules, your **Usage & quotas** and your **Subscription & Billing**. **Sign out** is at the top of the page, and in the account menu.
 
 ## Forgotten password
 
@@ -28,13 +28,13 @@ After that date, your account switches to **read-only access**. A banner at the 
 
 **You can still:**
 
-- open all your projects and results;
+- open all your studies and results;
 - explore, filter and change thresholds;
 - download your exports.
 
 **You can no longer:**
 
-- create projects;
+- create studies;
 - upload datasets;
 - launch analyses.
 
@@ -50,4 +50,4 @@ If your account needs attention, GenoLens shows a dedicated page instead of the 
 
 ## Replaying the guided tour
 
-Each main screen has a short guided tour, shown on your first visit. To see it again, open the command palette (**⌘K / Ctrl+K**) and choose *Replay the guided tour of this screen*.
+Home and the study page each have a short guided tour, shown on your first visit. To see it again, open the help menu (the **?** icon in the top bar) and choose *Take the tour*. You can also open the command palette (**⌘K / Ctrl+K**) and choose *Replay the guided tour of this screen*.
