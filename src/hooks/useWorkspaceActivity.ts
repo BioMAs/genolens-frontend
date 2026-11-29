@@ -20,7 +20,11 @@ export interface WorkspaceActivityEntry extends ActivityLogEntry {
 const PROJECTS_SCANNED = 5;
 const PER_PROJECT = 6;
 
-export function useWorkspaceActivity(projects: Project[], limit = 6) {
+export function useWorkspaceActivity(
+  projects: Project[],
+  limit = 6,
+  options: { refetchOnMount?: boolean } = {}
+) {
   const recent = [...projects]
     .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
     .slice(0, PROJECTS_SCANNED);
@@ -36,6 +40,8 @@ export function useWorkspaceActivity(projects: Project[], limit = 6) {
       },
       staleTime: 1000 * 30,
       gcTime: 1000 * 60 * 2,
+      // Voir `useProjects` : le client de l'application ne redemande rien à la montée.
+      ...(options.refetchOnMount !== undefined ? { refetchOnMount: options.refetchOnMount } : {}),
     })),
   });
 

@@ -6,14 +6,15 @@
  * comparaisons, le forfait) : c'est ce qui prouve qu'il ne demande rien de plus que le tableau de
  * bord d'avant, et rien de plus par étude que ses statistiques.
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import HomePage from '@/components/home/HomePage';
 import { LAST_READING_KEY } from '@/components/reading/lastReading';
+import { NEAR_VIEWPORT_MARGIN } from '@/components/study/useNearViewport';
 import { useAutoTour } from '@/hooks/useAutoTour';
 import api from '@/utils/api';
-import type { Project } from '@/types';
+import { SelfServiceAnalysisStatus, type Project, type SelfServiceAnalysis } from '@/types';
 import type { ProjectDashboardStats } from '@/types/project-stats';
 import type { ActivityLogEntry } from '@/types/history';
 
@@ -67,8 +68,36 @@ const event = (id: string, project_id: string, overrides: Partial<ActivityLogEnt
   ...overrides,
 });
 
+const analysis = (
+  id: string,
+  project_id: string,
+  status: SelfServiceAnalysisStatus,
+  name = 'Run 1'
+): SelfServiceAnalysis => ({
+  id,
+  project_id,
+  name,
+  data_type: 'transcriptomics',
+  status,
+  matrix_dataset_id: null,
+  samples_dataset_id: null,
+  comparisons_dataset_id: null,
+  params: {} as SelfServiceAnalysis['params'],
+  result_dataset_ids: [],
+  intermediate_dataset_ids: {},
+  celery_task_id: null,
+  current_step: null,
+  progress_log: [],
+  error_message: null,
+  user_id: 'u1',
+  created_at: '2026-11-24T10:00:00Z',
+  updated_at: '2026-11-24T10:00:00Z',
+});
+
 let projects: Project[];
-let stats: Record<string, Partial<ProjectDashboardStats>>;
+let analyses: Record<string, SelfServiceAnalysis[]>;
+/** Ce que `dashboard-stats` rend d'une étude ; une fonction pour une réponse qui change d'une demande à l'autre. */
+let stats: Record<string, Partial<ProjectDashboardStats> | (() => Partial<ProjectDashboardStats>)>;
 let history: Record<string, ActivityLogEntry[]>;
 let requests: Array<{ url: string; params?: Record<string, unknown> }>;
 let listFails: boolean;
@@ -77,6 +106,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   window.localStorage.clear();
   projects = [];
+  analyses = {};
   stats = {};
   history = {};
   requests = [];
@@ -91,7 +121,14 @@ beforeEach(() => {
       return { data: { items, total: items.length, page: 1, page_size: 100 } };
     }
     const stat = url.match(/^\/projects\/([^/]+)\/dashboard-stats$/);
-    if (stat) return { data: statsOf(stat[1], stats[stat[1]]) };
+    if (stat) {
+      const given = stats[stat[1]];
+      return { data: statsOf(stat[1], typeof given === 'function' ? given() : given) };
+    }
+    if (url === '/analyses') {
+      const items = analyses[String(config?.params?.project_id)] ?? [];
+      return { data: { items, total: items.length } };
+    }
     const log = url.match(/^\/projects\/([^/]+)\/history$/);
     if (log) {
       const items = history[log[1]] ?? [];
@@ -101,8 +138,21 @@ beforeEach(() => {
   });
 });
 
-function renderHome() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+/** Le client de l'application (`QueryProvider`), sans sa relance : fraîcheur de 2 min, rien à la remontée. */
+const appClient = () =>
+  new QueryClient({
+    defaultOptions: {
+      queries: {
+        staleTime: 1000 * 60 * 2,
+        gcTime: 1000 * 60 * 5,
+        refetchOnWindowFocus: false,
+        refetchOnMount: false,
+        retry: false,
+      },
+    },
+  });
+
+function renderHome(client: QueryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={client}>
       <HomePage />
@@ -546,8 +596,351 @@ describe('HomePage — no request fan-out beyond what the dashboard made', () =>
     expect(urls.filter((u) => /\/dashboard-stats$/.test(u))).toHaveLength(9);
     expect(new Set(urls.filter((u) => /\/dashboard-stats$/.test(u))).size).toBe(9);
     expect(urls.filter((u) => /\/history$/.test(u)).length).toBeLessThanOrEqual(5);
+    // Les analyses : une demande par ligne affichée, jamais deux (ici sans observateur, tout est à l'écran).
+    const analysesCalls = requests.filter((r) => r.url === '/analyses');
+    expect(analysesCalls.map((r) => r.params?.project_id).sort()).toEqual(projects.map((p) => p.id).sort());
     // Ni le résumé d'une étude, ni la liste des comparaisons, ni le forfait : rien d'autre.
-    expect(urls.filter((u) => !/^\/projects\/($|[^/]+\/(dashboard-stats|history)$)/.test(u))).toEqual([]);
+    expect(
+      urls.filter((u) => !/^(\/projects\/($|[^/]+\/(dashboard-stats|history)$)|\/analyses$)/.test(u))
+    ).toEqual([]);
+  });
+});
+
+/**
+ * Les statistiques ne comptent que les jeux « en cours » : une analyse GenoLens ne crée aucun jeu tant
+ * qu'elle tourne. L'accueil lit donc aussi les analyses de chaque ligne affichée.
+ */
+describe('HomePage — a run that has created no dataset yet', () => {
+  /** Une étude sans jeu ni comparaison : tout ce qu'on en sait vient de son analyse. */
+  const EMPTY_STATS = { total_datasets: 0, datasets_ready: 0, total_comparisons: 0 };
+
+  it('reads Computing, and is listed in Computing now, for a running analysis and no dataset', async () => {
+    projects = [study('p1', 'Skin Study'), study('p2', 'Liver atlas')];
+    stats = { p1: EMPTY_STATS };
+    analyses = { p1: [analysis('a1', 'p1', SelfServiceAnalysisStatus.RUNNING, 'Re-run')] };
+    renderHome();
+    await studiesTable();
+
+    await waitFor(() => expect(within(rowOf('Skin Study')).getByText('Computing')).toBeInTheDocument());
+    expect(within(rowOf('Skin Study')).queryByText('Ready')).not.toBeInTheDocument();
+
+    const panel = screen.getByRole('region', { name: 'Computing now' });
+    expect(within(panel).getByRole('link', { name: 'Skin Study' })).toHaveAttribute('href', '/projects/p1');
+    expect(within(panel).getByText('1 analysis in progress')).toBeInTheDocument();
+    expect(within(panel).queryByRole('link', { name: 'Liver atlas' })).not.toBeInTheDocument();
+  });
+
+  it('reads Computing for a queued analysis too', async () => {
+    projects = [study('p1', 'Skin Study')];
+    stats = { p1: EMPTY_STATS };
+    analyses = { p1: [analysis('a1', 'p1', SelfServiceAnalysisStatus.PENDING)] };
+    renderHome();
+    await studiesTable();
+
+    await waitFor(() => expect(within(rowOf('Skin Study')).getByText('Computing')).toBeInTheDocument());
+  });
+
+  it('lists, in Computing now, the studies with a run AND the ones the statistics say are processing', async () => {
+    projects = [study('p1', 'Skin Study'), study('p2', 'Liver atlas'), study('p3', 'Gut cohort')];
+    stats = { p1: EMPTY_STATS, p2: { datasets_processing: 2 } };
+    analyses = { p1: [analysis('a1', 'p1', SelfServiceAnalysisStatus.RUNNING)] };
+    renderHome();
+    await studiesTable();
+
+    const panel = screen.getByRole('region', { name: 'Computing now' });
+    await waitFor(() => expect(within(panel).getByRole('link', { name: 'Skin Study' })).toBeInTheDocument());
+    expect(within(panel).getByRole('link', { name: 'Liver atlas' })).toBeInTheDocument();
+    expect(within(panel).getByText('2 datasets in progress')).toBeInTheDocument();
+    expect(within(panel).queryByRole('link', { name: 'Gut cohort' })).not.toBeInTheDocument();
+  });
+
+  it('does not read Computing for an analysis that is over, failed or cancelled', async () => {
+    projects = [study('p1', 'Skin Study')];
+    stats = { p1: EMPTY_STATS };
+    analyses = {
+      p1: [
+        analysis('a1', 'p1', SelfServiceAnalysisStatus.DONE),
+        analysis('a2', 'p1', SelfServiceAnalysisStatus.FAILED),
+        analysis('a3', 'p1', SelfServiceAnalysisStatus.CANCELLED),
+      ],
+    };
+    renderHome();
+    await studiesTable();
+    await waitFor(() => expect(requests.some((r) => r.url === '/analyses')).toBe(true));
+
+    await waitFor(() => expect(within(rowOf('Skin Study')).getByText('No results yet')).toBeInTheDocument());
+    expect(within(rowOf('Skin Study')).queryByText('Computing')).not.toBeInTheDocument();
+  });
+});
+
+describe('HomePage — a study with no comparison never reads Ready', () => {
+  it('reads No results yet for a study with no dataset', async () => {
+    projects = [study('p1', 'Skin Study')];
+    stats = { p1: { total_datasets: 0, datasets_ready: 0, total_comparisons: 0 } };
+    renderHome();
+    await studiesTable();
+
+    await waitFor(() => expect(within(rowOf('Skin Study')).getByText('No results yet')).toBeInTheDocument());
+    expect(within(rowOf('Skin Study')).queryByText('Ready')).not.toBeInTheDocument();
+  });
+
+  it('reads No results yet for a study whose datasets are only waiting (PENDING)', async () => {
+    projects = [study('p1', 'Skin Study'), study('p2', 'Liver atlas')];
+    stats = { p1: { total_datasets: 2, datasets_ready: 0, total_comparisons: 0 } };
+    renderHome();
+    await studiesTable();
+
+    await waitFor(() => expect(within(rowOf('Skin Study')).getByText('No results yet')).toBeInTheDocument());
+    // L'étude qui a des comparaisons reste « Ready ».
+    expect(within(rowOf('Liver atlas')).getByText('Ready')).toBeInTheDocument();
+  });
+});
+
+describe('HomePage — the analyses of a row load when it nears the screen', () => {
+  /** Un IntersectionObserver à la main : on dit quelle ligne entre dans la marge, et quand. */
+  class FakeObserver {
+    static all: FakeObserver[] = [];
+    target: Element | null = null;
+    constructor(
+      private readonly callback: IntersectionObserverCallback,
+      readonly init?: IntersectionObserverInit
+    ) {
+      FakeObserver.all.push(this);
+    }
+    observe(element: Element) {
+      this.target = element;
+    }
+    disconnect() {}
+    unobserve() {}
+    takeRecords() {
+      return [];
+    }
+    intersect() {
+      this.callback(
+        [{ isIntersecting: true, target: this.target } as unknown as IntersectionObserverEntry],
+        this as unknown as IntersectionObserver
+      );
+    }
+  }
+
+  beforeEach(() => {
+    FakeObserver.all = [];
+    Object.defineProperty(globalThis, 'IntersectionObserver', {
+      value: FakeObserver,
+      configurable: true,
+      writable: true,
+    });
+  });
+  afterEach(() => {
+    delete (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
+  });
+
+  const observerOf = (name: string) =>
+    FakeObserver.all.find((o) => o.target === rowOf(name)) as FakeObserver;
+  const analysesRequested = () => requests.filter((r) => r.url === '/analyses').map((r) => r.params?.project_id);
+
+  it('makes no analyses request for an off-screen row until it intersects', async () => {
+    projects = [study('p1', 'Skin Study'), study('p2', 'Liver atlas')];
+    renderHome();
+    await studiesTable();
+    // Les statistiques, elles, arrivent pour toutes les lignes : ce sont celles du tableau de bord.
+    await waitFor(() => expect(requests.filter((r) => /dashboard-stats$/.test(r.url))).toHaveLength(2));
+
+    expect(analysesRequested()).toEqual([]);
+    // Chaque ligne est observée, avec la marge des autres tables (une ligne est prête avant d'être vue).
+    expect(FakeObserver.all.map((o) => o.init?.rootMargin)).toEqual([NEAR_VIEWPORT_MARGIN, NEAR_VIEWPORT_MARGIN]);
+
+    // La première est à l'écran : l'observateur la signale dès sa première passe.
+    act(() => observerOf('Skin Study').intersect());
+    await waitFor(() => expect(analysesRequested()).toEqual(['p1']));
+
+    // L'autre attend d'approcher.
+    expect(analysesRequested()).not.toContain('p2');
+    act(() => observerOf('Liver atlas').intersect());
+    await waitFor(() => expect(analysesRequested().sort()).toEqual(['p1', 'p2']));
+  });
+
+  it('reads Computing from a row only once its analyses are loaded', async () => {
+    projects = [study('p1', 'Skin Study')];
+    stats = { p1: { total_datasets: 0, datasets_ready: 0, total_comparisons: 0 } };
+    analyses = { p1: [analysis('a1', 'p1', SelfServiceAnalysisStatus.RUNNING)] };
+    renderHome();
+    await studiesTable();
+    await waitFor(() => expect(within(rowOf('Skin Study')).getByText('No results yet')).toBeInTheDocument());
+
+    act(() => observerOf('Skin Study').intersect());
+
+    await waitFor(() => expect(within(rowOf('Skin Study')).getByText('Computing')).toBeInTheDocument());
+    expect(within(screen.getByRole('region', { name: 'Computing now' })).getByText('1 analysis in progress')).toBeInTheDocument();
+  });
+
+  it('observes the rows of the filtered table, not the ones the search removed', async () => {
+    projects = [study('p1', 'Skin Study'), study('p2', 'Liver atlas')];
+    renderHome();
+    await studiesTable();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search studies' }), { target: { value: 'liver' } });
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Skin Study' })).not.toBeInTheDocument());
+    // La table passe par un squelette le temps de la recherche : on attend que la ligne soit revenue.
+    await waitFor(() => expect(within(screen.getByRole('table')).getByRole('link', { name: 'Liver atlas' })).toBeInTheDocument());
+
+    act(() => observerOf('Liver atlas').intersect());
+    await waitFor(() => expect(analysesRequested()).toEqual(['p2']));
+  });
+});
+
+describe('HomePage — staying up to date', () => {
+  const statsCalls = (id?: string) =>
+    requests.filter((r) => (id ? r.url === `/projects/${id}/dashboard-stats` : /dashboard-stats$/.test(r.url))).length;
+  const listCalls = () => requests.filter((r) => r.url === '/projects/').length;
+  const analysesCalls = () => requests.filter((r) => r.url === '/analyses').length;
+
+  describe('on return, with the app’s own client (nothing refetches on mount by default)', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it('asks again for what has gone stale', async () => {
+      projects = [study('p1', 'Skin Study')];
+      stats = { p1: { total_comparisons: 1 } };
+      const client = appClient();
+      const first = renderHome(client);
+      await studiesTable();
+      await waitFor(() => expect(within(rowOf('Skin Study')).getByText('1')).toBeInTheDocument());
+      first.unmount();
+      expect([listCalls(), statsCalls('p1'), analysesCalls()]).toEqual([1, 1, 1]);
+
+      // Le temps passe (plus que la fraîcheur de la liste, 2 min) et l'étude a livré des résultats.
+      const later = Date.now() + 3 * 60 * 1000;
+      jest.spyOn(Date, 'now').mockReturnValue(later);
+      stats = { p1: { total_comparisons: 5 } };
+      renderHome(client);
+      await studiesTable();
+
+      await waitFor(() => expect(within(rowOf('Skin Study')).getByText('5')).toBeInTheDocument());
+      expect([listCalls(), statsCalls('p1'), analysesCalls()]).toEqual([2, 2, 2]);
+    });
+
+    it('does not ask again for what is still fresh', async () => {
+      projects = [study('p1', 'Skin Study')];
+      const client = appClient();
+      const first = renderHome(client);
+      await studiesTable();
+      await waitFor(() => expect(within(rowOf('Skin Study')).getByText('Ready')).toBeInTheDocument());
+      first.unmount();
+
+      renderHome(client);
+      await studiesTable();
+      expect(within(rowOf('Skin Study')).getByText('Ready')).toBeInTheDocument();
+      expect([listCalls(), statsCalls('p1'), analysesCalls()]).toEqual([1, 1, 1]);
+    });
+  });
+
+  describe('while something computes (every 15 s)', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => {
+      jest.useRealTimers();
+      jest.restoreAllMocks();
+    });
+
+    /** Fait passer le temps, et laisse les demandes et les rendus qui en découlent s'achever. */
+    const elapse = async (ms: number) => {
+      await act(async () => {
+        jest.advanceTimersByTime(ms);
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+    };
+
+    it('polls the studies and the statistics of the studies that compute, and shows the result', async () => {
+      projects = [study('p1', 'Skin Study'), study('p2', 'Liver atlas')];
+      stats = { p1: { datasets_processing: 1, total_comparisons: 0 } };
+      renderHome(appClient());
+      await studiesTable();
+      await waitFor(() => expect(within(rowOf('Skin Study')).getByText('Computing')).toBeInTheDocument());
+      const before = { list: listCalls(), p1: statsCalls('p1'), p2: statsCalls('p2') };
+
+      await elapse(14_000);
+      expect(statsCalls('p1')).toBe(before.p1);
+
+      stats = { p1: { datasets_processing: 0, total_comparisons: 3 } };
+      await elapse(1_000);
+      await waitFor(() => expect(within(rowOf('Skin Study')).getByText('Ready')).toBeInTheDocument());
+      expect(statsCalls('p1')).toBe(before.p1 + 1);
+      expect(listCalls()).toBe(before.list + 1);
+      // Une étude qui ne calcule pas n'est pas redemandée.
+      expect(statsCalls('p2')).toBe(before.p2);
+      // Et la ligne a pris le nouveau compte.
+      expect(within(rowOf('Skin Study')).getByText('3')).toBeInTheDocument();
+    });
+
+    it('stops polling once nothing computes any more', async () => {
+      projects = [study('p1', 'Skin Study')];
+      stats = { p1: { datasets_processing: 1 } };
+      renderHome(appClient());
+      await studiesTable();
+      await waitFor(() => expect(within(rowOf('Skin Study')).getByText('Computing')).toBeInTheDocument());
+
+      stats = { p1: { datasets_processing: 0 } };
+      await elapse(15_000);
+      await waitFor(() => expect(within(rowOf('Skin Study')).getByText('Ready')).toBeInTheDocument());
+      const settled = { list: listCalls(), p1: statsCalls('p1') };
+
+      await elapse(60_000);
+      expect([listCalls(), statsCalls('p1')]).toEqual([settled.list, settled.p1]);
+    });
+
+    it('does not poll when no study computes', async () => {
+      projects = [study('p1', 'Skin Study'), study('p2', 'Liver atlas')];
+      renderHome(appClient());
+      await studiesTable();
+      await waitFor(() => expect(within(rowOf('Skin Study')).getByText('Ready')).toBeInTheDocument());
+      const before = requests.length;
+
+      await elapse(60_000);
+
+      expect(requests.length).toBe(before);
+    });
+
+    it('polls the analyses of a running study every 15 s, not every 5', async () => {
+      projects = [study('p1', 'Skin Study')];
+      stats = { p1: { total_datasets: 0, datasets_ready: 0, total_comparisons: 0 } };
+      analyses = { p1: [analysis('a1', 'p1', SelfServiceAnalysisStatus.RUNNING)] };
+      renderHome(appClient());
+      await studiesTable();
+      await waitFor(() => expect(within(rowOf('Skin Study')).getByText('Computing')).toBeInTheDocument());
+      const before = analysesCalls();
+
+      await elapse(14_000);
+      expect(analysesCalls()).toBe(before);
+      await elapse(1_000);
+      await waitFor(() => expect(analysesCalls()).toBe(before + 1));
+    });
+
+    it('asks for the statistics once more when an analysis finishes, so the results show', async () => {
+      projects = [study('p1', 'Skin Study')];
+      // Les résultats n'existent qu'à partir de la TROISIÈME demande : la première est celle de la montée,
+      // la deuxième celle de la relance qui tombe en même temps que l'analyse finit (elle ne voit rien
+      // encore), la troisième celle que la fin de l'analyse provoque. Sans elle, la relance de l'étude
+      // s'arrête avec l'analyse et la table garderait le compte d'avant.
+      let served = 0;
+      stats = {
+        p1: () =>
+          ++served < 3
+            ? { total_datasets: 0, datasets_ready: 0, total_comparisons: 0 }
+            : { total_comparisons: 4 },
+      };
+      analyses = { p1: [analysis('a1', 'p1', SelfServiceAnalysisStatus.RUNNING)] };
+      renderHome(appClient());
+      await studiesTable();
+      await waitFor(() => expect(within(rowOf('Skin Study')).getByText('Computing')).toBeInTheDocument());
+      expect(served).toBe(1);
+
+      analyses = { p1: [analysis('a1', 'p1', SelfServiceAnalysisStatus.DONE)] };
+      await elapse(15_000);
+
+      await waitFor(() => expect(within(rowOf('Skin Study')).getByText('Ready')).toBeInTheDocument());
+      expect(within(rowOf('Skin Study')).getByText('4')).toBeInTheDocument();
+      expect(served).toBe(3);
+    });
   });
 });
 

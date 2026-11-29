@@ -17,7 +17,14 @@ const isActive = (status: SelfServiceAnalysisStatus) =>
 // useAnalyses — list all analyses for a project (auto-polls when active)
 // ---------------------------------------------------------------------------
 
-export function useAnalyses(projectId: string, enabled = true) {
+export interface UseAnalysesOptions {
+  /** Le client de l'application ne redemande rien à la montée ; l'accueil le demande ici. */
+  refetchOnMount?: boolean;
+  /** Le pas de relance tant qu'une analyse est en file ou en cours (défaut : 5 s). */
+  pollMs?: number;
+}
+
+export function useAnalyses(projectId: string, enabled = true, options: UseAnalysesOptions = {}) {
   return useQuery<SelfServiceAnalysisListResponse>({
     queryKey: ['analyses', projectId],
     queryFn: async () => {
@@ -33,8 +40,9 @@ export function useAnalyses(projectId: string, enabled = true) {
       const data = query.state.data;
       if (!data) return false;
       const hasActive = data.items.some((a) => isActive(a.status));
-      return hasActive ? POLL_INTERVAL : false;
+      return hasActive ? (options.pollMs ?? POLL_INTERVAL) : false;
     },
+    ...(options.refetchOnMount !== undefined ? { refetchOnMount: options.refetchOnMount } : {}),
   });
 }
 
