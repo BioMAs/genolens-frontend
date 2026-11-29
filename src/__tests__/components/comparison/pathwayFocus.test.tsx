@@ -10,8 +10,7 @@
  * Explore" — which the user asks for. Tier 3 is passive: a selection made in Explore becomes
  * legible in the enrichment table without anyone going anywhere.
  */
-import { act, renderHook, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { act, renderHook } from '@testing-library/react';
 import React from 'react';
 import {
   ComparisonSelectionProvider,
@@ -19,7 +18,6 @@ import {
   useFocusedTerm,
   useSelection,
 } from '@/contexts/ComparisonSelectionContext';
-import PathwayFocusBar from '@/components/comparison/comprendre/PathwayFocusBar';
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <ComparisonSelectionProvider>{children}</ComparisonSelectionProvider>
@@ -102,84 +100,6 @@ describe('tier 1 — focusing a pathway', () => {
 
     act(() => result.current.actions.focusTerm({ ...TERM }));
     expect(result.current.term).toBe(before);
-  });
-});
-
-describe('the focus bar', () => {
-  function Harness({ onShow }: { onShow: (genes: string[], label: string) => void }) {
-    const { focusTerm } = useComparisonActions();
-    return (
-      <>
-        <button type="button" onClick={() => focusTerm(TERM)}>
-          focus
-        </button>
-        <PathwayFocusBar onShowInExplorer={onShow} />
-      </>
-    );
-  }
-
-  const renderBar = (onShow = jest.fn()) => {
-    render(
-      <ComparisonSelectionProvider>
-        <Harness onShow={onShow} />
-      </ComparisonSelectionProvider>
-    );
-    return onShow;
-  };
-
-  it('shows nothing at all until a pathway is focused', () => {
-    renderBar();
-    expect(screen.queryByTestId('pathway-focus-bar')).toBeNull();
-  });
-
-  it('names the pathway and counts its genes', async () => {
-    renderBar();
-    await userEvent.click(screen.getByRole('button', { name: 'focus' }));
-
-    expect(screen.getByTestId('pathway-focus-bar')).toHaveTextContent('Apoptotic process');
-    expect(screen.getByText('3 genes')).toBeInTheDocument();
-  });
-
-  // Tier 2: the only crossing between screens, and the user has to ask for it.
-  it('hands the genes over only when asked', async () => {
-    const onShow = renderBar();
-    await userEvent.click(screen.getByRole('button', { name: 'focus' }));
-
-    expect(onShow).not.toHaveBeenCalled();
-
-    await userEvent.click(screen.getByRole('button', { name: /Show these 3 genes in Explore/ }));
-
-    expect(onShow).toHaveBeenCalledWith(TERM.genes, TERM.name);
-  });
-
-  it('can be dismissed', async () => {
-    renderBar();
-    await userEvent.click(screen.getByRole('button', { name: 'focus' }));
-    await userEvent.click(screen.getByRole('button', { name: /Stop looking through/ }));
-
-    expect(screen.queryByTestId('pathway-focus-bar')).toBeNull();
-  });
-
-  it('offers no hand-over for a pathway with no genes', async () => {
-    function Empty() {
-      const { focusTerm } = useComparisonActions();
-      return (
-        <>
-          <button type="button" onClick={() => focusTerm({ ...TERM, genes: [] })}>
-            focus
-          </button>
-          <PathwayFocusBar onShowInExplorer={jest.fn()} />
-        </>
-      );
-    }
-    render(
-      <ComparisonSelectionProvider>
-        <Empty />
-      </ComparisonSelectionProvider>
-    );
-    await userEvent.click(screen.getByRole('button', { name: 'focus' }));
-
-    expect(screen.queryByText(/Show these/)).toBeNull();
   });
 });
 

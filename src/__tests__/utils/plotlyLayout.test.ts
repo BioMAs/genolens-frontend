@@ -1,10 +1,9 @@
 import {
-  buildPlotlyConfig,
   buildPlotlyLayout,
   mergePlotlyLayout,
   withDemoImageExport,
 } from '@/utils/plotlyLayout';
-import type { ModeBarButton } from 'plotly.js';
+import type { Config, ModeBarButton } from 'plotly.js';
 import type { ChartTheme } from '@/utils/chartTheme';
 import { getPalette } from '@/utils/chartPalettes';
 
@@ -73,9 +72,9 @@ describe('buildPlotlyLayout', () => {
 
 describe('mergePlotlyLayout — mise en page arbitraire', () => {
   /**
-   * L'implémentation actuelle de chat/PlotlyFigure fait `{...défauts, ...layout}` :
-   * la spec entrante écrase TOUT. Sans conséquence tant qu'il n'y a pas de
-   * défauts de thème ; fatale dès que cette fabrique est branchée.
+   * L'ancienne chat/PlotlyFigure (retirée) faisait `{...défauts, ...layout}` :
+   * la spec entrante écrasait TOUT. Sans conséquence tant qu'il n'y avait pas de
+   * défauts de thème ; fatale dès que cette fabrique serait branchée.
    */
   const HOSTILE = {
     paper_bgcolor: 'white',
@@ -193,7 +192,13 @@ describe('withDemoImageExport — export image d’un compte demo', () => {
    * canvas passe par `Plotly.toImage`, que jsdom ne peut pas executer ; ce qui
    * se verifie ici est la configuration produite.
    */
-  const base = buildPlotlyConfig({ filename: 'volcano_A_vs_B' });
+  const base: Partial<Config> = {
+    displayModeBar: true,
+    displaylogo: false,
+    responsive: true,
+    modeBarButtonsToRemove: ['select2d', 'lasso2d'],
+    toImageButtonOptions: { format: 'png', filename: 'volcano_A_vs_B', height: 600, width: 900, scale: 2 },
+  };
 
   it('rend la configuration INCHANGEE hors compte demo — meme reference', () => {
     expect(withDemoImageExport(base, false, 'volcano')).toBe(base);

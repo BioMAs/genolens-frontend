@@ -7,7 +7,6 @@ import {
   useCancelAnalysis,
 } from '@/hooks/useAnalyses';
 import CancelAnalysisButton from '@/components/analyses/CancelAnalysisButton';
-import AnalysisStatusCard from '@/components/analyses/AnalysisStatusCard';
 import { SelfServiceAnalysis, SelfServiceAnalysisStatus } from '@/types';
 
 jest.mock('@/utils/api', () => ({
@@ -145,25 +144,5 @@ describe('CancelAnalysisButton', () => {
       'Could not cancel the analysis. Please try again.',
     );
     expect(screen.getByRole('button', { name: /^cancel$/i })).toBeEnabled();
-  });
-});
-
-describe('AnalysisStatusCard', () => {
-  beforeEach(() => jest.clearAllMocks());
-
-  it('cancels a running analysis instead of deleting it', async () => {
-    const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
-    mockedApi.post.mockResolvedValue({
-      data: makeAnalysis({ status: SelfServiceAnalysisStatus.CANCELLED }),
-    });
-    render(<AnalysisStatusCard analysis={makeAnalysis()} projectId="p-1" />, {
-      wrapper: withClient(makeClient()),
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /cancel/i }));
-
-    await waitFor(() => expect(mockedApi.post).toHaveBeenCalledWith('/analyses/a-1/cancel'));
-    expect(mockedApi.delete).not.toHaveBeenCalled();
-    confirmSpy.mockRestore();
   });
 });

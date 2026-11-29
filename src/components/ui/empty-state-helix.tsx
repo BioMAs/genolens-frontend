@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { cn } from '@/lib/cn';
-import { computeFrame, layoutFor } from '@/components/dashboard/helix/helixGeometry';
+import { computeFrame, layoutFor } from '@/components/ui/helixGeometry';
 
 export interface EmptyStateHelixProps
   extends Omit<React.HTMLAttributes<HTMLDivElement>, 'title'> {
@@ -10,7 +10,7 @@ export interface EmptyStateHelixProps
 }
 
 /**
- * Le glyphe : la meme helice que celle du dashboard, en miniature et figee.
+ * Le glyphe : une helice de donnees, en miniature et figee.
  *
  * L'ancien dessin etait deux courbes de Bezier croisees et cinq traits
  * horizontaux — une echelle tordue plutot qu'une helice : pas de profondeur,

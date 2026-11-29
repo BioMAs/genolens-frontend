@@ -1,5 +1,5 @@
 /**
- * Checks behind the wizard's "Data Validation & QC" step.
+ * Checks behind the new analysis page's data check (`DataCheck`).
  *
  * Per-sample metrics come from the count matrix's dataset_metadata (written at
  * upload by the backend's compute_count_matrix_qc); cross-file checks compare the
@@ -8,7 +8,7 @@
  * the pipeline will drop, skip or fail on something.
  */
 
-// Wizard defaults for the pipeline's per-sample QC filter (StepAnalysisSettings).
+// The defaults of the pipeline's per-sample QC filter (`DEFAULT_DESEQ2_PARAMS`).
 export const MIN_READS_PER_SAMPLE = 100_000;
 export const MIN_DETECTED_GENES_PER_SAMPLE = 500;
 export const MIN_TOTAL_SAMPLES = 4;
@@ -112,7 +112,8 @@ function lowSampleIssue(
       detail:
         `${listSamples(names)}. With the default settings the pipeline removes ` +
         `${plural(low.length, 'this sample', 'these samples')} before the analysis. ` +
-        `Check the library, or lower "${setting}" (Advanced mode) in the next step if this depth is expected.`,
+        `Check the library, or lower "${setting}" under Method settings in the Comparisons block ` +
+        `if this depth is expected.`,
       blocking: false,
     };
   }
@@ -122,7 +123,8 @@ function lowSampleIssue(
       title: `At least one sample has fewer than ${fmt(threshold)} ${what}`,
       detail:
         `Lowest value: ${fmt(min)}. With the default settings the pipeline removes such samples ` +
-        `before the analysis. Check the library, or lower "${setting}" (Advanced mode) in the next step.`,
+        `before the analysis. Check the library, or lower "${setting}" under Method settings in the ` +
+        `Comparisons block.`,
       blocking: false,
     };
   }
@@ -198,7 +200,7 @@ export function buildValidationReport({
       title: `The "${conditionColumn}" column is not in the sample sheet`,
       detail:
         `Your comparisons were built on the "${conditionColumn}" column, and the analysis stops ` +
-        `if the sample sheet does not have it. ${header} Go back and build the comparisons again ` +
+        `if the sample sheet does not have it. ${header} Build the comparisons again ` +
         `on the current sample sheet.`,
       blocking: false,
     });
@@ -209,7 +211,7 @@ export function buildValidationReport({
       detail:
         `With an uploaded contrast file, the pipeline looks for a column named condition, ` +
         `group, groupe, treatment or genotype (any case) and stops without one. ${header} ` +
-        `Go back and build the comparisons in the wizard on the column holding the ` +
+        `Build the comparisons in the Comparisons block on the column holding the ` +
         `experimental groups, or rename that column and upload the sheet again.`,
       blocking: false,
     });

@@ -7,7 +7,6 @@ import { Settings, Play, Loader2, AlertCircle, Search, ChevronUp } from 'lucide-
 import { PlotData } from 'plotly.js';
 import ColorblindToggle from '@/components/ui/ColorblindToggle';
 import { useChartScales } from '@/utils/chartTheme';
-import AIChartAssistant from '@/components/AIChartAssistant';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
   ReferenceLine, ResponsiveContainer
@@ -21,9 +20,7 @@ import { useIsDemoAccount } from '@/hooks/useIsDemoAccount';
 const Plot = dynamic(() => import('react-plotly.js'), { ssr: false });
 
 interface ClusteringAnalysisProps {
-  projectId: string;
   datasetId: string;
-  datasetName: string;
 }
 
 interface ClusteringParams {
@@ -76,7 +73,7 @@ function getApiErrorMessage(error: unknown, fallback: string): string {
   return (error as ApiError).response?.data?.detail ?? fallback;
 }
 
-export default function ClusteringAnalysis({ projectId, datasetId, datasetName }: ClusteringAnalysisProps) {
+export default function ClusteringAnalysis({ datasetId }: ClusteringAnalysisProps) {
   const palette = useChartPalette();
   const chartTheme = useChartTheme();
   const isDemo = useIsDemoAccount();
@@ -295,23 +292,6 @@ export default function ClusteringAnalysis({ projectId, datasetId, datasetName }
             </label>
 
             <ColorblindToggle />
-
-            <AIChartAssistant
-              datasetId={datasetId}
-              chartType="heatmap"
-              contextKey="heatmap-default"
-              context={{
-                project_id: projectId,
-                dataset_name: datasetName,
-                n_genes: result?.row_labels?.length ?? 0,
-                n_samples: result?.col_labels?.length ?? 0,
-                n_clusters: params.n_clusters ?? null,
-                top_varying_genes: (result?.row_labels ?? []).slice(0, 5),
-                sample_groups: result?.col_labels ?? [],
-                method: params.method,
-              }}
-              label="Heatmap"
-            />
 
         </div>
       </div>

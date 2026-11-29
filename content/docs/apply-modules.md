@@ -1,13 +1,15 @@
 ---
 title: Signature score, drug targets and CosmOmics
-description: The Apply screen turns a comparison into scores, therapeutic targets and pathway evidence for cosmetic claims.
+description: The Applications part of a comparison turns it into scores, therapeutic targets and pathway evidence for cosmetic claims.
 category: enrichment
 order: 50
 ---
 
 # Signature score, drug targets and CosmOmics
 
-The **Apply** screen of a comparison holds modules that turn a result into something actionable. Each belongs to an **add-on** that an administrator enables on your account. When an add-on is not enabled, the module shows what it does and a button to request access.
+The **Applications** part of a comparison, question 5 (*What can you apply it to?*), holds three modules that turn a result into something actionable: **Drug targets**, **Skin claims** and **Signature score**. Each belongs to an **add-on** that an administrator enables on your account. When an add-on is not enabled, the module is neither computed nor shown. A locked block takes its place, says which module is missing and offers **Ask for access**.
+
+The answer to question 5, at the top of the page, names the skin claims that are supported: a coherence of 0.5 or more, with at least one sub-group for the claim.
 
 ## Signature score
 
@@ -15,7 +17,9 @@ The **Apply** screen of a comparison holds modules that turn a result into somet
 
 A *signature* is a set of genes that together mark a state: a cell type, a pathway, a response published in a paper. The signature score measures how strongly each of your samples expresses that set.
 
-1. Choose one of the project's gene lists with **Select a gene list…**, or paste genes.
+Click **Score samples**, beside *Signature score*, to open the view.
+
+1. Choose one of the study's gene lists with **Select a gene list…**, or paste genes.
 2. Choose a method:
    - **Mean z-score (recommended)**: averages the standardised expression of the genes. Simple and easy to read.
    - **Mean rank (AUCell-like)**: based on the rank of the genes within each sample. It is less sensitive to a few very highly expressed genes.
@@ -23,26 +27,30 @@ A *signature* is a set of genes that together mark a state: a cell type, a pathw
 
 You get one score per sample, grouped by condition. A signature that scores higher in the treated samples indicates that its state is induced by the treatment.
 
-> **Tip:** save gene sets you want to score from the volcano plot with **Save list**, or create them in **Gene lists** (see [Bookmarks and gene lists](/docs/bookmarks-and-gene-lists)).
+To score a process, open its sheet (click its bar in question 3) and click **Select these genes**. Close the volcano that opens, then click **Score samples**: the list starts from that process.
+
+> **Tip:** save gene sets you want to score with **Save list** in the selection card of the volcano view, or create them under **Saved genes** → **Gene lists** on the study page (see [Bookmarks and gene lists](/docs/bookmarks-and-gene-lists)).
 
 ## Drug targets
 
 > Requires the **Drug Discovery** add-on.
 
-This module matches the genes of your comparison against a ranking of therapeutic targets built from public evidence.
+This module matches the genes of your comparison against a ranking of therapeutic targets built from public evidence. Click **Rank targets**, beside *Drug targets*, to open it.
 
 1. Set the filters: **Max adjusted p-value**, **Min |log2FC|**, **Directions** (up, down or both) and **Max genes per arm**.
 2. Click **Run against the ranking**.
 
 **Hits** lists your genes that are ranked targets, with their score. **Report** details the evidence and its sources.
 
-The full ranking can also be browsed on its own, by indication and weighting profile (*Oncology*, *First-in-class*, *Fast-follower*, *Safety first*), from the [Drug Discovery page](/tools/drug-discovery).
+The full ranking can also be browsed on its own, by indication and weighting profile (*Oncology*, *First-in-class*, *Fast-follower*, *Safety first*), from the [Drug Discovery page](/tools/drug-discovery). Press **⌘K** and choose *Drug discovery* under **Tools** to open it.
 
 ## CosmOmics
 
 > Requires the **Skin claims** (cosmetics) add-on.
 
 For skin studies, the CosmOmics **pathway nova** shows which pathways go for or against each cosmetic claim. It reads the enrichment already computed for the comparison; it does not compute anything new, and it does not prove a claim.
+
+On the page, **Skin claims** shows the nova, the list of claims and the card of the claim you pick. **Evidence table** opens the full view, which adds the table of evidence, the claims not evaluated, **How this was computed**, the export and the AI reading.
 
 ### Reading the nova
 
@@ -66,4 +74,4 @@ The nova exports as SVG or PNG with its legend, the claims not evaluated, how ma
 
 An AI reading of the nova is written **only when you ask for it**, and the first time in a visit the panel says what is sent before anything leaves: the names of the claims and of their pathway sub-groups, their direction and side, the counts and the p-values. The comparison name, gene lists and raw data are not sent. The text carries the label *AI-generated text (model …, generated …)*. A saved reading is shown without calling the model; when the results it was written from have changed (another threshold, referential or enrichment), it is marked **out of date** and can be regenerated. It requires a plan with AI access, and each new reading uses one AI request.
 
-Without the add-on, the module appears as a locked card with a request-access action.
+Without the add-on, **Skin claims** shows a locked block with **Ask for access**.

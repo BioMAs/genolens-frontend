@@ -21,19 +21,21 @@ It can detect a pathway in which fifty genes each rise by 20%, which ORA would m
 
 ## Running GSEA
 
-On the comparison's **Understand** screen, choose **GSEA (ranked)**.
+On a comparison's reading page, under question 3 (*Which processes move?*), click **GSEA**. The **GSEA** view opens with a **Settings** button and a **Run GSEA** button. Without the Scientific tools add-on, the button carries a lock, and the view says *GSEA needs the scientific module* and offers **Ask for access**.
+
+Under **Settings**:
 
 | Setting | Options | Default | Advice |
 |---|---|---|---|
-| **Gene sets** | GO BP, GO MF, GO CC, KEGG, Reactome, Hallmark, Custom (this project) | GO BP | Hallmark gives a quick, readable overview. |
-| **Ranking** | Signed P-value, Log2 Fold Change, Signal to Noise | Signed P-value (recommended) | Signed p-value combines the direction and the strength of the evidence. |
-| **Min / max size** | — | 15 / 500 genes | Excludes gene sets too small to be reliable or too broad to be informative. |
+| **Gene Set Database** | GO BP, GO MF, GO CC, KEGG, Reactome, Hallmark, Custom (this project) | GO BP | Hallmark gives a quick, readable overview. |
+| **Ranking Metric** | Signed P-value, Log2 Fold Change, Signal to Noise | Signed P-value (recommended) | Signed p-value combines the direction and the strength of the evidence. |
+| **Min Gene Set Size** / **Max Gene Set Size** | — | 15 / 500 genes | Excludes gene sets too small to be reliable or too broad to be informative. |
 | **Permutations** | 100 to 10,000 | 1,000 | More permutations give more precise p-values but take longer. |
-| **FDR** | 0.05 to 0.50 | 0.25 | 0.25 is the standard GSEA cut-off for exploration. |
+| **FDR Threshold** | 0.05 to 0.50 | 0.25 | 0.25 is the standard GSEA cut-off for exploration. |
 
 Click **Run GSEA**. The computation runs in the background and can take several minutes. You can keep working meanwhile.
 
-**Custom (this project)** tests the gene sets you created for the project (**Custom gene sets** in the project menu, Scientific tools add-on). Use it to check a published signature in your own data.
+**Custom (this project)** tests the gene sets you created for the study (**Custom gene sets**, under **Saved genes** on the study page; Scientific tools add-on). Use it to check a published signature in your own data.
 
 ## Reading the results
 

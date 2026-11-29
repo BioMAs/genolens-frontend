@@ -17,7 +17,6 @@ import { Dataset } from '@/types';
 import { useChartPalette } from '@/utils/chartTheme';
 import ColorblindToggle from '@/components/ui/ColorblindToggle';
 import ChartCard, { type ChartState } from '@/components/charts/ChartCard';
-import AIChartAssistant from '@/components/AIChartAssistant';
 import { CHART_AXIS, CHART_GRID } from '@/components/charts/rechartsDefaults';
 
 interface UMAPPlotProps {
@@ -187,18 +186,6 @@ export default function UMAPPlot({ dataset, metadataDataset }: UMAPPlotProps) {
             </select>
           )}
           <ColorblindToggle />
-          <AIChartAssistant
-            datasetId={dataset.id}
-            chartType="umap"
-            contextKey="umap-default"
-            context={{
-              n_samples: nSamples,
-              n_clusters: Array.from(new Set(plotData.map((d) => d.cluster ?? 0))).length,
-              cluster_sizes: [],
-              sample_groups: Array.from(new Set(plotData.map((d) => d.category ?? 'Unknown'))),
-            }}
-            label="UMAP"
-          />
         </>
       }
     >

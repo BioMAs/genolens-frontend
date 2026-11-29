@@ -7,7 +7,7 @@ order: 30
 
 # Planning your experiment (power analysis)
 
-The number of biological replicates decides what a differential expression study can detect, far more than sequencing depth. The **Power Analysis** tool (**Tools → Power Analysis**) helps you choose that number before you sequence, or judge what an existing design can detect.
+The number of biological replicates decides what a differential expression study can detect, far more than sequencing depth. The **Power Analysis** tool (press **⌘K** and choose *Power analysis* under **Tools**) helps you choose that number before you sequence, or judge what an existing design can detect.
 
 The tool runs entirely in your browser, does not use your quota and is available on every plan.
 

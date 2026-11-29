@@ -3,7 +3,6 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import React from 'react';
 
 import { invalidateUserProfile, useUserProfile } from '@/hooks/useUserProfile';
-import { useDrugDiscoveryModule, useScientificModule } from '@/hooks/useAddOnModules';
 
 jest.mock('@/utils/api', () => ({
   __esModule: true,
@@ -27,25 +26,6 @@ describe('useUserProfile', () => {
     const { result } = renderHook(() => useUserProfile(), { wrapper });
     await waitFor(() => expect(result.current.data?.subscription_plan).toBe('TEAM'));
     expect(mockedApi.get).toHaveBeenCalledWith('/users/me');
-  });
-
-  it("partage sa requête avec les modules add-on, qui lisaient l'ancienne clé ['user','me']", async () => {
-    mockedApi.get.mockClear();
-    mockedApi.get.mockResolvedValue({
-      data: { id: 'u1', role: 'USER', subscription_plan: 'TEAM', has_scientific_module: true },
-    });
-    const { result } = renderHook(
-      () => ({
-        profile: useUserProfile(),
-        scientific: useScientificModule(),
-        drugDiscovery: useDrugDiscoveryModule(),
-      }),
-      { wrapper },
-    );
-    await waitFor(() => expect(result.current.scientific.loaded).toBe(true));
-    expect(result.current.scientific.unlocked).toBe(true);
-    expect(result.current.drugDiscovery.unlocked).toBe(false);
-    expect(mockedApi.get).toHaveBeenCalledTimes(1);
   });
 
   it("n'interroge pas /users/me tant que enabled vaut false (page publique, visiteur anonyme)", async () => {

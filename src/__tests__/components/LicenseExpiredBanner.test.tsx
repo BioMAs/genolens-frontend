@@ -5,8 +5,8 @@
  * il recouvrait la barre du haut des qu'elle y est collee — la marque, la
  * navigation et le menu du compte disparaissaient sous un bandeau rouge. Il est
  * maintenant dans le flux, `sticky` SOUS la barre : toujours visible, jamais par
- * dessus elle, et toujours sous la palette de commandes et les dialogues
- * (z-[10000]).
+ * dessus elle, et toujours sous les dialogues (z-[10000]) et la palette de
+ * commandes (z-[10003]).
  */
 import { render, screen } from '@testing-library/react';
 
@@ -37,7 +37,7 @@ describe('LicenseExpiredBanner', () => {
     expect(banner.className).toContain('top-[var(--topbar-height)]');
   });
 
-  it('stacks below the top bar (z-40) and far below the palette and dialogs (z-10000)', () => {
+  it('stacks below the top bar (z-40) and far below the dialogs (z-10000) and the palette (z-10003)', () => {
     render(<LicenseExpiredBanner />);
     const banner = screen.getByRole('alert');
 

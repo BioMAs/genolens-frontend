@@ -78,7 +78,7 @@ describe('le registre des visites ne cite que des ancres rendues', () => {
     expect(REACHABLE.has('src/components/shell/TopNav.tsx')).toBe(true);
     expect(REACHABLE.has('src/components/study/StudyPage.tsx')).toBe(true);
     // Un composant que plus aucune route n'importe n'est pas rendu.
-    expect(REACHABLE.has('src/components/project/ProjectNav.tsx')).toBe(false);
+    expect(REACHABLE.has('src/components/projects/ProjectsView.tsx')).toBe(false);
     expect(SOURCES.length).toBeGreaterThan(300);
   });
 

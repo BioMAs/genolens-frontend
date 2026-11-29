@@ -9,7 +9,6 @@
 import {
   acceptInvite,
   apiBaseUrl,
-  authedFetch,
   authPost,
   confirmMfaSetup,
   forgotPassword,
@@ -316,101 +315,5 @@ describe('isSignedOut', () => {
     [0, undefined, false],
   ])('status %s with detail %j gives %s', (status, detail, expected) => {
     expect(isSignedOut(status, detail)).toBe(expected);
-  });
-});
-
-describe('authedFetch', () => {
-  const URL = 'http://api.example.test/chat';
-
-  it('sends the cookies and the client header on top of the caller headers', async () => {
-    fetchMock.mockResolvedValueOnce(new Response('ok', { status: 200 }));
-
-    await authedFetch(URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{"q":1}',
-    });
-
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe(URL);
-    expect(init).toMatchObject({ method: 'POST', credentials: 'include', body: '{"q":1}' });
-    const headers = new Headers(init.headers);
-    expect(headers.get('X-GenoLens-Client')).toBe('web');
-    expect(headers.get('Content-Type')).toBe('application/json');
-    expect(headers.has('Authorization')).toBe(false);
-  });
-
-  it('does not refresh a successful call', async () => {
-    fetchMock.mockResolvedValueOnce(new Response('ok', { status: 200 }));
-
-    expect((await authedFetch(URL)).status).toBe(200);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('refreshes then replays once', async () => {
-    fetchMock
-      .mockResolvedValueOnce(new Response('{"detail":"not_authenticated"}', { status: 401 })) // the call
-      .mockResolvedValueOnce(new Response('{}', { status: 200 })) // /refresh
-      .mockResolvedValueOnce(new Response('data: x\n\n', { status: 200 })); // replay
-
-    const response = await authedFetch(URL, { method: 'POST' });
-
-    expect(response.status).toBe(200);
-    expect(await response.text()).toBe('data: x\n\n');
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(fetchMock.mock.calls[1][0]).toBe(`${API}/auth/refresh`);
-    expect(fetchMock.mock.calls[2][0]).toBe(URL);
-    expect(fetchMock.mock.calls[2][1]).toMatchObject({ method: 'POST', credentials: 'include' });
-  });
-
-  it('treats the pre-launch 403 "Not authenticated" as signed out', async () => {
-    fetchMock
-      .mockResolvedValueOnce(json({ detail: 'Not authenticated' }, 403))
-      .mockResolvedValueOnce(json({ refreshed: true }))
-      .mockResolvedValueOnce(new Response('ok', { status: 200 }));
-
-    expect((await authedFetch(URL)).status).toBe(200);
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-  });
-
-  it.each([
-    ['csrf_header_missing', { detail: 'csrf_header_missing' }],
-    ['account_inactive', { detail: { error: 'account_inactive', status: 'suspended' } }],
-  ])('never refreshes on a 403 %s', async (_name, body) => {
-    fetchMock.mockResolvedValueOnce(json(body, 403));
-
-    const response = await authedFetch(URL, { method: 'POST' });
-
-    expect(response.status).toBe(403);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('hands back the original response, body intact, when the refresh is refused', async () => {
-    fetchMock
-      .mockResolvedValueOnce(new Response('{"detail":"invalid_token"}', { status: 401 }))
-      .mockResolvedValueOnce(new Response('{"detail":"invalid_refresh"}', { status: 401 }));
-
-    const response = await authedFetch(URL);
-
-    expect(response.status).toBe(401);
-    expect(await response.json()).toEqual({ detail: 'invalid_token' });
-    expect(fetchMock).toHaveBeenCalledTimes(2); // the call and the refresh, no replay
-  });
-
-  it('replays only once when the replay is refused too', async () => {
-    fetchMock
-      .mockResolvedValueOnce(new Response('{"detail":"invalid_token"}', { status: 401 }))
-      .mockResolvedValueOnce(json({ refreshed: true }))
-      .mockResolvedValueOnce(new Response('{"detail":"invalid_token"}', { status: 401 }));
-
-    expect((await authedFetch(URL)).status).toBe(401);
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-  });
-
-  it('lets a network error through to the caller', async () => {
-    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-
-    await expect(authedFetch(URL)).rejects.toThrow('Failed to fetch');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

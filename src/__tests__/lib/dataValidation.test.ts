@@ -70,7 +70,9 @@ describe('low reads per sample', () => {
     const issue = r.issues.find(i => i.id === 'low-reads')!;
     expect(issue.title).toBe('2 samples with fewer than 100,000 reads');
     expect(issue.detail).toContain('S2 (85,000), S4 (99,999)');
-    expect(issue.detail).toContain('"Min reads / sample" (Advanced mode)');
+    expect(issue.detail).toContain(
+      'lower "Min reads / sample" under Method settings in the Comparisons block',
+    );
     expect(issue.blocking).toBe(false);
   });
 
@@ -82,6 +84,21 @@ describe('low reads per sample', () => {
     const meta = matrix({ lib_sizes: undefined, min_lib_size: 5000 });
     const issue = report({ matrixMetadata: meta }).issues.find(i => i.id === 'low-reads')!;
     expect(issue.detail).toContain('5,000');
+    expect(issue.detail).toContain(
+      'lower "Min reads / sample" under Method settings in the Comparisons block',
+    );
+  });
+
+  // The data check lives on /new, which has no Advanced mode and no next step: the setting sits
+  // under "Method settings" in the Comparisons block. Both branches must say so.
+  it.each([
+    ['per-sample map', matrix({ lib_sizes: { S1: 2e7, S2: 85000, S3: 1.9e7, S4: 99999 } })],
+    ['min_lib_size fallback', matrix({ lib_sizes: undefined, min_lib_size: 5000 })],
+  ])('does not point to the removed wizard (%s)', (_branch, meta) => {
+    const issue = report({ matrixMetadata: meta }).issues.find(i => i.id === 'low-reads')!;
+    expect(issue.detail).not.toContain('Advanced mode');
+    expect(issue.detail).not.toContain('next step');
+    expect(issue.detail).toContain('Method settings');
   });
 });
 
@@ -94,6 +111,11 @@ describe('low detected genes per sample', () => {
     expect(issue.title).toBe('1 sample with fewer than 500 detected genes');
     expect(issue.detail).toContain('S2 (120)');
     expect(issue.detail).toContain('this sample');
+    expect(issue.detail).toContain(
+      'lower "Min genes / sample" under Method settings in the Comparisons block',
+    );
+    expect(issue.detail).not.toContain('Advanced mode');
+    expect(issue.detail).not.toContain('next step');
   });
 });
 
@@ -130,6 +152,9 @@ describe('sample sheet columns', () => {
   it('warns when no condition column is recognised (uploaded contrast file)', () => {
     const r = report(sheet(CLEAN_ROWS, ['sample', 'cohort']));
     expect(r.issues.map(i => i.id)).toEqual(['no-condition-column']);
+    // The advice points at the block of the one-page new analysis, not at a wizard that is gone.
+    expect(r.issues[0].detail).toContain('Build the comparisons in the Comparisons block');
+    expect(r.issues[0].detail).not.toMatch(/wizard/i);
   });
 
   it('recognises "groupe" and "name", like the pipeline', () => {

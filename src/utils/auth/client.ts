@@ -9,7 +9,6 @@ import {
   SESSION_HINT_COOKIE,
 } from './constants';
 import { LAST_READING_KEY } from '@/components/reading/lastReadingKey';
-import { SESSION_EXPIRED } from './messages';
 import { navigate } from './navigation';
 import { isPublicPath, loginPath } from './paths';
 
@@ -177,55 +176,15 @@ export function isSignedOut(status: number, detail: unknown): boolean {
   return status === 401 || (status === 403 && detail === 'Not authenticated');
 }
 
-/** `isSignedOut` for a `fetch` answer. A 403 is read from a clone: the caller can still read the body. */
-export async function isSignedOutResponse(response: Response): Promise<boolean> {
-  if (response.status === 401) return true;
-  if (response.status !== 403) return false;
-  const body = (await readJson(response.clone())) as { detail?: unknown } | null;
-  return isSignedOut(response.status, body?.detail);
-}
-
 /**
  * Sends a visitor whose session is over to the sign-in page, remembering where
  * they were (they come back to it afterwards). A public page has nothing to be
- * sent back from, so it stays put. The axios instance does the same for its own
- * calls; this is for the callers of `authedFetch`.
+ * sent back from, so it stays put. Called by the axios instance (`utils/api.ts`) when a
+ * session is over.
  */
 export function redirectToSignIn(): void {
   if (typeof window === 'undefined' || isPublicPath(window.location.pathname)) return;
   navigate(loginPath(window.location.pathname + window.location.search));
-}
-
-/**
- * What a call made with `authedFetch` fails with when its answer is still
- * "signed out": the renewal was refused (or the replay refused again), so the
- * session is over. The message is a sentence for the visitor, not the raw
- * refusal; the caller pairs it with `redirectToSignIn()`.
- */
-export class SessionExpiredError extends Error {
-  constructor() {
-    super(SESSION_EXPIRED);
-    this.name = 'SessionExpiredError';
-  }
-}
-
-/**
- * `fetch` for calls axios cannot serve (a streamed answer, for instance): same
- * cookies and header as the axios instance, and the same recovery. A signed-out
- * answer renews the session and replays the call once. When the renewal is
- * refused the original answer is handed back: replaying would only fail again.
- */
-export async function authedFetch(url: string, init?: RequestInit): Promise<Response> {
-  const send = () => {
-    const headers = new Headers(init?.headers);
-    headers.set(CLIENT_HEADER, CLIENT_NAME);
-    return fetch(url, { ...init, credentials: 'include', headers });
-  };
-
-  const response = await send();
-  if (!(await isSignedOutResponse(response))) return response;
-  if (!(await refreshSession())) return response;
-  return send();
 }
 
 /** Whether the readable cookie `name` is set to `1`. */

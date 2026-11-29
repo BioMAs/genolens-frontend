@@ -4,15 +4,15 @@
  * Les réglages de méthode : l'expression différentielle (DESeq2 et ses filtres) et l'enrichissement
  * (espèce, bases, seuil des termes).
  *
- * Sortis de `StepAnalysisSettings` sans changer un champ, une borne ni une valeur envoyée :
- * l'assistant les place dans son mode « Advanced », la nouvelle analyse dans ses réglages repliés.
- * Les réglages de classification hiérarchique n'en font pas partie — ils ne servaient qu'au lien de
- * l'écran « Résultats » de l'assistant.
+ * Sortis de l'ancien écran de réglages (`StepAnalysisSettings`, retiré) sans changer un champ, une
+ * borne ni une valeur envoyée : la nouvelle analyse les place dans ses réglages repliés. Les
+ * réglages de classification hiérarchique n'en font pas partie — ils ne servaient qu'au lien de
+ * l'écran « Résultats » de l'ancien assistant.
  */
 
 import { AnalysisParams } from '@/types';
 import { cn } from '@/lib/cn';
-import type { EnrichmentConfig } from '@/components/wizard/steps/StepAnalysisSettings';
+import type { EnrichmentConfig } from './methodDefaults';
 
 // ─── Expression différentielle ────────────────────────────────────────────────
 

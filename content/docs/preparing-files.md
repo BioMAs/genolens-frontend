@@ -9,7 +9,7 @@ order: 10
 
 An analysis needs three files. Most failed analyses come from a small mismatch between them, such as a sample named differently in two files. This page lists the rules the pipeline applies.
 
-> **Save all three files as tab-separated text (`.tsv` or `.txt`).** The upload screen also accepts CSV and Excel files, but the statistical pipeline reads tab-separated files. A comma-separated or Excel file uploads without an error and then makes the analysis fail. In Excel, use **File → Save As → Text (Tab delimited)**.
+> **Save all three files as tab-separated text (`.tsv` or `.txt`).** The New analysis page also accepts CSV and Excel files, but the statistical pipeline reads tab-separated files. A comma-separated or Excel file uploads without an error and then makes the analysis fail. In Excel, use **File → Save As → Text (Tab delimited)**.
 
 ## 1. The count matrix
 
@@ -40,7 +40,7 @@ Treated_3	Treated	run2
 ```
 
 - **A sample column**, named `sample_id`, `sample`, `sampleid`, `id` or `name`. Its values must be the column names of the count matrix.
-- **A condition column**, with any name. In the wizard's comparison builder you pick it under **Grouping (condition) column**, and the analysis groups your samples by that column. If you upload your own comparison file instead, the analysis looks for a column named `condition`, `group`, `groupe`, `treatment` or `genotype`, so use one of these names in that case.
+- **A condition column**, with any name. In the comparison builder of the New analysis page you pick it under **Grouping (condition) column**, and the analysis groups your samples by that column. If you upload your own comparison file instead, the analysis looks for a column named `condition`, `group`, `groupe`, `treatment` or `genotype`, so use one of these names in that case.
 - **An optional batch column**, named `batch`, `run` or `lane`. It lets the pipeline account for batch effects (see [Analysis settings explained](/docs/analysis-settings)).
 - Other columns are allowed. You can use them to colour the sample map later.
 
@@ -50,7 +50,7 @@ Condition names become part of comparison names. Short names without spaces (`Co
 
 Each row is one comparison: a **test** condition against a **reference** condition. Fold changes are computed as *test / reference*, so a positive log2 fold change means *higher in the test condition*.
 
-The easiest way is the **comparison builder** in the wizard. It reads the conditions from your sample sheet and writes the file for you. To upload your own file, use three columns:
+The easiest way is the **comparison builder** in the **Comparisons** block of the New analysis page. It reads the conditions from your sample sheet and writes the file for you. To upload your own file, use three columns:
 
 ```text
 comparison	condition1	condition2
@@ -62,7 +62,7 @@ KO_vs_WT	KO	WT
 - `condition1`: the **test** condition.
 - `condition2`: the **reference** condition.
 
-The pipeline also accepts `comparison_id`, `comparison_name`, `name` or `contrast` for the name column, `test`, `numerator` or `group1` for the test column, and `ref`, `denominator` or `group2` for the reference column. **All three columns are required**: a file with only `group1` and `group2` has no comparison name, and the analysis stops with an error. When you upload a text (CSV, TSV or TXT) contrast file, the wizard checks its header and warns you if a column is missing.
+The pipeline also accepts `comparison_id`, `comparison_name`, `name` or `contrast` for the name column, `test`, `numerator` or `group1` for the test column, and `ref`, `denominator` or `group2` for the reference column. **All three columns are required**: a file with only `group1` and `group2` has no comparison name, and the analysis stops with an error. When you upload a text (CSV, TSV or TXT) contrast file, the page checks its header and warns you if a column is missing.
 
 The condition values must match the condition column of the sample sheet exactly.
 
@@ -79,4 +79,4 @@ The condition values must match the condition column of the sample sheet exactly
 
 Each file is converted and stored as soon as you drop it. The card shows *Processing…*, then turns green. If a file cannot be read at all, the card turns red with the reason and a **Try a different file** button.
 
-At this stage GenoLens only checks that it can read the file. It does not yet check that the three files agree with each other: a mismatch shows up when the analysis runs. See [Troubleshooting](/docs/troubleshooting).
+At this stage GenoLens only checks that it can read each file. Once the count table and the sample sheet are both in, the page also checks them against each other, under the **Sample Metadata** card: names that do not match, a missing column, a condition with too few samples. Fix what it flags before you start. See [Launching an analysis](/docs/running-an-analysis) for the list, and [Troubleshooting](/docs/troubleshooting) when an analysis fails anyway.

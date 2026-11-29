@@ -9,7 +9,7 @@
  */
 
 import { PARAM_GENE } from '@/components/comparison/explorerUrl';
-import { comparisonTitle } from '@/components/dashboard/format';
+import { comparisonTitle } from '@/components/home/format';
 import { comparisonHref } from '@/lib/navigation/comparisonHref';
 import type { UserComparisonItem } from '@/hooks/useAllComparisons';
 import type { GeneSearchResult } from '@/types/gene-search';

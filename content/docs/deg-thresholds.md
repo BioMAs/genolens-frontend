@@ -26,18 +26,26 @@ A gene is **up-regulated** when its log2 fold change is positive (higher in the 
 
 ## Why the thresholds can only be tightened
 
-The thresholds you pick in the analysis settings decide which genes are stored as significant. On the results screens you can then apply **stricter** thresholds (padj down to 0.0001, fold change up to 8×), but not looser ones: genes that did not pass the analysis thresholds were not kept as significant. The control shows *Widest available — set at ingestion* next to these values.
+The thresholds you pick in the analysis settings decide which genes are stored as significant. On a comparison's reading page you can then apply **stricter** thresholds (padj down to 0.0001, fold change up to 8×), but not looser ones: genes that did not pass the analysis thresholds were not kept as significant. The control shows *Widest available — set at ingestion* next to these values.
 
 To look at weaker effects, launch a new analysis with a higher FDR or a lower fold change. It costs one analysis on your quota.
 
+## One setting for the whole study
+
+Click **Thresholds: padj < …, |log2FC| > …** in the header of a comparison to change the values. The same two controls sit above the volcano plot in its expanded view. The setting belongs to the **study**: it applies to every count and chart of every comparison of the study, and to the **Compare** page. The study page and Compare show it read-only.
+
+The setting is kept in this browser. It does not follow you to another browser or computer, and your colleagues keep their own.
+
+A link that carries thresholds shows them to whoever opens it, exactly as the sender saw them. It does not overwrite the reader's own setting.
+
 ## Why counts can differ between screens
 
-Some parts of the app use fixed cut-offs of their own, whatever you set in the threshold strip:
+The gene counts, the top genes, the volcano plot, the gene tables, the network, the study's table and **Compare** all follow the study thresholds. Some parts of the app use fixed cut-offs of their own, whatever you set there:
 
-- **Top regulated genes** (Explore overview) always uses padj < 0.05 and |log2FC| > 0.58.
+- **Processes** (question 3) lists the stored enrichment results with an adjusted p-value of 0.05 or less.
 - **Heatmap & clustering** picks its genes at padj ≤ 0.05 and **|log2FC| ≥ 1** (2-fold).
 - **Functional enrichment** computed during the analysis uses FDR 0.05 and **|log2FC| ≥ 1**.
-- **Multi-comparison** and **Contrast scatter** use padj 0.05 and |log2FC| 0.58.
+- On a Venn card in **Compare**, the number of DEGs was taken at ingestion. Once you tighten the thresholds, it reads *N DEGs at ingestion*.
 
 So a comparison can show, for example, 2,900 DEGs in the table and fewer genes in the heatmap and in the enrichment input. Both numbers are correct; they answer different questions. When you report a DEG count, give the thresholds with it.
 

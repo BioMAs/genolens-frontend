@@ -3,7 +3,7 @@
  * matrice normalisée (VST), sa feuille d'échantillons, son rapport de qualité, ses jeux DEG.
  *
  * Sorti tel quel d'`AnalysisResultsHub` (la page d'analyse, qui redirige désormais vers l'étude
- * et que le lot 7 supprime) : les mêmes règles de repli, que la page d'étude applique à chaque
+ * et a été retirée) : les mêmes règles de repli, que la page d'étude applique à chaque
  * analyse prête.
  */
 

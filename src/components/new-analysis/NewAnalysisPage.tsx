@@ -37,13 +37,13 @@ import QCDashboard from '@/components/QCDashboard';
 import { buttonClasses } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
-import GeoImportPanel from '@/components/wizard/GeoImportPanel';
-import { buildLaunchParams, buildLaunchRequest } from '@/components/wizard/launchParams';
+import GeoImportPanel from '@/components/new-analysis/GeoImportPanel';
+import { buildLaunchParams, buildLaunchRequest } from '@/components/new-analysis/launchParams';
 import {
   DEFAULT_DESEQ2_PARAMS,
   DEFAULT_ENRICHMENT,
   type EnrichmentConfig,
-} from '@/components/wizard/steps/StepAnalysisSettings';
+} from './methodDefaults';
 import { useAnnoDbCategories, useCreateAnalysis } from '@/hooks/useAnalyses';
 import { useProjectDatasets } from '@/hooks/useProjectData';
 import { useProject, useProjects } from '@/hooks/useProjects';

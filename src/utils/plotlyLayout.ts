@@ -165,27 +165,6 @@ function defaultColorway(theme: ChartTheme): string[] {
   return getPalette('standard', theme.mode ?? 'light').categorical;
 }
 
-export function buildPlotlyConfig(opts: {
-  filename: string;
-  interactive?: boolean;
-}): Partial<Config> {
-  return {
-    displayModeBar: true,
-    displaylogo: false,
-    responsive: true,
-    // `select2d` et `lasso2d` ne servent qu'aux traces ou une selection a un
-    // sens — le nuage de volcan. Ailleurs ils encombrent la barre d'outils.
-    modeBarButtonsToRemove: opts.interactive ? [] : ['select2d', 'lasso2d'],
-    toImageButtonOptions: {
-      format: 'png',
-      filename: opts.filename,
-      height: 600,
-      width: 900,
-      scale: 2,
-    },
-  };
-}
-
 /**
  * Icone appareil photo de Plotly (`Plotly.Icons.camera`), recopiee telle
  * quelle : l'importer chargerait Plotly au niveau du module, donc dans le rendu
@@ -312,9 +291,9 @@ const CHROME_KEYS = ['paper_bgcolor', 'plot_bgcolor', 'font', 'hoverlabel', 'col
  * Fusionne une mise en page ARBITRAIRE — typiquement produite par l'assistant —
  * avec le theme.
  *
- * L'implementation actuelle de `chat/PlotlyFigure` fait `{...defauts, ...layout}`,
- * donc la spec entrante ecrase TOUT. C'est sans consequence aujourd'hui, faute
- * de defauts de theme ; ce sera fatal des que cette fabrique sera branchee.
+ * L'ancienne `chat/PlotlyFigure` (retiree) faisait `{...defauts, ...layout}`,
+ * donc la spec entrante ecrasait TOUT : sans consequence faute de defauts de
+ * theme, fatal des que cette fabrique serait branchee.
  *
  * L'ordre est porteur : la chrome est reappliquee EN DERNIER, de facon
  * inconditionnelle. Une cle nouvelle, emise par une version future de l'agent,

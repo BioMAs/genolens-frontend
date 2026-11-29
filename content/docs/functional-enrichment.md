@@ -19,7 +19,7 @@ Enrichment runs **automatically at the end of every analysis**, for each compari
 
 Look at the directions separately: up- and down-regulated genes often point to different biology, which is blurred when they are pooled.
 
-Genes enter the enrichment at the thresholds set for the analysis: by default **FDR < 0.05** and a **1.5-fold change** (|log2FC| ≥ 0.58). Only terms with an adjusted p-value below the **Enrichment FDR threshold** (0.05 by default, in the wizard's advanced settings) are kept. The **Filter** panel on the Understand screen shows the thresholds your analysis used.
+Genes enter the enrichment at the thresholds set for the analysis: by default **FDR < 0.05** and a **1.5-fold change** (|log2FC| ≥ 0.58). Only terms with an adjusted p-value below the **Enrichment FDR threshold** (0.05 by default, under **Method settings** on the New analysis page) are kept. The **Filter** panel of the **Processes** view shows the thresholds your analysis used.
 
 If the enrichment step fails, the analysis still succeeds: you keep your differential genes, and the enrichment section says no results are available.
 
@@ -36,7 +36,9 @@ If the enrichment step fails, the analysis still succeeds: you keep your differe
 
 ## Reading the results
 
-On the comparison's **Understand** screen, choose **Over-representation (ORA)**, then a database and a direction (**All DEGs**, **Upregulated Only**, **Downregulated Only**). Four views are available:
+On a comparison's reading page, question 3, *Which processes move?*, shows the seven most significant processes. Each has a bar (the −log10 of its adjusted p-value) and an arrow for its direction. Click one to open its sheet: its identifier, its FDR and its genes with their log2FC and adjusted p-value. **Select these genes** makes them your selection.
+
+To see every enriched term, click **Every process**: the **Processes** view opens. Choose a database and a direction (**All DEGs**, **Upregulated Only**, **Downregulated Only**). Four views are available:
 
 - **Dot Plot** (default): the top 20 terms. Dot size is the number of your genes in the term; colour is the significance (−log10 FDR).
 - **Histogram** and **Radar Chart**: the same terms, drawn differently.
@@ -50,8 +52,6 @@ Enrichment is computed once, during the analysis. The **Filter** panel only narr
 
 To enrich with other thresholds, run a new analysis with different settings.
 
-The project's enrichment page (open the enrichment dataset from the **Datasets** tab) offers the same results with a **Max p-adj** filter (0.01 to 0.25; values above the analysis's enrichment FDR threshold, 0.05 by default, only matter for enrichment files you uploaded) and a **Radar Plot**. Click **Show genes** to see the genes of a term with their fold changes, or **View in GO browser** to read the definition of a GO term.
-
 ## Interpreting enrichment well
 
 - **Trust themes, not single terms.** Ten related terms pointing to the same process weigh more than one very significant isolated term.
@@ -61,8 +61,8 @@ The project's enrichment page (open the enrichment dataset from the **Datasets**
 
 ## Enriching your own gene set
 
-Select genes in the volcano plot and click **Enrich these** (Pro plan), or use **Run functional enrichment** in [Multi-comparison](/docs/multi-comparison) to enrich shared or unique genes.
+Click **Open the volcano**, select genes, and click **Enrich these** in the selection card (Pro plan). Or use **Run functional enrichment** on the Venn diagram of [Compare](/docs/multi-comparison) to enrich shared or unique genes.
 
 ## Browsing Gene Ontology
 
-**Tools → Gene Ontology Browser** lets you search a GO term by name or identifier (for example `mitochondrion` or `GO:0005739`), read its definition, and move up to its parents or down to its children.
+Press **⌘K** and choose *Ontology browser* under **Tools**. The page, titled *Gene Ontology Browser*, lets you search a GO term by name or identifier (for example `mitochondrion` or `GO:0005739`), read its definition, and move up to its parents or down to its children.
