@@ -158,11 +158,11 @@ describe('HomePage — the resume card', () => {
 
   it('keeps the card when the list is cut short and cannot tell', async () => {
     projects = [study('p1', 'Skin Study')];
-    const list = mockApi.get.getMockImplementation()!;
-    mockApi.get.mockImplementation(async (url: string, config?: { params?: Record<string, unknown> }) => {
-      const result = await list(url, config);
-      if (url === '/projects/') return { data: { ...result.data, total: 150 } };
-      return result;
+    // La liste dit 150 études et n'en rend qu'une : elle ne permet pas de juger d'une autre.
+    mockApi.get.mockImplementation(async (url: string) => {
+      if (url === '/projects/') return { data: { items: projects, total: 150, page: 1, page_size: 100 } };
+      if (/\/dashboard-stats$/.test(url)) return { data: statsOf('p1') };
+      return { data: { items: [], total: 0, limit: 6, offset: 0 } };
     });
     window.localStorage.setItem(LAST_READING_KEY, JSON.stringify({ projectId: 'p77', comparisonName: 'KO_vs_WT' }));
     renderHome();
