@@ -18,6 +18,8 @@ interface ProcessesChapterProps {
   /** Pour le cadenas du GSEA, que le module scientifique garde. */
   access: ModuleAccess;
   onOpenFocus: (kind: FocusKind) => void;
+  /** La largeur que la grille du tableau de bord donne à la carte. */
+  className?: string;
 }
 
 /**
@@ -51,7 +53,7 @@ function ProcessRow({
   const { direction } = pathway;
 
   return (
-    <li>
+    <li className="break-inside-avoid">
       <button
         type="button"
         onClick={() => onPick(pathway)}
@@ -68,7 +70,9 @@ function ProcessRow({
         <span className="order-last col-span-2 h-2 rounded-pill bg-surface-2 sm:order-none sm:col-span-1" aria-hidden>
           <span
             data-testid="process-bar"
-            className={cn('block h-full rounded-pill', BAR_TONE[direction ?? 'none'])}
+            // La barre pousse depuis la gauche jusqu'à sa longueur (`reading-bar-grow`, une
+            // transformation, jamais la largeur) : le classement se lit pendant qu'il se dessine.
+            className={cn('reading-bar-grow block h-full rounded-pill', BAR_TONE[direction ?? 'none'])}
             style={{ width: `${(value / max) * 100}%` }}
           />
         </span>
@@ -99,6 +103,7 @@ export default function ProcessesChapter({
   comparisonName,
   access,
   onOpenFocus,
+  className,
 }: ProcessesChapterProps) {
   const { pathways, isLoading, isError } = useTopPathways(enrichmentDatasetId, comparisonName);
   const { focusTerm, setFocusedGene } = useComparisonActions();
@@ -122,7 +127,9 @@ export default function ProcessesChapter({
         <p className="text-caption text-muted">
           Bar length is the −log10 of the adjusted p; the arrow gives the direction.
         </p>
-        <ul className="space-y-1">
+        {/* Sur une carte large, deux colonnes qui se lisent de haut en bas : le rang reste l'ordre
+            de lecture, et la carte ne fait que la moitié de sa hauteur. */}
+        <ul className="space-y-1 @4xl:columns-2 @4xl:gap-x-8">
           {pathways.map((pathway, index) => (
             <ProcessRow
               key={pathway.id || `${pathway.name}-${index}`}
@@ -153,6 +160,7 @@ export default function ProcessesChapter({
       part="processes"
       number={3}
       title="Which processes move?"
+      className={className}
       action={
         <Button variant="outline" size="sm" onClick={() => onOpenFocus('processes')}>
           Every process

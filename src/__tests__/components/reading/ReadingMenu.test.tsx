@@ -54,7 +54,7 @@ describe('ReadingMenu — the parts', () => {
     const counts = screen.getByRole('link', { name: 'Gene counts' });
     expect(counts.textContent).toBe('1Gene counts');
     expect(counts.querySelector('[aria-hidden="true"]')?.textContent).toBe('1');
-    expect(screen.getByRole('link', { name: 'Answers' }).textContent).toBe('Answers');
+    expect(screen.getByRole('link', { name: 'At a glance' }).textContent).toBe('At a glance');
   });
 
   it('builds each link from hrefFor', () => {
@@ -131,7 +131,8 @@ describe('ReadingMenu — the Sections button', () => {
     expect(toggle()).toHaveClass('min-[75rem]:hidden');
     const list = document.getElementById(toggle().getAttribute('aria-controls') ?? '');
     expect(list).toHaveClass('hidden');
-    expect(list).toHaveClass('min-[75rem]:block');
+    // Dès 75 rem, une barre : la liste est en ligne.
+    expect(list).toHaveClass('min-[75rem]:flex');
   });
 
   it('opens and closes the list on click', async () => {
@@ -157,7 +158,7 @@ describe('ReadingMenu — the Sections button', () => {
 
     // The keyboard reader tabs into the list, then changes their mind.
     await user.tab();
-    expect(screen.getByRole('link', { name: 'Answers' })).toHaveFocus();
+    expect(screen.getByRole('link', { name: 'At a glance' })).toHaveFocus();
     await user.keyboard('{Escape}');
 
     expect(toggle()).toHaveAttribute('aria-expanded', 'false');
@@ -221,13 +222,13 @@ describe('ReadingMenu — the Sections button', () => {
 });
 
 describe('ReadingMenu — where the panel sits', () => {
-  it('is fixed at the bottom right below 75rem and sticky under the top bar from 75rem', () => {
+  it('is fixed at the bottom right below 75rem and a bar sticky under the top bar from 75rem', () => {
     renderMenu();
     const nav = screen.getByRole('navigation');
     expect(nav).toHaveClass('fixed', 'bottom-4', 'right-4');
     expect(nav).toHaveClass('min-[75rem]:sticky');
     // Below the top bar (z-40) and its sticky bands, never under them.
-    expect(nav.className).toMatch(/min-\[75rem\]:top-\[calc\(var\(--sticky-top\)/);
+    expect(nav).toHaveClass('min-[75rem]:top-[var(--sticky-top)]');
     expect(nav).toHaveClass('min-[75rem]:bottom-auto', 'min-[75rem]:right-auto');
   });
 });

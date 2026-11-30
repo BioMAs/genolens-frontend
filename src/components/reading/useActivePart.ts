@@ -10,7 +10,8 @@ const FALLBACK_PART: ReadingPart = 'answers';
 const BOTTOM_TOLERANCE = 4;
 
 /**
- * La partie en cours de lecture : la dernière dont le haut est passé sous la ligne de lecture.
+ * La partie en cours de lecture : la plus basse de celles dont le haut est passé sous la ligne de
+ * lecture (deux parties côte à côte : la première des deux dans l'ordre des parties).
  *
  * La ligne est à `line × innerHeight` depuis le haut de la fenêtre (30 % par défaut) : une partie
  * devient « lue » quand son haut la franchit, pas quand elle entre dans la fenêtre — sinon la
@@ -47,9 +48,14 @@ export function useActivePart(parts: readonly ReadingPart[], line = 0.3): Readin
         document.documentElement.scrollHeight - BOTTOM_TOLERANCE;
       if (atBottom) return setActive(present[present.length - 1].part);
 
+      // La partie lue est la plus basse de celles qui ont passé la ligne. Le tableau de bord pose
+      // deux parties côte à côte, au même haut : la première dans l'ordre des parties l'emporte
+      // (les réponses sur la lecture IA, les comptes sur les gènes).
       const readingLine = line * window.innerHeight;
       const passed = present.filter(({ top }) => top <= readingLine);
-      setActive(passed.length > 0 ? passed[passed.length - 1].part : FALLBACK_PART);
+      if (passed.length === 0) return setActive(FALLBACK_PART);
+      const lowest = Math.max(...passed.map(({ top }) => top));
+      setActive(passed.find(({ top }) => top >= lowest - 1)!.part);
     };
 
     // La position est lue aussi au montage : un retour arrière restaure la page à mi-hauteur

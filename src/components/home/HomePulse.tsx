@@ -31,7 +31,7 @@ import { quotaTone, useQuotas, type QuotaState, type QuotaTone } from '@/hooks/u
 import { useUserProfile } from '@/hooks/useUserProfile';
 import type { ProjectDashboardStats } from '@/types/project-stats';
 import { UPGRADE_HREF } from '@/utils/plan';
-import { prefersMotion, useCountUp } from './useCountUp';
+import { prefersMotion, useCountUp } from '@/hooks/useCountUp';
 
 /** Même code couleur que `QuotaMeters` : la couleur suit ce qui reste, pas ce qui est consommé. */
 const TONE_COLOR: Record<QuotaTone, string> = {

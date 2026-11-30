@@ -817,6 +817,42 @@ body {
 [data-enter] > *:nth-child(4)    { animation-delay: 120ms; }
 [data-enter] > *:nth-child(5)    { animation-delay: 160ms; }
 [data-enter] > *:nth-child(n+6)  { animation-delay: 200ms; }
+/* ── La lecture en tableau de bord ───────────────────────────────────────────
+   Les cartes de la grille gardent le rythme de `data-enter` (mêmes crans, même
+   durée), mais leur animation ne remplit qu'AVANT son départ (`backwards`) et
+   finit sur `transform: none` : une fois posée, une carte ne garde aucune
+   transformation, donc ne devient pas le bloc conteneur d'un descendant `fixed`
+   (survols, menus) ni un contexte d'empilement de plus. */
+@keyframes readingCardIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
+}
+.reading-grid[data-enter] > * {
+  animation-name: readingCardIn;
+  animation-fill-mode: backwards;
+}
+
+/* Une barre de processus pousse depuis la gauche jusqu'à sa longueur : une
+   échelle, jamais la largeur, et rien ne reste posé une fois arrivée. */
+@keyframes readingBarGrow {
+  from { transform: scaleX(0); }
+  to   { transform: none; }
+}
+.reading-bar-grow {
+  transform-origin: left center;
+  animation: readingBarGrow 560ms var(--ease-out) 200ms backwards;
+}
+
+/* La carte de la lecture IA : un voile d'ardoise en tête, qui s'efface vers le
+   bas (l'ardoise est ce que GenoLens a écrit). Le texte reste sur la surface. */
+.reading-card-ai {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in oklch, var(--gl-slate) 9%, transparent),
+    transparent 7rem
+  );
+}
+
 .animate-fade-in    { animation: fadeIn     0.18s ease-out both; }
 .animate-slide-in   { animation: slideInLeft 0.2s ease-out both; }
 .animate-scale-in   { animation: scaleIn    0.15s ease-out both; }

@@ -48,7 +48,7 @@ const EXPECTED: Record<ComparisonPanel, ReadingTarget> = {
 describe('the reading parts', () => {
   it('names the nine parts, in reading order, with the labels the page shows', () => {
     expect(READING_PARTS.map((p) => [p.id, p.label])).toEqual([
-      ['answers', 'Answers'],
+      ['answers', 'At a glance'],
       ['counts', 'Gene counts'],
       ['genes', 'Top genes'],
       ['processes', 'Processes'],

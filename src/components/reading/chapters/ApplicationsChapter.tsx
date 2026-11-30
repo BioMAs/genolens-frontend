@@ -19,6 +19,8 @@ interface ApplicationsChapterProps {
   comparisonName: string;
   access: ModuleAccess;
   onOpenFocus: (kind: FocusKind) => void;
+  /** La largeur que la grille du tableau de bord donne à la carte. */
+  className?: string;
 }
 
 type ApplicationPartId = Extract<ReadingPart, 'targets' | 'skin' | 'signature'>;
@@ -128,7 +130,10 @@ function SkinNova({ data, seed }: { data: CosmOmicsNovaData; seed: string }) {
       <div className="nova-paper rounded-card border border-[var(--nova-line)] bg-[var(--nova-paper)] px-4 py-3">
         <NovaClaimList claims={data.claims} selected={selected.name} onSelect={setPicked} />
       </div>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+      {/* La fiche passe à droite de la nova dès que la CARTE a la place, pas l'écran. La nova est
+          plafonnée (elle suit sa largeur, et une carte pleine largeur la rendait haute d'un écran) ;
+          la fiche prend le reste. */}
+      <div className="grid gap-4 @3xl:grid-cols-[minmax(0,1fr)_300px] @5xl:grid-cols-[minmax(0,36rem)_minmax(0,1fr)]">
         <figure className="nova-paper m-0 min-w-0 rounded-card border border-[var(--nova-line)] bg-[var(--nova-paper)] p-2 sm:p-4">
           <CosmOmicsNova
             data={data}
@@ -250,9 +255,10 @@ export default function ApplicationsChapter({
   comparisonName,
   access,
   onOpenFocus,
+  className,
 }: ApplicationsChapterProps) {
   return (
-    <ReadingChapter part="applications" number={5} title="What can you apply it to?">
+    <ReadingChapter part="applications" number={5} title="What can you apply it to?" className={className}>
       <div className="divide-y divide-line">
         <TargetsPart access={access} onOpenFocus={onOpenFocus} />
         <SkinPart
