@@ -1179,7 +1179,7 @@ describe('ReadingPage — the menu', () => {
   it('links each part with an in-page anchor, from the menu and from the answers', () => {
     renderReading();
     expect(within(menu()).getByRole('link', { name: 'Top genes' })).toHaveAttribute('href', '#part-genes');
-    const answers = screen.getByRole('region', { name: 'Answers' });
+    const answers = screen.getByRole('region', { name: 'At a glance' });
     expect(within(answers).getAllByRole('link')[0]).toHaveAttribute('href', '#part-counts');
   });
 
@@ -1191,12 +1191,14 @@ describe('ReadingPage — the menu', () => {
     expect(missing).toEqual([]);
   });
 
-  it('places the menu in its own column beside the reading', () => {
+  it('places the menu as a bar above the dashboard grid, the AI reading first in the grid', () => {
     renderReading();
-    const column = menu().parentElement as HTMLElement;
-    const reading = screen.getByRole('region', { name: 'Answers' }).parentElement as HTMLElement;
-    expect(column.parentElement).toBe(reading.parentElement);
-    expect(column.parentElement?.className).toContain('min-[75rem]:grid');
+    const grid = screen.getByRole('region', { name: 'At a glance' }).parentElement as HTMLElement;
+    expect(menu().nextElementSibling).toBe(grid);
+    expect(grid.className).toContain('lg:grid-cols-12');
+    expect(grid.firstElementChild).toBe(
+      screen.getByRole('region', { name: 'What does it mean biologically?' })
+    );
   });
 });
 
@@ -1299,7 +1301,7 @@ describe('ReadingPage — the answers', () => {
   it('asks for no saved reading without the AI, and says it is not in the plan', () => {
     renderReading({ access: { ...allAccess, ai: false } });
     for (const call of jest.mocked(useSavedInterpretation).mock.calls) expect(call[2]).toBe(false);
-    const answers = within(screen.getByRole('region', { name: 'Answers' }));
+    const answers = within(screen.getByRole('region', { name: 'At a glance' }));
     expect(answers.getByText('The AI reading is not in your plan')).toBeInTheDocument();
   });
 
@@ -1311,7 +1313,7 @@ describe('ReadingPage — the answers', () => {
         typeof useCosmOmicsNova
       >);
     renderReading();
-    const answers = within(screen.getByRole('region', { name: 'Answers' }));
+    const answers = within(screen.getByRole('region', { name: 'At a glance' }));
     expect(answers.getByText('Loading the reading…')).toBeInTheDocument();
     expect(answers.getByText('Reading skin claims…')).toBeInTheDocument();
     expect(answers.queryByText(/^Not written yet/)).not.toBeInTheDocument();
@@ -1320,15 +1322,13 @@ describe('ReadingPage — the answers', () => {
 
   it('says the gene counts could not be loaded when the volcano read fails, in answers and chapters', () => {
     renderReading({ points: null, volcanoFailed: true });
-    const answers = within(screen.getByRole('region', { name: 'Answers' }));
-    // Réponses 1 et 2.
+    const answers = within(screen.getByRole('region', { name: 'At a glance' }));
+    // Réponses 1 et 2, une fois chacune : les chiffres du coup d'œil ne le répètent pas.
     expect(answers.getAllByText('Gene counts could not be loaded.')).toHaveLength(2);
     expect(answers.queryByText('Counting genes…')).not.toBeInTheDocument();
     expect(answers.queryByText('Ranking genes…')).not.toBeInTheDocument();
-    // Chapitres 1 et 2.
-    const counts = within(screen.getByRole('region', { name: 'How many genes change?' }));
+    // Chapitre 2 (le chapitre 1 n'est plus que le volcano, qui dit son propre échec).
     const genes = within(screen.getByRole('region', { name: 'Which genes matter most?' }));
-    expect(counts.getByText('Gene counts could not be loaded.')).toBeInTheDocument();
     expect(genes.getByText('Gene counts could not be loaded.')).toBeInTheDocument();
     expect(genes.queryByText('No gene passes the thresholds')).not.toBeInTheDocument();
   });
@@ -1336,14 +1336,14 @@ describe('ReadingPage — the answers', () => {
   it('asks for no claim without the CosmOmics module', () => {
     renderReading({ access: { ...allAccess, skin: false } });
     for (const call of jest.mocked(useCosmOmicsNova).mock.calls) expect(call[2]).toBe(false);
-    const answers = within(screen.getByRole('region', { name: 'Answers' }));
+    const answers = within(screen.getByRole('region', { name: 'At a glance' }));
     expect(answers.getByText('Skin claims need the CosmOmics module')).toBeInTheDocument();
   });
 
   it('waits instead of stating an absence while the data loads', () => {
     jest.mocked(useTopPathways).mockReturnValue({ pathways: null, isLoading: true, isError: false });
     renderReading({ points: null, access: NOT_LOADED });
-    const answers = within(screen.getByRole('region', { name: 'Answers' }));
+    const answers = within(screen.getByRole('region', { name: 'At a glance' }));
     expect(answers.getByText('Counting genes…')).toBeInTheDocument();
     expect(answers.getByText('Ranking genes…')).toBeInTheDocument();
     expect(answers.getByText('Ranking processes…')).toBeInTheDocument();
@@ -1355,7 +1355,7 @@ describe('ReadingPage — the answers', () => {
   it('says the enrichment could not be loaded when its read fails, not that it is still loading', () => {
     jest.mocked(useTopPathways).mockReturnValue({ pathways: null, isLoading: false, isError: true });
     renderReading();
-    const answers = within(screen.getByRole('region', { name: 'Answers' }));
+    const answers = within(screen.getByRole('region', { name: 'At a glance' }));
     expect(answers.getByText('Enrichment results could not be loaded.')).toBeInTheDocument();
     expect(answers.queryByText('Ranking processes…')).not.toBeInTheDocument();
     expect(answers.queryByText('No enrichment file for this comparison')).not.toBeInTheDocument();
@@ -1364,7 +1364,7 @@ describe('ReadingPage — the answers', () => {
   it('says there is no enrichment file only when there is none', () => {
     jest.mocked(useTopPathways).mockReturnValue({ pathways: null, isLoading: false, isError: false });
     renderReading({ context: { enrichmentDataset: undefined } });
-    const answers = within(screen.getByRole('region', { name: 'Answers' }));
+    const answers = within(screen.getByRole('region', { name: 'At a glance' }));
     expect(answers.getByText('No enrichment file for this comparison')).toBeInTheDocument();
   });
 });
@@ -1580,7 +1580,7 @@ describe('ReadingPage — the last reading', () => {
     try {
       renderReading();
       expect(setItem).toHaveBeenCalledWith(LAST_READING_KEY, expect.any(String));
-      expect(screen.getByRole('region', { name: 'Answers' })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'At a glance' })).toBeInTheDocument();
     } finally {
       setItem.mockRestore();
     }

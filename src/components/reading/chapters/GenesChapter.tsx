@@ -16,6 +16,8 @@ interface GenesChapterProps {
   datasetId: string;
   comparisonName: string;
   onOpenFocus: (kind: FocusKind) => void;
+  /** La largeur que la grille du tableau de bord donne à la carte. */
+  className?: string;
 }
 
 /** L'autre vue des gènes, sous les deux tableaux. */
@@ -105,7 +107,7 @@ function GeneTable({
  * Tant que le nuage n'est pas là on dit qu'on charge, on n'écrit pas « aucun gène ». Quand un
  * seul côté est vide, l'autre reste affiché : « aucun gène ne baisse » est une information.
  */
-export default function GenesChapter({ datasetId, comparisonName, onOpenFocus }: GenesChapterProps) {
+export default function GenesChapter({ datasetId, comparisonName, onOpenFocus, className }: GenesChapterProps) {
   const { up, down, isLoading, isError } = useTopGenes(datasetId, comparisonName);
   const { selectGenes, setFocusedGene } = useComparisonActions();
 
@@ -129,7 +131,8 @@ export default function GenesChapter({ datasetId, comparisonName, onOpenFocus }:
     body = <p className="text-body-sm text-secondary">No gene passes the thresholds</p>;
   } else {
     body = (
-      <div className="grid gap-x-8 gap-y-6 md:grid-cols-2">
+      // Côte à côte dès que la CARTE a la place (32 rem), quelle que soit la largeur de l'écran.
+      <div className="grid gap-x-6 gap-y-6 @lg:grid-cols-2">
         <GeneTable side="up" genes={up} onPick={pick} />
         <GeneTable side="down" genes={down} onPick={pick} />
       </div>
@@ -141,6 +144,7 @@ export default function GenesChapter({ datasetId, comparisonName, onOpenFocus }:
       part="genes"
       number={2}
       title="Which genes matter most?"
+      className={className}
       action={
         <Button variant="outline" size="sm" onClick={() => onOpenFocus('table')}>
           All genes

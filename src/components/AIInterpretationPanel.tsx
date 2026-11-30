@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -11,6 +11,7 @@ import {
     Database,
     CheckCircle2,
     Check,
+    ChevronDown,
 } from 'lucide-react';
 import api from '@/utils/api';
 import AIMarkdown from '@/components/ui/AIMarkdown';
@@ -72,6 +73,104 @@ interface ApiError {
     };
 }
 
+
+/** Hauteur de la lecture repliée : la carte IA tient à côté du coup d'œil, sans défiler. */
+const COLLAPSED_REM = 20;
+const COLLAPSED_PX = COLLAPSED_REM * 16;
+
+/** `useLayoutEffect` au navigateur (mesure avant la peinture), `useEffect` au serveur. */
+const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
+/**
+ * La lecture, repliée à `COLLAPSED_REM` quand elle est plus longue, avec un fondu en bas et de quoi
+ * la déplier. Le dépliage anime `max-height` jusqu'à la hauteur mesurée du texte : un geste du
+ * lecteur, ponctuel, et rien ne bouge sans lui. Repliée, la lecture reste entière pour un lecteur
+ * d'écran (le texte n'est que rogné à l'écran). Sans mesure possible (jsdom), tout est montré.
+ */
+function ClampedReading({ text }: { text: string }) {
+    const [expanded, setExpanded] = useState(false);
+    const [fullHeight, setFullHeight] = useState<number | null>(null);
+    const innerRef = useRef<HTMLDivElement>(null);
+    const wrapperRef = useRef<HTMLDivElement>(null);
+    const regionId = useId();
+
+    useIsoLayoutEffect(() => {
+        const el = innerRef.current;
+        if (!el) return;
+        const measure = () => setFullHeight(el.scrollHeight);
+        measure();
+        if (typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(measure);
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, [text]);
+
+    // Une marge d'une ligne et demie : replier pour cacher trois mots ne sert à rien.
+    const overflows = fullHeight !== null && fullHeight > COLLAPSED_PX + 24;
+    const maxHeight = !overflows ? undefined : expanded ? fullHeight : `${COLLAPSED_REM}rem`;
+
+    // Replier une lecture qu'on a lue en défilant ferait fuir la page sous le lecteur : on le ramène
+    // au début du texte, s'il est passé sous les barres du haut.
+    const toggle = () => {
+        if (expanded) {
+            const wrapper = wrapperRef.current;
+            // La marge de défilement du bloc est la hauteur des barres collées : en dessous, on ne voit
+            // plus le début du texte.
+            const covered = wrapper ? parseFloat(getComputedStyle(wrapper).scrollMarginTop) || 0 : 0;
+            if (wrapper && wrapper.getBoundingClientRect().top < covered) wrapper.scrollIntoView({ block: 'start' });
+        }
+        setExpanded((v) => !v);
+    };
+
+    return (
+        <div ref={wrapperRef} className="scroll-mt-[calc(var(--sticky-top)+5rem)]">
+            <div
+                id={regionId}
+                className="relative overflow-hidden transition-[max-height] duration-300 ease-out motion-reduce:transition-none"
+                style={{ maxHeight }}
+            >
+                <div ref={innerRef}>
+                    <AIMarkdown text={text} className="text-primary" />
+                </div>
+                {overflows && (
+                    <div
+                        aria-hidden
+                        className={cn(
+                            'pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-surface to-transparent transition-opacity duration-300',
+                            expanded ? 'opacity-0' : 'opacity-100',
+                        )}
+                    />
+                )}
+            </div>
+            {overflows && (
+                <button
+                    type="button"
+                    aria-expanded={expanded}
+                    aria-controls={regionId}
+                    onClick={toggle}
+                    className="mt-2 inline-flex items-center gap-1 rounded-control px-2 py-1 -ml-2 text-body-sm font-medium text-ai hover:bg-hover"
+                >
+                    {expanded ? 'Show less' : 'Read the full interpretation'}
+                    <ChevronDown
+                        className={cn('h-4 w-4 transition-transform duration-200', expanded && 'rotate-180')}
+                        aria-hidden
+                    />
+                </button>
+            )}
+        </div>
+    );
+}
+
+/** Ce qui tient la place pendant qu'on lit le statut et le profil : la carte ne saute pas. */
+function ReadingSkeleton() {
+    return (
+        <div aria-hidden className="space-y-3 py-1">
+            {['w-full', 'w-11/12', 'w-full', 'w-3/4', 'w-5/6', 'w-2/3'].map((width, index) => (
+                <div key={index} className={cn('h-3 animate-pulse rounded-pill bg-surface-2', width)} />
+            ))}
+        </div>
+    );
+}
 
 export default function AIInterpretationPanel({ datasetId, comparisonName }: AIInterpretationPanelProps) {
     const [data, setData] = useState<InterpretationData | null>(null);
@@ -266,7 +365,7 @@ export default function AIInterpretationPanel({ datasetId, comparisonName }: AII
     };
 
     if (!aiStatus || !userProfile) {
-        return null;
+        return <ReadingSkeleton />;
     }
 
     // Show upgrade notice for users whose plan has no AI access (see utils/plan.ts)
@@ -278,8 +377,8 @@ export default function AIInterpretationPanel({ datasetId, comparisonName }: AII
             'Powered by Gemma 4, a state-of-the-art open model',
         ];
         return (
-            <div className="gl-card">
-                <div className="flex items-start gap-4 p-6">
+            <div>
+                <div className="flex items-start gap-4">
                     <div
                         className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-card"
                         style={{ background: 'var(--sl-purple-light)', color: 'var(--sl-purple)' }}
@@ -358,61 +457,61 @@ export default function AIInterpretationPanel({ datasetId, comparisonName }: AII
     }
 
     return (
-        <div className="gl-card overflow-hidden">
-            {/* Header */}
-            <div className="flex items-center justify-between border-b p-4" style={{ borderColor: 'var(--border)' }}>
-                <div className="flex items-center gap-3">
-                    <div
-                        className="flex h-10 w-10 items-center justify-center rounded-card"
-                        style={{ background: 'var(--sl-purple-light)', color: 'var(--sl-purple)' }}
+        <div className="space-y-3">
+            {/* Toolbar : qui a écrit, et ce qu'on peut lui demander. Le titre de la carte est la question. */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="flex items-center gap-2 text-caption font-medium text-ai">
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                    AI Biological Interpretation
+                </p>
+                {data && !loading && (
+                    <button
+                        onClick={() => setShowChat(!showChat)}
+                        aria-expanded={showChat}
+                        className="inline-flex items-center gap-2 rounded-control border px-3 py-1.5 text-body-sm font-medium transition-colors hover:bg-[var(--hover-overlay)]"
+                        style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                     >
-                        <Sparkles className="h-5 w-5" />
-                    </div>
-                    <h3 className="text-title" style={{ color: 'var(--text-primary)' }}>
-                        AI Biological Interpretation
-                    </h3>
-                </div>
-
-                <div className="flex items-center gap-2">
-                    {data && (
-                        <button
-                            onClick={() => setShowChat(!showChat)}
-                            className="inline-flex items-center gap-2 rounded-control border px-3 py-1.5 text-body-sm font-medium transition-colors hover:bg-[var(--hover-overlay)]"
-                            style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-                        >
-                            <MessageCircle className="h-4 w-4" />
-                            {showChat ? 'Hide Q&A' : 'Ask a Question'}
-                        </button>
-                    )}
-                    {!data && !loading && (
-                        <button
-                            onClick={() => generateInterpretation(false)}
-                            className="inline-flex items-center gap-2 rounded-control px-4 py-2 text-body-sm font-medium text-on-accent transition-colors"
-                            style={{ background: 'var(--sl-purple)' }}
-                        >
-                            <Sparkles className="h-4 w-4" />
-                            Generate Interpretation
-                        </button>
-                    )}
-                </div>
+                        <MessageCircle className="h-4 w-4" />
+                        {showChat ? 'Hide Q&A' : 'Ask a Question'}
+                    </button>
+                )}
             </div>
 
-            {/* Loading State */}
-            {loading && (
-                <div className="p-8 text-center">
-                    <div className="inline-flex items-center gap-3" style={{ color: 'var(--sl-purple)' }}>
-                        <Loader2 className="h-6 w-6 animate-spin" />
-                        <span className="text-body-sm font-medium">Analysis in progress by {aiStatus.current_model}...</span>
-                    </div>
-                    <p className="mt-2 text-caption" style={{ color: 'var(--text-muted)' }}>
-                        This can take up to a few minutes on the first run
+            {/* Pas encore de lecture : on dit ce qu'elle sera et ce qu'elle coûte, et on la propose. */}
+            {!data && !loading && (
+                <div className="flex flex-col items-start gap-3 rounded-card border border-dashed border-ai/30 p-5">
+                    <p className="text-body font-semibold text-primary">No interpretation yet</p>
+                    <p className="max-w-prose text-body-sm text-secondary">
+                        The model reads the genes and the processes that move here, and writes what they mean
+                        biologically. Writing it uses one AI request.
                     </p>
+                    <button
+                        onClick={() => generateInterpretation(false)}
+                        className="inline-flex items-center gap-2 rounded-control px-4 py-2 text-body-sm font-medium text-on-accent transition-colors"
+                        style={{ background: 'var(--sl-purple)' }}
+                    >
+                        <Sparkles className="h-4 w-4" />
+                        Generate Interpretation
+                    </button>
                 </div>
             )}
 
+            {/* Loading State */}
+            {loading && (
+                <div role="status" className="space-y-3">
+                    <div className="inline-flex items-center gap-2 text-ai">
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span className="text-body-sm font-medium">Analysis in progress by {aiStatus.current_model}...</span>
+                    </div>
+                    <p className="text-caption" style={{ color: 'var(--text-muted)' }}>
+                        This can take up to a few minutes on the first run
+                    </p>
+                    <ReadingSkeleton />
+                </div>
+            )}
             {/* Error State */}
             {error && errorType === 'plan' && (
-                <div className="border-t p-4" style={{ background: 'var(--sl-purple-light)', borderColor: 'var(--border)' }}>
+                <div className="rounded-card border p-4" style={{ background: 'var(--sl-purple-light)', borderColor: 'var(--border)' }}>
                     <div className="flex items-start gap-2">
                         <AlertTriangle className="mt-1 h-5 w-5 flex-shrink-0" style={{ color: 'var(--sl-purple)' }} />
                         <div className="flex-1">
@@ -433,7 +532,7 @@ export default function AIInterpretationPanel({ datasetId, comparisonName }: AII
             )}
             {error && errorType === 'quota' && (
                 <div
-                    className="border-t p-4"
+                    className="rounded-card border p-4"
                     style={{
                         background: 'color-mix(in srgb, var(--dc-amber) 10%, var(--surface-raised))',
                         borderColor: 'color-mix(in srgb, var(--dc-amber) 35%, transparent)',
@@ -451,7 +550,7 @@ export default function AIInterpretationPanel({ datasetId, comparisonName }: AII
                 </div>
             )}
             {error && errorType === 'generic' && (
-                <div className="border-t p-4" style={{ background: 'var(--sl-red-light)', borderColor: 'var(--sl-red-muted)' }}>
+                <div className="rounded-card border p-4" style={{ background: 'var(--sl-red-light)', borderColor: 'var(--sl-red-muted)' }}>
                     <div className="flex items-start gap-2">
                         <AlertTriangle className="mt-1 h-5 w-5 flex-shrink-0" style={{ color: 'var(--sl-red)' }} />
                         <div className="flex-1">
@@ -475,16 +574,10 @@ export default function AIInterpretationPanel({ datasetId, comparisonName }: AII
                 </div>
             )}
 
-            {/* Interpretation Content */}
+            {/* Interpretation Content : la lecture arrive en fondu, repliée si elle est longue. */}
             {data && !loading && (
-                <div className="p-4">
-                    {/* Interpretation Text */}
-                    <div
-                        className="rounded-card border p-6"
-                        style={{ background: 'var(--surface-raised)', borderColor: 'var(--border)' }}
-                    >
-                        <AIMarkdown text={data.interpretation} />
-                    </div>
+                <div className="animate-fade-in">
+                    <ClampedReading text={data.interpretation} />
 
                     {/* Chat Q&A Section */}
                     {showChat && (
@@ -575,8 +668,8 @@ export default function AIInterpretationPanel({ datasetId, comparisonName }: AII
                     )}
 
                     {/* Footer */}
-                    <div className="mt-4 flex items-center justify-between border-t pt-4" style={{ borderColor: 'var(--border)' }}>
-                        <div className="flex items-center gap-2 text-caption" style={{ color: 'var(--text-muted)' }}>
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t pt-3" style={{ borderColor: 'var(--border)' }}>
+                        <div className="flex flex-wrap items-center gap-2 text-caption" style={{ color: 'var(--text-muted)' }}>
                             {data.cached && (
                                 <span
                                     className="inline-flex items-center gap-1 rounded-sm px-2 py-1"

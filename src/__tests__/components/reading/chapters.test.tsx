@@ -14,6 +14,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import ReadingChapter from '@/components/reading/ReadingChapter';
 import CountsChapter from '@/components/reading/chapters/CountsChapter';
+import GlanceCounts from '@/components/reading/GlanceCounts';
 import GenesChapter from '@/components/reading/chapters/GenesChapter';
 import ProcessesChapter from '@/components/reading/chapters/ProcessesChapter';
 import MeaningChapter from '@/components/reading/chapters/MeaningChapter';
@@ -47,6 +48,8 @@ jest.mock('@/components/AIInterpretationPanel', () => ({
     <div data-testid="ai-interpretation-panel" data-props={JSON.stringify(props)} />
   ),
 }));
+// Le chiffre qui défile n'est qu'à l'écran ; ce qu'on vérifie est la valeur, lue en texte masqué.
+jest.mock('@/hooks/useCountUp', () => ({ useCountUp: (value: number | null) => value }));
 jest.mock('@/hooks/useTopGenes', () => ({ useTopGenes: jest.fn() }));
 jest.mock('@/hooks/useTopPathways', () => ({ useTopPathways: jest.fn() }));
 
@@ -194,8 +197,6 @@ describe('CountsChapter', () => {
   ) =>
     renderIn(
       <CountsChapter
-        summary={summary}
-        tested={20000}
         degDataset={degDataset}
         comparisonName="KO_vs_WT"
         onOpenFocus={onOpenFocus}
@@ -209,45 +210,15 @@ describe('CountsChapter', () => {
     expect(section).toHaveAttribute('id', partDomId('counts'));
   });
 
-  it('shows the up and the down counts as two big numbers, with thousands separators', () => {
+  it('leaves the big numbers to the glance card: the chapter is the volcano', () => {
     renderCounts();
-    expect(screen.getByText('1,284')).toBeInTheDocument();
-    expect(screen.getByText('1,102')).toBeInTheDocument();
-    expect(screen.getByText(/genes up/)).toBeInTheDocument();
-    expect(screen.getByText(/genes down/)).toBeInTheDocument();
-  });
-
-  it('colours the two numbers with the direction tokens, never red against green', () => {
-    renderCounts();
-    expect(screen.getByText('1,284').closest('[class*="text-up"]')).not.toBeNull();
-    expect(screen.getByText('1,102').closest('[class*="text-down"]')).not.toBeNull();
-  });
-
-  it('states the genes tested from `tested`, never from the cloud size', () => {
-    renderCounts();
-    expect(screen.getByText(/20,000 genes tested/)).toBeInTheDocument();
-    expect(screen.queryByText(/19,455/)).not.toBeInTheDocument();
-  });
-
-  it('drops the sentence when the number tested is unknown, rather than inventing one', () => {
-    renderCounts({ tested: null });
-    expect(screen.queryByText(/genes tested/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/19,455/)).not.toBeInTheDocument();
-    expect(screen.getByText('1,284')).toBeInTheDocument();
-  });
-
-  it('shows a placeholder, not zeros, while the volcano is still being counted', () => {
-    renderCounts({ summary: null });
-    expect(screen.queryByText('0')).not.toBeInTheDocument();
-    expect(screen.getByText('Counting genes…')).toBeInTheDocument();
+    expect(screen.queryByText(/genes up/)).not.toBeInTheDocument();
     expect(screen.queryByText(/genes tested/)).not.toBeInTheDocument();
   });
 
-  it('says the counts could not be loaded when the volcano read failed, not that it is counting', () => {
-    renderCounts({ summary: null, failed: true });
-    expect(screen.getByText(COUNTS_LOAD_FAILED)).toBeInTheDocument();
-    expect(screen.queryByText('Counting genes…')).not.toBeInTheDocument();
-    expect(screen.queryByText(/genes tested/)).not.toBeInTheDocument();
+  it('takes the width the dashboard grid gives it', () => {
+    renderCounts({ className: 'lg:col-span-7' });
+    expect(screen.getByRole('region', { name: 'How many genes change?' })).toHaveClass('lg:col-span-7');
   });
 
   it('mounts the existing volcano on the DEG dataset and the comparison', () => {
@@ -255,6 +226,61 @@ describe('CountsChapter', () => {
     const props = JSON.parse(screen.getByTestId('volcano-panel').getAttribute('data-props') ?? '{}');
     expect(props.dataset.id).toBe('deg-1');
     expect(props.comparisonName).toBe('KO_vs_WT');
+  });
+});
+
+describe('GlanceCounts', () => {
+  const renderGlance = (over: Partial<React.ComponentProps<typeof GlanceCounts>> = {}) =>
+    renderIn(<GlanceCounts summary={summary} tested={20000} {...over} />);
+
+  it('shows the up and the down counts as two big numbers, with thousands separators', () => {
+    renderGlance();
+    expect(screen.getByText('1,284', { selector: '.sr-only' })).toBeInTheDocument();
+    expect(screen.getByText('1,102', { selector: '.sr-only' })).toBeInTheDocument();
+    expect(screen.getByText(/genes up/)).toBeInTheDocument();
+    expect(screen.getByText(/genes down/)).toBeInTheDocument();
+  });
+
+  it('colours the two numbers with the direction tokens, never red against green', () => {
+    renderGlance();
+    expect(screen.getByText('1,284', { selector: '.sr-only' }).closest('[class*="text-up"]')).not.toBeNull();
+    expect(screen.getByText('1,102', { selector: '.sr-only' }).closest('[class*="text-down"]')).not.toBeNull();
+  });
+
+  it('states the genes tested from `tested`, never from the cloud size', () => {
+    renderGlance();
+    expect(screen.getByText('20,000', { selector: '.sr-only' })).toBeInTheDocument();
+    expect(screen.getByText(/genes tested/)).toBeInTheDocument();
+    expect(screen.queryByText(/19,455/)).not.toBeInTheDocument();
+  });
+
+  it('hides the counting figure from screen readers, which read the final value', () => {
+    renderGlance();
+    const shown = screen.getByText('1,284', { selector: '[aria-hidden]' });
+    expect(shown).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('drops the third number when the number tested is unknown, rather than inventing one', () => {
+    renderGlance({ tested: null });
+    expect(screen.queryByText(/genes tested/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/19,455/)).not.toBeInTheDocument();
+    expect(screen.getByText('1,284', { selector: '.sr-only' })).toBeInTheDocument();
+  });
+
+  it('holds the place, without zeros nor words, while the volcano is still being counted', () => {
+    renderGlance({ summary: null });
+    expect(screen.queryByText('0')).not.toBeInTheDocument();
+    // La réponse 1, sous les chiffres, dit « Counting genes… » : la carte ne le dit qu'une fois.
+    expect(screen.queryByText('Counting genes…')).not.toBeInTheDocument();
+    expect(screen.getByTestId('glance-counts-pending')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.queryByText(/genes tested/)).not.toBeInTheDocument();
+  });
+
+  it('shows nothing when the volcano read failed: answer 1 says it, not a pulsing placeholder', () => {
+    renderGlance({ summary: null, failed: true });
+    expect(screen.queryByText(COUNTS_LOAD_FAILED)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('glance-counts-pending')).not.toBeInTheDocument();
+    expect(screen.queryByText(/genes tested/)).not.toBeInTheDocument();
   });
 });
 
@@ -557,8 +583,6 @@ describe('the actions open the focus views', () => {
       case 'counts':
         return renderIn(
           <CountsChapter
-            summary={summary}
-            tested={20000}
             degDataset={degDataset}
             comparisonName="KO_vs_WT"
             onOpenFocus={onOpenFocus}

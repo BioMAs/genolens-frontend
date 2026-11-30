@@ -54,7 +54,7 @@ export interface ReadingPartInfo {
 
 /** In reading order: the answers strip, the five questions, then the three applications. */
 export const READING_PARTS: ReadonlyArray<ReadingPartInfo> = [
-  { id: 'answers', label: 'Answers' },
+  { id: 'answers', label: 'At a glance' },
   { id: 'counts', label: 'Gene counts', number: 1 },
   { id: 'genes', label: 'Top genes', number: 2 },
   { id: 'processes', label: 'Processes', number: 3 },

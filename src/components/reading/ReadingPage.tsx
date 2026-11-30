@@ -1,11 +1,16 @@
 'use client';
 
 /**
- * La lecture d'une comparaison : une page qui se lit de haut en bas.
+ * La lecture d'une comparaison : un tableau de bord, qui se lit d'un regard avant de se lire en
+ * détail.
  *
- * L'en-tête, puis deux colonnes à partir de 75 rem : le menu des parties à gauche, la lecture à
- * droite (les cinq réponses, puis un chapitre par question). Les outils lourds s'ouvrent dans la
- * vue agrandie, jamais dans la page.
+ * L'en-tête, la barre des parties, puis une grille de cartes (12 colonnes dès 64 rem) :
+ *   - rangée 1 : la lecture IA (chapitre 4, la carte la plus large) et le coup d'œil (les trois
+ *     chiffres et les cinq réponses) — ce qu'on voit à l'arrivée, sans défiler ;
+ *   - rangée 2 : le volcano (chapitre 1) et les gènes qui comptent (chapitre 2) ;
+ *   - puis les processus (chapitre 3) et les applications (chapitre 5), sur toute la largeur.
+ * En dessous de 64 rem, une colonne, dans le même ordre. Les outils lourds s'ouvrent dans la vue
+ * agrandie, jamais dans la page.
  *
  * **L'URL est l'état.** La partie et la vue agrandie se lisent dans l'URL à chaque rendu
  * (`resolveReadingTarget`), anciennes formes comprises : un lien froid peint la bonne vue dès sa
@@ -55,6 +60,7 @@ import { useStudyThresholds } from '@/hooks/useStudyThresholds';
 import { normalizeGeneKey } from '@/utils/geneKeys';
 import FocusDialog, { type FocusContext } from './FocusDialog';
 import GeneSheet from './GeneSheet';
+import GlanceCounts from './GlanceCounts';
 import InspectorSheet from './InspectorSheet';
 import ProcessSheet from './ProcessSheet';
 import ReadingHeader, { type ReadingConditions } from './ReadingHeader';
@@ -93,7 +99,7 @@ interface ReadingPageProps {
 
 /** Les parties suivies par le menu, dans l'ordre de la page. */
 const PART_IDS: readonly ReadingPart[] = READING_PARTS.map((p) => p.id);
-const ANSWERS_LABEL = READING_PARTS.find((p) => p.id === 'answers')?.label ?? 'Answers';
+const ANSWERS_LABEL = READING_PARTS.find((p) => p.id === 'answers')?.label ?? 'At a glance';
 
 /** Un lien de partie est une ancre de la page : la requête (seuils, gène, focus) reste. */
 const hrefFor = (part: ReadingPart) => `#${partDomId(part)}`;
@@ -383,7 +389,7 @@ function Reading({ projectId, analysisId, globalDatasetId, context, project, deg
   );
 
   return (
-    <div className="page-container">
+    <div className="page-container" data-measure="wide">
       <div id={HEADER_ID} className="scroll-mt-[calc(var(--sticky-top)+1rem)]">
         <ReadingHeader
           projectId={projectId}
@@ -400,54 +406,63 @@ function Reading({ projectId, analysisId, globalDatasetId, context, project, deg
       {/* Résout un lien `?geneList=` dans la sélection partagée. Ne rend rien. */}
       <GeneListDeepLink projectId={projectId} />
 
-      {/* Sous 75 rem, une colonne, et le menu flotte en bas à droite : la marge du bas lui laisse la
-          place de ne rien couvrir en fin de page. Dès 75 rem, deux colonnes ; celle du menu, un
-          élément de grille étiré, court sur toute la hauteur de la lecture, et c'est dans elle que
-          le menu colle. */}
-      <div className="mt-8 pb-16 min-[75rem]:grid min-[75rem]:grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)] min-[75rem]:gap-x-12 min-[75rem]:pb-0">
-        <div>
-          <ReadingMenu active={active} locked={locked} hrefFor={hrefFor} />
-        </div>
+      {/* Dès 75 rem, une barre collée sous la barre du haut ; en dessous, un bouton flottant en bas
+          à droite (la marge du bas de la grille lui laisse la place de ne rien couvrir). */}
+      <ReadingMenu active={active} locked={locked} hrefFor={hrefFor} />
 
-        <div ref={readingRef} className="min-w-0 space-y-12">
-          <section
-            id={partDomId('answers')}
-            aria-labelledby={answersHeadingId}
-            className="scroll-mt-[calc(var(--sticky-top)+1rem)]"
-          >
-            <h2 id={answersHeadingId} className="sr-only">
-              {ANSWERS_LABEL}
-            </h2>
-            <ReadingSpine answers={answers} hrefFor={hrefFor} />
-          </section>
+      {/* La grille du tableau de bord. `data-enter` : les cartes arrivent l'une après l'autre (le
+          seul groupe échelonné de l'écran), et ne gardent aucune transformation une fois posées. */}
+      <div
+        ref={readingRef}
+        data-enter
+        className="reading-grid mt-4 grid grid-cols-1 items-start gap-4 pb-16 lg:grid-cols-12 lg:gap-6 min-[75rem]:pb-0"
+      >
+        <MeaningChapter
+          datasetId={degDataset.id}
+          comparisonName={actualComparisonName}
+          className="lg:col-span-7 lg:self-stretch"
+        />
 
-          <CountsChapter
-            summary={summary}
-            failed={countsFailed}
-            tested={tested}
-            degDataset={degDataset}
-            comparisonName={actualComparisonName}
-            onOpenFocus={openFocus}
-          />
-          <GenesChapter
-            datasetId={degDataset.id}
-            comparisonName={actualComparisonName}
-            onOpenFocus={openFocus}
-          />
-          <ProcessesChapter
-            enrichmentDatasetId={enrichmentDataset?.id}
-            comparisonName={actualComparisonName}
-            access={access}
-            onOpenFocus={openFocus}
-          />
-          <MeaningChapter datasetId={degDataset.id} comparisonName={actualComparisonName} />
-          <ApplicationsChapter
-            degDatasetId={degDataset.id}
-            comparisonName={actualComparisonName}
-            access={access}
-            onOpenFocus={openFocus}
-          />
-        </div>
+        <section
+          id={partDomId('answers')}
+          aria-labelledby={answersHeadingId}
+          // Collée sous la barre des parties : quand la lecture IA est dépliée, les chiffres et les
+          // cinq réponses restent à côté du texte au lieu de s'étirer sur une carte vide.
+          className="min-w-0 scroll-mt-[calc(var(--sticky-top)+4.5rem)] space-y-4 rounded-card border border-line bg-surface p-4 sm:p-5 lg:sticky lg:top-[calc(var(--sticky-top)+4rem)] lg:col-span-5 lg:self-start"
+        >
+          <h2 id={answersHeadingId} className="font-display text-title text-primary">
+            {ANSWERS_LABEL}
+          </h2>
+          <GlanceCounts summary={summary} failed={countsFailed} tested={tested} />
+          <ReadingSpine answers={answers} hrefFor={hrefFor} />
+        </section>
+
+        <CountsChapter
+          degDataset={degDataset}
+          comparisonName={actualComparisonName}
+          onOpenFocus={openFocus}
+          className="lg:col-span-7 lg:self-stretch"
+        />
+        <GenesChapter
+          datasetId={degDataset.id}
+          comparisonName={actualComparisonName}
+          onOpenFocus={openFocus}
+          className="lg:col-span-5 lg:self-stretch"
+        />
+        <ProcessesChapter
+          enrichmentDatasetId={enrichmentDataset?.id}
+          comparisonName={actualComparisonName}
+          access={access}
+          onOpenFocus={openFocus}
+          className="lg:col-span-12"
+        />
+        <ApplicationsChapter
+          degDatasetId={degDataset.id}
+          comparisonName={actualComparisonName}
+          access={access}
+          onOpenFocus={openFocus}
+          className="lg:col-span-12"
+        />
       </div>
 
       <FocusDialog kind={focus} context={focusContext} access={access} onClose={closeFocus} />

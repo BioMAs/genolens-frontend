@@ -36,14 +36,15 @@ const MODEL_MENTION = 'Written by the model from answers 1 to 3';
  */
 export default function ReadingSpine({ answers, hrefFor }: ReadingSpineProps) {
   return (
-    <ol className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
+    // Dans la carte du coup d'œil, sous les trois chiffres : la carte fait le cadre, la liste n'en a pas.
+    <ol className="-mx-2 divide-y divide-subtle">
       {QUESTIONS.map(({ part, number, question }) => {
         const answer = answers[part];
         return (
           <li key={part}>
             <Link
               href={hrefFor(part)}
-              className="block px-4 py-2.5 transition-colors hover:bg-surface-2 motion-reduce:transition-none"
+              className="block rounded-control px-2 py-2 transition-colors hover:bg-surface-2 motion-reduce:transition-none"
             >
               <span className="flex items-baseline gap-2 text-caption text-secondary">
                 <span aria-hidden className="w-3 shrink-0 text-center font-mono text-micro tabular-nums">

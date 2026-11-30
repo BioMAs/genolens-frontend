@@ -22,7 +22,7 @@ const childrenOf = (id: ReadingPart) => READING_PARTS.filter((p) => p.parent ===
 const NOT_IN_PLAN = 'not in your plan';
 
 const LINK =
-  'flex items-center gap-2 rounded-control px-3 py-2 text-body-sm transition-colors motion-reduce:transition-none';
+  'flex items-center gap-2 whitespace-nowrap rounded-control px-3 py-2 text-body-sm transition-colors motion-reduce:transition-none min-[75rem]:py-1.5';
 
 /**
  * Le menu flottant de la lecture : un lien par partie, la partie en cours marquée.
@@ -31,9 +31,10 @@ const LINK =
  * l'élément courant, au même titre que l'onglet courant d'une barre. Le focus clavier est l'anneau
  * lagon global (`:focus-visible`), rien de plus.
  *
- * **Deux dispositions.** À partir de 75 rem le menu est `sticky` sous la barre du haut, liste
- * toujours visible, bouton masqué. En dessous, il se réduit au bouton `Sections`, `fixed` en bas à
- * droite, qui ouvre la liste juste au-dessus de lui. La liste est cachée par `display: none` et non
+ * **Deux dispositions.** À partir de 75 rem le menu est une barre horizontale `sticky` sous la
+ * barre du haut, au-dessus du tableau de bord : liste toujours visible, sur toute la largeur (les
+ * applications à la suite de leur partie), bouton masqué. En dessous, il se réduit au bouton
+ * `Sections`, `fixed` en bas à droite, qui ouvre la liste juste au-dessus de lui. La liste est cachée par `display: none` et non
  * par un simple décalage : fermée, ses liens ne doivent pas être tabulables.
  *
  * **Fermeture.** Échap ferme la liste ; si le focus était dans le menu, il revient au bouton
@@ -75,7 +76,7 @@ export default function ReadingMenu({ active, locked, hrefFor }: ReadingMenuProp
     const isLocked = locked[id] === true;
     const nested = childrenOf(id);
     return (
-      <li key={id}>
+      <li key={id} className="min-[75rem]:flex min-[75rem]:items-center">
         <Link
           href={hrefFor(id)}
           aria-current={current ? 'location' : undefined}
@@ -99,7 +100,18 @@ export default function ReadingMenu({ active, locked, hrefFor }: ReadingMenuProp
           </span>
           {isLocked && <Lock className="ml-auto h-3.5 w-3.5 shrink-0" aria-hidden />}
         </Link>
-        {nested.length > 0 && <ul className="mt-1 space-y-1 pl-5">{nested.map(renderPart)}</ul>}
+        {nested.length > 0 && (
+          <ul
+            className={cn(
+              'mt-1 space-y-1 pl-5',
+              // Dans la barre : à la suite de leur partie, après un filet.
+              'min-[75rem]:ml-1 min-[75rem]:mt-0 min-[75rem]:flex min-[75rem]:gap-1 min-[75rem]:space-y-0',
+              'min-[75rem]:border-l min-[75rem]:border-line min-[75rem]:pl-1',
+            )}
+          >
+            {nested.map(renderPart)}
+          </ul>
+        )}
       </li>
     );
   };
@@ -109,13 +121,14 @@ export default function ReadingMenu({ active, locked, hrefFor }: ReadingMenuProp
       ref={navRef}
       aria-label="Parts of this result"
       className={cn(
-        // Sous 75 rem : fixé en bas à droite, la liste s'ouvre vers le haut. Au-dessus, collé sous la
-        // barre (--sticky-top) avec la marge d'une ligne ; `bottom` et `right` sont remis à auto,
-        // sans quoi le `bottom-4` du mobile deviendrait une contrainte du collage. z-30 : sous la
-        // barre du haut (z-40), au niveau des bandeaux collés, au-dessus du contenu.
+        // Sous 75 rem : fixé en bas à droite, la liste s'ouvre vers le haut. Au-dessus, une barre
+        // collée sous la barre du haut (--sticky-top), sur le fond de la page pour que les cartes
+        // passent dessous ; `bottom` et `right` sont remis à auto, sans quoi le `bottom-4` du mobile
+        // deviendrait une contrainte du collage. z-30 : sous la barre du haut (z-40), au niveau des
+        // bandeaux collés, au-dessus du contenu.
         'fixed bottom-4 right-4 z-30',
-        'min-[75rem]:sticky min-[75rem]:bottom-auto min-[75rem]:right-auto',
-        'min-[75rem]:top-[calc(var(--sticky-top)+1rem)]',
+        'min-[75rem]:sticky min-[75rem]:bottom-auto min-[75rem]:right-auto min-[75rem]:top-[var(--sticky-top)]',
+        'min-[75rem]:-mx-1 min-[75rem]:border-b min-[75rem]:border-line min-[75rem]:bg-app-bg/90 min-[75rem]:px-1 min-[75rem]:py-2 min-[75rem]:backdrop-blur',
       )}
     >
       <button
@@ -137,8 +150,9 @@ export default function ReadingMenu({ active, locked, hrefFor }: ReadingMenuProp
           // Sous 75 rem : un panneau au-dessus du bouton, qui défile s'il dépasse l'écran.
           'absolute bottom-full right-0 mb-2 max-h-[70vh] w-60 overflow-y-auto',
           open ? 'block' : 'hidden',
-          // Dès 75 rem : la liste nue, dans le flux, toujours là.
-          'min-[75rem]:static min-[75rem]:mb-0 min-[75rem]:block min-[75rem]:max-h-none min-[75rem]:w-auto',
+          // Dès 75 rem : la liste nue, en ligne, dans le flux, toujours là.
+          'min-[75rem]:static min-[75rem]:mb-0 min-[75rem]:flex min-[75rem]:flex-wrap min-[75rem]:items-center',
+          'min-[75rem]:gap-1 min-[75rem]:space-y-0 min-[75rem]:max-h-none min-[75rem]:w-auto',
           'min-[75rem]:overflow-visible min-[75rem]:border-0 min-[75rem]:bg-transparent min-[75rem]:p-0 min-[75rem]:shadow-none',
         )}
       >
