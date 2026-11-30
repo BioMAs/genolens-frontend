@@ -13,6 +13,20 @@ const isActive = (status: SelfServiceAnalysisStatus) =>
   status === SelfServiceAnalysisStatus.PENDING ||
   status === SelfServiceAnalysisStatus.RUNNING;
 
+/**
+ * Vrai si une analyse active dans `before` ne l'est plus dans `after`.
+ *
+ * Le backend ne décompte une analyse qu'à la FIN du worker : le solde que lit
+ * /users/me (cache 5 minutes) ne bouge donc pas au lancement, mais quand le
+ * polling voit l'analyse quitter PENDING/RUNNING. Sans premier relevé connu
+ * (`before` vide), rien n'est comparé : un simple affichage d'analyses déjà
+ * terminées ne doit pas relire le profil.
+ */
+function anySettled(before: SelfServiceAnalysis[], after: SelfServiceAnalysis[]): boolean {
+  const wasActive = new Set(before.filter((a) => isActive(a.status)).map((a) => a.id));
+  return after.some((a) => wasActive.has(a.id) && !isActive(a.status));
+}
+
 // ---------------------------------------------------------------------------
 // useAnalyses — list all analyses for a project (auto-polls when active)
 // ---------------------------------------------------------------------------
@@ -25,12 +39,17 @@ export interface UseAnalysesOptions {
 }
 
 export function useAnalyses(projectId: string, enabled = true, options: UseAnalysesOptions = {}) {
+  const qc = useQueryClient();
   return useQuery<SelfServiceAnalysisListResponse>({
     queryKey: ['analyses', projectId],
     queryFn: async () => {
+      const previous = qc.getQueryData<SelfServiceAnalysisListResponse>(['analyses', projectId]);
       const res = await api.get<SelfServiceAnalysisListResponse>('/analyses', {
         params: { project_id: projectId },
       });
+      if (anySettled(previous?.items ?? [], res.data.items)) {
+        void qc.invalidateQueries({ queryKey: ['userProfile'] });
+      }
       return res.data;
     },
     staleTime: 1_000 * 30, // 30 s
@@ -51,10 +70,15 @@ export function useAnalyses(projectId: string, enabled = true, options: UseAnaly
 // ---------------------------------------------------------------------------
 
 export function useAnalysis(analysisId: string, enabled = true) {
+  const qc = useQueryClient();
   return useQuery<SelfServiceAnalysis>({
     queryKey: ['analysis', analysisId],
     queryFn: async () => {
+      const previous = qc.getQueryData<SelfServiceAnalysis>(['analysis', analysisId]);
       const res = await api.get<SelfServiceAnalysis>(`/analyses/${analysisId}`);
+      if (anySettled(previous ? [previous] : [], [res.data])) {
+        void qc.invalidateQueries({ queryKey: ['userProfile'] });
+      }
       return res.data;
     },
     staleTime: 1_000 * 15,
