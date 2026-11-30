@@ -1200,6 +1200,12 @@ describe('ReadingPage — the menu', () => {
       screen.getByRole('region', { name: 'What does it mean biologically?' })
     );
   });
+
+  it('keeps every card of the grid in its place: none is sticky, so none slides over the others', () => {
+    renderReading();
+    const grid = screen.getByRole('region', { name: 'At a glance' }).parentElement as HTMLElement;
+    for (const card of Array.from(grid.children)) expect(card.className).not.toMatch(/(^|\s|:)sticky(\s|$)/);
+  });
 });
 
 describe('ReadingPage — the answers', () => {

@@ -426,9 +426,10 @@ function Reading({ projectId, analysisId, globalDatasetId, context, project, deg
         <section
           id={partDomId('answers')}
           aria-labelledby={answersHeadingId}
-          // Collée sous la barre des parties : quand la lecture IA est dépliée, les chiffres et les
-          // cinq réponses restent à côté du texte au lieu de s'étirer sur une carte vide.
-          className="min-w-0 scroll-mt-[calc(var(--sticky-top)+4.5rem)] space-y-4 rounded-card border border-line bg-surface p-4 sm:p-5 lg:sticky lg:top-[calc(var(--sticky-top)+4rem)] lg:col-span-5 lg:self-start"
+          // À sa place, jamais `sticky` : une carte collée dans la grille le reste sur toute la
+          // hauteur de la grille (son parent), pas seulement sur sa rangée, et passait par-dessus le
+          // volcano et les tableaux. Étirée comme la lecture IA, pour que les deux cartes s'alignent.
+          className="min-w-0 scroll-mt-[calc(var(--sticky-top)+4.5rem)] space-y-4 rounded-card border border-line bg-surface p-4 sm:p-5 lg:col-span-5 lg:self-stretch"
         >
           <h2 id={answersHeadingId} className="font-display text-title text-primary">
             {ANSWERS_LABEL}
