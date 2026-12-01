@@ -37,6 +37,10 @@ import { useComparisonSamples, type ComparisonSamples } from '@/hooks/useCompari
 import { useMatrixGeneMap, type MatrixGeneMap } from '@/hooks/useMatrixGeneMap';
 import { contrastOf } from '@/lib/contrastMeta';
 
+/** The analysis is gone: asking again would not bring it back. */
+const isNotFound = (error: unknown): boolean =>
+  (error as { response?: { status?: number } } | null)?.response?.status === 404;
+
 export interface ComparisonContext {
   project: Project | undefined;
   datasets: Dataset[];
@@ -196,9 +200,13 @@ export function useComparisonContext({
   // (or, in a multi-factor one, from the cells of its VST): the study's first sheet and a column
   // called `condition` are only what a dataset that names no analysis, or an analysis that cannot
   // be read, leaves. While the record is on its way nothing is read, not even the wrong sheet: so
-  // no retry, or an analysis that was deleted would hold the samples back for the retry delay.
+  // an analysis that was deleted (404) is not retried, or it would hold the samples back for the
+  // retry delay. Any other failure (a 5xx, the network) gets one more try: the study's first sheet
+  // may group the samples another way, and a hiccup is no reason to read it.
   const degAnalysisId = analysisIdOfDataset(degDataset);
-  const analysisQuery = useAnalysis(degAnalysisId ?? '', !!degAnalysisId, { retry: false });
+  const analysisQuery = useAnalysis(degAnalysisId ?? '', !!degAnalysisId, {
+    retry: (failureCount, error) => !isNotFound(error) && failureCount < 1,
+  });
   const samplesQuery = useComparisonSamples(datasets, comparisonName, contrast, {
     analysis: analysisQuery.data,
     pending: !!degAnalysisId && analysisQuery.isPending,

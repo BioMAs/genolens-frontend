@@ -51,8 +51,11 @@ export function useAnalyses(projectId: string, enabled = true, options: UseAnaly
 // ---------------------------------------------------------------------------
 
 export interface UseAnalysisOptions {
-  /** Défaut du client. `false` : un échec (analyse supprimée) se voit tout de suite, sans relance. */
-  retry?: boolean | number;
+  /**
+   * Défaut du client. `false` : un échec (analyse supprimée) se voit tout de suite, sans relance ;
+   * une fonction décide selon l'erreur (relancer un 5xx, pas un 404).
+   */
+  retry?: boolean | number | ((failureCount: number, error: Error) => boolean);
 }
 
 export function useAnalysis(analysisId: string, enabled = true, options: UseAnalysisOptions = {}) {

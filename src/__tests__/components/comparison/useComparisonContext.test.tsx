@@ -78,7 +78,8 @@ function render(
     isError: false,
   } as unknown as ReturnType<typeof useProjectDatasets>);
 
-  const client = new QueryClient({ defaultOptions: { queries: { retry } } });
+  // `retryDelay`: a retry that does happen must not make a test wait the client's default second.
+  const client = new QueryClient({ defaultOptions: { queries: { retry, retryDelay: 1 } } });
   const wrapper = ({ children }: { children: React.ReactNode }) =>
     React.createElement(QueryClientProvider, { client }, children);
   return renderHook(
@@ -265,8 +266,11 @@ describe('useComparisonContext — the sheet of the analysis', () => {
     expect(mockApi.post).toHaveBeenCalledWith('/datasets/samples-1/query', { limit: 5000 });
   });
 
+  /** What axios rejects with for an HTTP error. */
+  const httpError = (status: number) => Object.assign(new Error(`HTTP ${status}`), { response: { status } });
+
   it('falls back at once, without a retry, when the analysis is gone (404)', async () => {
-    mockApi.get.mockRejectedValue(new Error('404'));
+    mockApi.get.mockRejectedValue(httpError(404));
     // A client that retries by default (3 times, the first after a second).
     const { result } = render({ analysis_id: 'a1' }, 'KO_vs_WT', ownSheet(), 3);
 
@@ -274,6 +278,48 @@ describe('useComparisonContext — the sheet of the analysis', () => {
       timeout: 400,
     });
     expect(mockApi.get.mock.calls.filter(([url]) => url === '/analyses/a1')).toHaveLength(1);
+  });
+
+  // A server hiccup is not an absent analysis: the sheet of the analysis is worth one more try
+  // before the study's first sheet (which may group the samples another way) stands in.
+  it('retries the analysis read once on a server error, and then reads the analysis sheet', async () => {
+    mockApi.post.mockImplementation(async (url: string) => ({
+      data: {
+        data:
+          url === '/datasets/samples-2/query'
+            ? [
+                { sample_id: 'g1', condition: 'x', genotype: 'KO' },
+                { sample_id: 'g2', condition: 'x', genotype: 'WT' },
+              ]
+            : SHEET_ROWS,
+      },
+    }));
+    mockApi.get
+      .mockRejectedValueOnce(httpError(503))
+      .mockResolvedValue({
+        data: {
+          id: 'a1',
+          project_id: 'p1',
+          name: 'Run',
+          samples_dataset_id: 'samples-2',
+          params: { condition_column: 'genotype' },
+          intermediate_dataset_ids: {},
+        },
+      });
+    const { result } = render({ analysis_id: 'a1' }, 'KO_vs_WT', ownSheet());
+
+    await waitFor(() => expect(result.current.samples.sampleIds).toEqual(['g1', 'g2']));
+    expect(mockApi.get.mock.calls.filter(([url]) => url === '/analyses/a1')).toHaveLength(2);
+    // The study's first sheet was never read, not even while the retry was pending.
+    expect(mockApi.post).not.toHaveBeenCalledWith('/datasets/samples-1/query', expect.anything());
+  });
+
+  it('retries a network error once too, then falls back on the first sheet', async () => {
+    mockApi.get.mockRejectedValue(new Error('Network Error'));
+    const { result } = render({ analysis_id: 'a1' }, 'KO_vs_WT', ownSheet());
+
+    await waitFor(() => expect(result.current.samples.sampleIds).toEqual(['s1', 's2', 's3', 's4']));
+    expect(mockApi.get.mock.calls.filter(([url]) => url === '/analyses/a1')).toHaveLength(2);
   });
 
   it("keeps the study's first sheet, and asks for no analysis, when the dataset names none", async () => {
