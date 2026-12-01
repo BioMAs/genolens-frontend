@@ -62,24 +62,27 @@ export default function CellTable({ check, hasStudied, untouched }: CellTablePro
         </div>
       )}
 
-      {problems.length > 0 && (
-        <ul className="space-y-2">
-          {problems.map((problem, i) => (
-            <li
-              key={`${problem.code}-${i}`}
-              data-blocking={problem.blocking ? 'true' : 'false'}
-              className={
-                problem.blocking
-                  ? 'flex items-start gap-2 rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-body-sm text-danger-ink'
-                  : 'text-caption text-muted'
-              }
-            >
-              {problem.blocking && <AlertCircle className="mt-1 h-4 w-4 shrink-0" />}
-              <span>{problem.msg}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      {/* A live region is announced when its content changes, not when it appears: it stays. */}
+      <div role="status" aria-live="polite" className="empty:hidden">
+        {problems.length > 0 && (
+          <ul className="space-y-2">
+            {problems.map((problem, i) => (
+              <li
+                key={`${problem.code}-${i}`}
+                data-blocking={problem.blocking ? 'true' : 'false'}
+                className={
+                  problem.blocking
+                    ? 'flex items-start gap-2 rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-body-sm text-danger-ink'
+                    : 'text-caption text-muted'
+                }
+              >
+                {problem.blocking && <AlertCircle className="mt-1 h-4 w-4 shrink-0" />}
+                <span>{problem.msg}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

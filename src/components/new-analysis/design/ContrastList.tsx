@@ -42,6 +42,7 @@ export default function ContrastList({
           // The name can change under the user's fingers (renaming); the position cannot.
           key={index}
           contrast={contrast}
+          position={index + 1}
           reading={info?.find((c) => c.name === contrast.name)}
           showEstimability={showEstimability}
           onRename={(typed) => onRename(index, typed)}
@@ -54,12 +55,15 @@ export default function ContrastList({
 
 function ContrastRow({
   contrast,
+  position,
   reading,
   showEstimability,
   onRename,
   onRemove,
 }: {
   contrast: DesignContrast;
+  /** 1-based place in the list: the name fields would otherwise all read the same. */
+  position: number;
   reading: DesignCheck['contrasts'][number] | undefined;
   showEstimability: boolean;
   onRename: (typed: string) => void;
@@ -75,7 +79,7 @@ function ContrastRow({
   return (
     <li className="grid grid-cols-1 items-center gap-2 rounded-sm bg-surface-2/60 p-2 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto] sm:bg-transparent sm:p-0">
       <Input
-        aria-label="Contrast name"
+        aria-label={`Name of contrast ${position}`}
         value={draft ?? contrast.name}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}

@@ -135,6 +135,36 @@ describe('DesignBuilder columns', () => {
     expect(spec.factors[0]).toEqual({ column: 'day', role: 'studied', reference: '06' });
   });
 
+  it('starts a studied factor on its control level, not on the first level of the sheet', () => {
+    serve((spec) => ({
+      check: checkFor(spec, [
+        // "expo" appears first in the sheet: it is not the baseline.
+        { column: 'treatment', levels: ['expo', 'ctrl'], n_missing: 0, numeric: false },
+        // No control-like level: the first of the list the user sees (display order).
+        { column: 'dose', levels: ['30', '10', '20'], n_missing: 0, numeric: false },
+        { column: 'time', levels: ['T24', 'T6', 'T0'], n_missing: 0, numeric: false },
+      ]),
+    }));
+    const { onChange } = renderBuilder();
+    setRoleOf('treatment', 'studied');
+    setRoleOf('dose', 'studied');
+    setRoleOf('time', 'studied');
+
+    expect(screen.getByLabelText('Reference of treatment')).toHaveValue('ctrl');
+    expect(screen.getByLabelText('Reference of dose')).toHaveValue('10');
+    expect(screen.getByLabelText('Reference of time')).toHaveValue('T0');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add these contrasts' }));
+    const spec = lastEmitted(onChange) as DesignSpec;
+    expect(spec.factors).toEqual([
+      { column: 'treatment', role: 'studied', reference: 'ctrl' },
+      { column: 'dose', role: 'studied', reference: '10' },
+      { column: 'time', role: 'studied', reference: 'T0' },
+    ]);
+    // Every contrast reads "expo vs ctrl", none the other way round.
+    expect(spec.contrasts.every((c) => c.test.treatment === 'expo' && c.reference.treatment === 'ctrl')).toBe(true);
+  });
+
   it('offers a numeric adjustment only for a numeric column', () => {
     renderBuilder();
     setRoleOf('donor', 'covariate');
@@ -226,6 +256,35 @@ describe('DesignBuilder contrasts', () => {
     expect((lastEmitted(onChange) as DesignSpec).contrasts).toHaveLength(4);
   });
 
+  it('names the reference of the compared factor in the generator, and follows a change', () => {
+    renderBuilder();
+    studyTwoFactors();
+    expect(screen.getByText(/vs its reference, ctrl,/)).toBeInTheDocument();
+
+    choose('Reference of treatment', 'expo');
+    expect(screen.getByText(/vs its reference, expo,/)).toBeInTheDocument();
+
+    // Another factor compared: its own reference is the one named.
+    choose('Each level of', 'time');
+    expect(screen.getByText(/vs its reference, T0,/)).toBeInTheDocument();
+  });
+
+  it('names the reference when one factor is only adjusted', () => {
+    renderBuilder();
+    setRoleOf('treatment', 'studied');
+    setRoleOf('donor', 'pairing');
+    expect(screen.getByText(/vs its reference, ctrl, adjusted for donor/)).toBeInTheDocument();
+  });
+
+  it('says what the "no second factor" choice does with the other factors', () => {
+    renderBuilder();
+    studyTwoFactors();
+    const within_ = within(screen.getByLabelText('within each level of'));
+    const none = within_.getByRole('option', { name: '— (other factors held at their reference)' });
+    expect(none).toHaveValue('__none__');
+    expect(within_.queryByRole('option', { name: 'none' })).not.toBeInTheDocument();
+  });
+
   it('does not add the same contrasts twice', () => {
     const { onChange } = renderBuilder();
     studyTwoFactors();
@@ -245,6 +304,41 @@ describe('DesignBuilder contrasts', () => {
     expect(screen.queryByRole('button', { name: 'Add these contrasts' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add this contrast' })).not.toBeInTheDocument();
     expect(onChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it('offers to go back to Build from the one-factor message, when the parent can switch', () => {
+    const onUseBuilder = jest.fn();
+    render(
+      <DesignBuilder
+        projectId="p1"
+        matrixDatasetId="m1"
+        samplesDatasetId="s1"
+        onChange={jest.fn()}
+        onUseBuilder={onUseBuilder}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Use Build instead' })).not.toBeInTheDocument();
+
+    setRoleOf('treatment', 'studied');
+    fireEvent.click(screen.getByRole('button', { name: 'Use Build instead' }));
+    expect(onUseBuilder).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers no way back without a parent to switch the mode', () => {
+    renderBuilder();
+    setRoleOf('treatment', 'studied');
+    expect(screen.queryByRole('button', { name: 'Use Build instead' })).not.toBeInTheDocument();
+  });
+
+  it('numbers the contrast name fields, so a screen reader can tell them apart', () => {
+    renderBuilder();
+    studyTwoFactors();
+    fireEvent.click(screen.getByRole('button', { name: 'Add these contrasts' }));
+
+    expect(screen.getByLabelText('Name of contrast 1')).toHaveValue('expo_vs_ctrl_at_T0');
+    expect(screen.getByLabelText('Name of contrast 2')).toHaveValue('expo_vs_ctrl_at_T6');
+    expect(screen.getByLabelText('Name of contrast 3')).toHaveValue('expo_vs_ctrl_at_T24');
+    expect(screen.queryByLabelText('Contrast name')).not.toBeInTheDocument();
   });
 
   it('one studied factor with an adjustment generates each level against its reference', () => {
@@ -295,15 +389,15 @@ describe('DesignBuilder contrasts', () => {
     studyTwoFactors();
     fireEvent.click(screen.getByRole('button', { name: 'Add these contrasts' }));
 
-    const field = screen.getAllByLabelText('Contrast name')[0];
+    const field = screen.getByLabelText('Name of contrast 1');
     fireEvent.change(field, { target: { value: 'T6 / 10 µM' } });
     // Still what the user typed while they type.
     expect(field).toHaveValue('T6 / 10 µM');
     fireEvent.blur(field);
 
-    expect(field).toHaveValue('T6-10-M');
+    expect(field).toHaveValue('T6-10-uM');
     const spec = lastEmitted(onChange) as DesignSpec;
-    expect(spec.contrasts[0].name).toBe('T6-10-M');
+    expect(spec.contrasts[0].name).toBe('T6-10-uM');
     expect(spec.contrasts[0].test).toEqual({ treatment: 'expo', time: 'T0' });
   });
 
@@ -320,22 +414,22 @@ describe('DesignBuilder contrasts', () => {
     studyTwoFactors();
     fireEvent.click(screen.getByRole('button', { name: 'Add these contrasts' }));
 
-    const field = screen.getAllByLabelText('Contrast name')[0];
+    const field = screen.getByLabelText('Name of contrast 1');
     fireEvent.change(field, { target: { value: 'T6 / 10 µM' } });
     // `fireEvent` answers false when the event's default action was cancelled.
     const notCancelled = fireEvent.keyDown(field, { key: 'Enter' });
 
     expect(notCancelled).toBe(false);
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(field).toHaveValue('T6-10-M');
-    expect((lastEmitted(onChange) as DesignSpec).contrasts[0].name).toBe('T6-10-M');
+    expect(field).toHaveValue('T6-10-uM');
+    expect((lastEmitted(onChange) as DesignSpec).contrasts[0].name).toBe('T6-10-uM');
   });
 
   it('leaves the other keys of the name field alone', () => {
     renderBuilder();
     studyTwoFactors();
     fireEvent.click(screen.getByRole('button', { name: 'Add these contrasts' }));
-    const field = screen.getAllByLabelText('Contrast name')[0];
+    const field = screen.getByLabelText('Name of contrast 1');
     expect(fireEvent.keyDown(field, { key: 'a' })).toBe(true);
   });
 
@@ -344,7 +438,7 @@ describe('DesignBuilder contrasts', () => {
     studyTwoFactors();
     fireEvent.click(screen.getByRole('button', { name: 'Add these contrasts' }));
 
-    const field = screen.getAllByLabelText('Contrast name')[0];
+    const field = screen.getByLabelText('Name of contrast 1');
     fireEvent.change(field, { target: { value: '   ' } });
     fireEvent.blur(field);
     expect(field).toHaveValue('expo_vs_ctrl_at_T0');
@@ -378,6 +472,30 @@ describe('DesignBuilder contrasts', () => {
     expect(screen.getByText('Only the first 50 contrasts were kept.')).toBeInTheDocument();
 
     fireEvent.click(screen.getAllByRole('button', { name: /Remove contrast/ })[0]);
+    expect(screen.queryByText('Only the first 50 contrasts were kept.')).not.toBeInTheDocument();
+  });
+});
+
+describe('DesignBuilder cap notice', () => {
+  function overFifty() {
+    const levels = ['d0', ...Array.from({ length: 59 }, (_, i) => `d${i + 1}`)];
+    serve((spec) => ({
+      check: checkFor(spec, [
+        { column: 'dose', levels, n_missing: 0, numeric: false },
+        { column: 'donor', levels: ['d1', 'd2'], n_missing: 0, numeric: false },
+        { column: 'site', levels: ['arm', 'leg'], n_missing: 0, numeric: false },
+      ]),
+    }));
+    renderBuilder();
+    setRoleOf('dose', 'studied');
+    setRoleOf('donor', 'pairing');
+    fireEvent.click(screen.getByRole('button', { name: 'Add these contrasts' }));
+    expect(screen.getByText('Only the first 50 contrasts were kept.')).toBeInTheDocument();
+  }
+
+  it('is gone once a role changes: the list it spoke of is not what is on screen any more', () => {
+    overFifty();
+    setRoleOf('site', 'covariate');
     expect(screen.queryByText('Only the first 50 contrasts were kept.')).not.toBeInTheDocument();
   });
 });
@@ -473,7 +591,7 @@ describe('DesignBuilder check', () => {
     expect(onChange).toHaveBeenLastCalledWith(null);
     // The columns and contrasts the user built stay on screen, ready for a retry.
     expect(screen.getByLabelText('Role of treatment')).toHaveValue('studied');
-    expect(screen.getAllByLabelText('Contrast name')).toHaveLength(3);
+    expect(screen.getAllByLabelText(/^Name of contrast \d+$/)).toHaveLength(3);
     // No label from a check that is no longer there.
     expect(screen.queryByText(/^label of/)).not.toBeInTheDocument();
   });
@@ -551,7 +669,7 @@ describe('DesignBuilder check', () => {
     studyTwoFactors();
     fireEvent.click(screen.getByRole('button', { name: 'Add these contrasts' }));
 
-    const rows = screen.getAllByRole('listitem').filter((li) => li.querySelector('[aria-label="Contrast name"]'));
+    const rows = screen.getAllByRole('listitem').filter((li) => li.querySelector('[aria-label^="Name of contrast"]'));
     expect(rows).toHaveLength(3);
     expect(within(rows[1]).getByText('Not estimable')).toBeInTheDocument();
     expect(within(rows[0]).queryByText('Not estimable')).not.toBeInTheDocument();
@@ -626,6 +744,84 @@ describe('DesignBuilder check', () => {
     expect(screen.getByText('Pick at least one studied factor.')).toBeInTheDocument();
   });
 
+  it('announces "Checking the design…" in a polite status region', () => {
+    let pending = false;
+    serve((_spec, check) => (pending ? { isChecking: true } : { check }));
+    renderBuilder();
+    studyTwoFactors();
+
+    pending = true;
+    choose('Reference of time', 'T6');
+
+    const status = screen.getByText('Checking the design…').closest('[role="status"]');
+    expect(status).not.toBeNull();
+  });
+
+  it('puts the problems the server found in a polite status region', () => {
+    serve((_spec, check) => ({
+      check: {
+        ...check,
+        ok: false,
+        problems: [
+          { code: 'single_level_factor', msg: 'Column "time" has a single level.', blocking: true, column: 'time', contrast: null },
+          { code: 'small_cell', msg: 'Cell "expo · T6" has only one sample.', blocking: false, column: null, contrast: null },
+        ],
+      },
+    }));
+    renderBuilder();
+    studyTwoFactors();
+
+    const blocking = screen.getByText('Column "time" has a single level.').closest('[role="status"]');
+    const warning = screen.getByText('Cell "expo · T6" has only one sample.').closest('[role="status"]');
+    expect(blocking).not.toBeNull();
+    // One region for the list: what is announced is the list, as it changes.
+    expect(warning).toBe(blocking);
+    expect(blocking).toHaveAttribute('aria-live', 'polite');
+  });
+
+  it('keeps the live region of the problems in the page while there is nothing to announce', () => {
+    const { container } = renderBuilder();
+    studyTwoFactors();
+    // A region that appears together with its content is not announced: it must already be there.
+    expect(container.querySelector('[role="status"]')).not.toBeNull();
+  });
+
+  describe('checking flag', () => {
+    it('tells the parent when a check is on its way and when it is back', () => {
+      let pending = true;
+      serve((_spec, check) => (pending ? { isChecking: true } : { check }));
+      const onChange = jest.fn();
+      const onCheckingChange = jest.fn();
+      const element = () => (
+        <DesignBuilder
+          projectId="p1"
+          matrixDatasetId="m1"
+          samplesDatasetId="s1"
+          onChange={onChange}
+          onCheckingChange={onCheckingChange}
+        />
+      );
+      const { rerender } = render(element());
+      expect(onCheckingChange).toHaveBeenLastCalledWith(true);
+
+      pending = false;
+      rerender(element());
+      expect(onCheckingChange).toHaveBeenLastCalledWith(false);
+    });
+
+    it('says nothing twice for the same state', () => {
+      const onCheckingChange = jest.fn();
+      const { rerender } = render(
+        <DesignBuilder projectId="p1" matrixDatasetId="m1" samplesDatasetId="s1" onChange={jest.fn()} onCheckingChange={onCheckingChange} />,
+      );
+      const calls = onCheckingChange.mock.calls.length;
+      rerender(
+        <DesignBuilder projectId="p1" matrixDatasetId="m1" samplesDatasetId="s1" onChange={jest.fn()} onCheckingChange={onCheckingChange} />,
+      );
+      expect(onCheckingChange.mock.calls.length).toBe(calls);
+    });
+  });
+
   it('starts again when the datasets change', () => {
     const { onChange, rerender } = renderBuilder();
     studyTwoFactors();
@@ -635,7 +831,7 @@ describe('DesignBuilder check', () => {
     rerender(<DesignBuilder projectId="p1" matrixDatasetId="m1" samplesDatasetId="s2" onChange={onChange} />);
 
     expect(screen.getByLabelText('Role of treatment')).toHaveValue('ignore');
-    expect(screen.queryAllByLabelText('Contrast name')).toHaveLength(0);
+    expect(screen.queryAllByLabelText(/^Name of contrast \d+$/)).toHaveLength(0);
     expect(onChange).toHaveBeenLastCalledWith(null);
   });
 });

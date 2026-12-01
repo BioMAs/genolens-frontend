@@ -26,6 +26,7 @@ import {
   canAdjustOnly,
   eachVsReferenceWithin,
   emptySpec,
+  inDisplayOrder,
   manualContrast,
   needsOneFactorBuilder,
   newContrastCount,
@@ -43,6 +44,10 @@ interface DesignBuilderProps {
   samplesDatasetId: string | null;
   /** A spec the server accepts and that holds a contrast, or `null`. */
   onChange: (spec: DesignSpec | null) => void;
+  /** A check is due or on its way (`true`), or settled (`false`): `onChange(null)` then means "wait". */
+  onCheckingChange?: (checking: boolean) => void;
+  /** Switches the page to the one-factor builder, offered when a single factor needs no design. */
+  onUseBuilder?: () => void;
 }
 
 type Column = DesignCheck['columns'][number];
@@ -67,10 +72,6 @@ const SELECT_CLASS =
 const ADD_BUTTON_CLASS =
   'inline-flex items-center gap-2 rounded-sm border border-dashed border-strong px-3 py-1.5 text-caption font-medium text-secondary hover:border-accent-ring hover:text-accent-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-strong disabled:hover:text-secondary';
 
-/** Natural order for display ("T6" before "T24"); the values themselves are never touched. */
-const inDisplayOrder = (levels: string[]): string[] =>
-  [...levels].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-
 function sameColumns(a: Column[], b: Column[]): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
@@ -80,6 +81,8 @@ export default function DesignBuilder({
   matrixDatasetId,
   samplesDatasetId,
   onChange,
+  onCheckingChange,
+  onUseBuilder,
 }: DesignBuilderProps) {
   const [spec, setSpec] = useState<DesignSpec>(emptySpec);
   // The sheet's columns as the last check described them. They do not depend on the spec, so they
@@ -125,6 +128,16 @@ export default function DesignBuilder({
     onChangeRef.current(reported);
   }, [reported]);
 
+  // Same for "a check is on its way": while it is, `reported` is `null` for want of an answer, not
+  // for want of a design, and the page words its message accordingly.
+  const onCheckingRef = useRef(onCheckingChange);
+  useEffect(() => {
+    onCheckingRef.current = onCheckingChange;
+  });
+  useEffect(() => {
+    onCheckingRef.current?.(isChecking);
+  }, [isChecking]);
+
   const ids = useId();
 
   const shownLevels = useMemo(
@@ -144,6 +157,9 @@ export default function DesignBuilder({
   // ── Edits ───────────────────────────────────────────────────────────────────
   const changeRole = (column: Column, value: string) => {
     const role = value === IGNORE ? null : (value as DesignRole);
+    // The contrasts that no longer fit the studied factors are dropped: what the cap notice said
+    // of the old list is not true of this one.
+    setCapped(false);
     setSpec((s) => setRole(s, column.column, role, column.levels));
   };
 
@@ -168,6 +184,9 @@ export default function DesignBuilder({
   // studied factor and the next one (the factorial case is what this mode is for).
   const x = genX !== undefined && studiedColumns.includes(genX) ? genX : studiedColumns[0];
   const withinChoices = studiedColumns.filter((c) => c !== x);
+  // The reference of the compared factor, which the generator names: it decides which way each
+  // contrast reads, and the sheet's first appearance is not always the baseline.
+  const xReference = studied.find((f) => f.column === x)?.reference;
   const y: string | null =
     genY === NO_WITHIN
       ? null
@@ -347,7 +366,18 @@ export default function DesignBuilder({
       {oneFactorOnly && (
         <div className="flex items-start gap-2 rounded-control border border-warning/30 bg-warning-soft px-4 py-3 text-body-sm text-warning-ink">
           <AlertCircle className="mt-1 h-4 w-4 shrink-0" />
-          <p>Use the one-factor builder for a single factor with no adjustment.</p>
+          <div className="min-w-0 flex-1">
+            <p>Use the one-factor builder for a single factor with no adjustment.</p>
+            {onUseBuilder && (
+              <button
+                type="button"
+                onClick={onUseBuilder}
+                className="mt-2 inline-flex items-center rounded-sm border border-strong bg-surface px-3 py-1 text-caption font-medium text-secondary hover:border-accent-ring hover:text-accent-ink"
+              >
+                Use Build instead
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -360,8 +390,8 @@ export default function DesignBuilder({
           {adjustOnly && x ? (
             <div className="flex flex-wrap items-center gap-2 text-body-sm text-secondary">
               <span>
-                Each level of <span className="font-medium text-primary">{x}</span> vs its reference,
-                adjusted for {adjustedFor.join(', ')}
+                Each level of <span className="font-medium text-primary">{x}</span> vs its reference,{' '}
+                {xReference}, adjusted for {adjustedFor.join(', ')}
               </span>
               <button
                 type="button"
@@ -388,7 +418,7 @@ export default function DesignBuilder({
                     </option>
                   ))}
                 </select>
-                <span>vs its reference,</span>
+                <span>vs its reference, {xReference},</span>
                 <label htmlFor={`${ids}-y`}>within each level of</label>
                 <select
                   id={`${ids}-y`}
@@ -396,7 +426,7 @@ export default function DesignBuilder({
                   onChange={(e) => setGenY(e.target.value)}
                   className={cn(SELECT_CLASS, 'w-auto min-w-[8rem]')}
                 >
-                  <option value={NO_WITHIN}>none</option>
+                  <option value={NO_WITHIN}>— (other factors held at their reference)</option>
                   {withinChoices.map((c) => (
                     <option key={c} value={c}>
                       {c}
@@ -486,18 +516,20 @@ export default function DesignBuilder({
       )}
 
       {/* ── What the server makes of it ─────────────────────────────────────── */}
-      {check ? (
-        <CellTable check={check} hasStudied={studied.length > 0} untouched={spec.factors.length === 0} />
-      ) : (
-        !error &&
-        (isChecking ? (
+      {/* A live region is announced when its content changes, not when it appears: it stays. */}
+      <div role="status" aria-live="polite" className="empty:hidden">
+        {!check && !error && isChecking && (
           <div className="flex items-center gap-2 text-caption text-secondary">
             <Clock className="h-4 w-4 animate-spin text-accent-ink" />
             Checking the design…
           </div>
-        ) : (
-          <p className="text-caption text-muted">The design check is not available yet.</p>
-        ))
+        )}
+      </div>
+      {check ? (
+        <CellTable check={check} hasStudied={studied.length > 0} untouched={spec.factors.length === 0} />
+      ) : (
+        !error &&
+        !isChecking && <p className="text-caption text-muted">The design check is not available yet.</p>
       )}
     </div>
   );

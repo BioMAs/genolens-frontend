@@ -10,7 +10,9 @@ import {
   canAdjustOnly,
   contrastName,
   dedupeNames,
+  defaultReference,
   eachVsReferenceWithin,
+  inDisplayOrder,
   emptySpec,
   manualContrast,
   needsOneFactorBuilder,
@@ -51,10 +53,66 @@ describe('emptySpec', () => {
   });
 });
 
+describe('inDisplayOrder', () => {
+  it('sorts numbers inside labels as numbers, without touching the input', () => {
+    const levels = ['T24', 'T0', 'T6'];
+    expect(inDisplayOrder(levels)).toEqual(['T0', 'T6', 'T24']);
+    expect(levels).toEqual(['T24', 'T0', 'T6']);
+  });
+});
+
+describe('defaultReference', () => {
+  it('picks the control-like level, not the first one that appears', () => {
+    expect(defaultReference(['expo', 'ctrl'])).toBe('ctrl');
+    expect(defaultReference(['drugA', 'Vehicle', 'drugB'])).toBe('Vehicle');
+  });
+
+  it('knows the usual names of a control, in any case, and returns the level as written', () => {
+    ['ctrl', 'CONTROL', 'veh', 'Mock', 'WT', 'wildtype', 'Wild-Type', 'untreated', 'Baseline', 'placebo', 'DMSO', 't0', '0'].forEach(
+      (control) => {
+        expect(defaultReference(['zzz', 'aaa', control])).toBe(control);
+      },
+    );
+  });
+
+  it('matches the whole level, after trimming, not a part of it', () => {
+    expect(defaultReference(['aaa', ' ctrl '])).toBe(' ctrl ');
+    expect(defaultReference(['aaa', 'ctrl_2', 'control group'])).toBe('aaa');
+  });
+
+  it('takes the time-zero level of a shuffled time column', () => {
+    expect(defaultReference(['T24', 'T0', 'T6'])).toBe('T0');
+  });
+
+  it('takes the first control-like level when several are, in the order given', () => {
+    expect(defaultReference(['WT', 'ctrl'])).toBe('WT');
+    expect(defaultReference(['ctrl', 'WT'])).toBe('ctrl');
+  });
+
+  it('falls back to the first level in display order when none looks like a control', () => {
+    expect(defaultReference(['T24', 'T6', 'T12'])).toBe('T6');
+    expect(defaultReference(['gamma', 'alpha', 'beta'])).toBe('alpha');
+    expect(defaultReference(['10', '2', '1'])).toBe('1');
+  });
+
+  it('has none for a column without levels', () => {
+    expect(defaultReference([])).toBeUndefined();
+  });
+});
+
 describe('setRole', () => {
   it('gives a studied factor its first level as reference', () => {
     const spec = setRole(emptySpec(), 'treatment', 'studied', LEVELS.treatment);
     expect(spec.factors).toEqual([{ column: 'treatment', role: 'studied', reference: 'ctrl' }]);
+  });
+
+  it('gives a studied factor its control-like level as reference, whatever the sheet order', () => {
+    // The sheet shows "expo" first: it is not the baseline.
+    const spec = setRole(emptySpec(), 'treatment', 'studied', ['expo', 'ctrl']);
+    expect(spec.factors).toEqual([{ column: 'treatment', role: 'studied', reference: 'ctrl' }]);
+    // No control in sight: the first level the user sees in the list.
+    const other = setRole(emptySpec(), 'time', 'studied', ['T24', 'T6', 'T12']);
+    expect(other.factors).toEqual([{ column: 'time', role: 'studied', reference: 'T6' }]);
   });
 
   it('gives a covariate the categorical type and a pairing no extra field', () => {
@@ -236,7 +294,7 @@ describe('eachVsReferenceWithin', () => {
 
     expect(list[0].test).toEqual({ dose: '10 µM', time: 'T1/2' });
     expect(list[0].reference).toEqual({ dose: '0 µM', time: 'T1/2' });
-    expect(list[0].name).toBe('10-M_vs_0-M_at_T1-2');
+    expect(list[0].name).toBe('10-uM_vs_0-uM_at_T1-2');
   });
 });
 
@@ -260,7 +318,7 @@ describe('contrastName', () => {
   });
 
   it('sanitises and dedupes names', () => {
-    expect(contrastName({ g: '10 µM' }, { g: '0' }, ['g'])).toBe('10-M_vs_0');
+    expect(contrastName({ g: '10 µM' }, { g: '0' }, ['g'])).toBe('10-uM_vs_0');
     expect(contrastName({ g: 'T1/2' }, { g: 'T0' }, ['g'])).toBe('T1-2_vs_T0');
 
     // A name that would end like a static file gets "-x" appended.
@@ -277,9 +335,25 @@ describe('contrastName', () => {
     expect(contrastName({ g: 'a  /  b' }, { g: 'c' }, ['g'])).toBe('a-b_vs_c');
   });
 
-  it('strips leading characters that are not alphanumeric', () => {
-    expect(contrastName({ g: '-5 µM' }, { g: '_0' }, ['g'])).toBe('5-M_vs_0');
+  it('reads both micro signs as a u', () => {
+    expect(contrastName({ g: '10 µM' }, { g: '0' }, ['g'])).toBe('10-uM_vs_0');
+    expect(contrastName({ g: '10 μM' }, { g: '0' }, ['g'])).toBe('10-uM_vs_0');
+    expect(contrastName({ g: '5µg' }, { g: 'ctrl' }, ['g'])).toBe('5ug_vs_ctrl');
+    // Two doses that differ only by the sign no longer collapse to the same name.
+    expect(contrastName({ g: '10 µM' }, { g: '10 mM' }, ['g'])).toBe('10-uM_vs_10-mM');
+  });
+
+  it('strips leading characters that are not alphanumeric from the start of the whole name', () => {
+    expect(contrastName({ g: '-5 µM' }, { g: '0' }, ['g'])).toBe('5-uM_vs_0');
     expect(contrastName({ g: '+drug' }, { g: 'ctrl' }, ['g'])).toBe('drug_vs_ctrl');
+    expect(contrastName({ g: '_a' }, { g: 'ctrl' }, ['g'])).toBe('a_vs_ctrl');
+  });
+
+  it('keeps a symbol that is not at the start of the name', () => {
+    // "-1" and "+1" are real levels (a -1 / +1 coding): only the very first character is cleaned.
+    expect(contrastName({ g: '1' }, { g: '-1' }, ['g'])).toBe('1_vs_-1');
+    expect(contrastName({ g: '+1' }, { g: '-1' }, ['g'])).toBe('1_vs_-1');
+    expect(contrastName({ g: 'ctrl', h: '-1' }, { g: 'drug', h: '-1' }, ['g', 'h'])).toBe('ctrl_vs_drug_at_-1');
   });
 
   it('keeps dots, plus signs and underscores that are legal', () => {
@@ -287,10 +361,10 @@ describe('contrastName', () => {
   });
 
   it('uses a placeholder for a value that sanitises to nothing', () => {
-    const name = contrastName({ g: 'µ' }, { g: 'ctrl' }, ['g']);
+    const name = contrastName({ g: '§' }, { g: 'ctrl' }, ['g']);
     expect(name).toBe('x_vs_ctrl');
     expect(contrastName({ g: 'ctrl' }, { g: '---' }, ['g'])).toBe('ctrl_vs_x');
-    expect(contrastName({ g: 'µ', h: '§' }, { g: 'ctrl', h: '§' }, ['g', 'h'])).toMatch(NAME_PATTERN);
+    expect(contrastName({ g: '§', h: '€' }, { g: 'ctrl', h: '€' }, ['g', 'h'])).toMatch(NAME_PATTERN);
   });
 
   it('never exceeds 100 characters and stays valid', () => {
@@ -314,7 +388,10 @@ describe('contrastName', () => {
   });
 
   it('always yields a valid name for awkward levels', () => {
-    const awkward = ['10 µM', 'T1/2', '0.1', '06', '日本', '', ' ', '.', '..', '-', 'a.css', 'N/A', 'x.map', 'v1.xml'];
+    const awkward = [
+      '10 µM', '10 μM', 'T1/2', '0.1', '06', '日本', '', ' ', '.', '..', '-', 'a.css', 'N/A', 'x.map', 'v1.xml',
+      'µ', '-1', '+1', '_0', '--', '-.js',
+    ];
     awkward.forEach((a) => {
       awkward.forEach((b) => {
         const name = contrastName({ g: a }, { g: b }, ['g']);
@@ -339,7 +416,7 @@ describe('manualContrast', () => {
     const c = manualContrast({ g: '10 µM' }, { g: 'T1/2' });
     expect(c.test).toEqual({ g: '10 µM' });
     expect(c.reference).toEqual({ g: 'T1/2' });
-    expect(c.name).toBe('10-M_vs_T1-2');
+    expect(c.name).toBe('10-uM_vs_T1-2');
   });
 
   it('copies its inputs', () => {
@@ -548,7 +625,7 @@ describe('renameContrast', () => {
   });
 
   it('sanitises what was typed', () => {
-    expect(renameContrast(spec(), 0, ' T6 / 10 µM ').contrasts[0].name).toBe('T6-10-M');
+    expect(renameContrast(spec(), 0, ' T6 / 10 µM ').contrasts[0].name).toBe('T6-10-uM');
     expect(renameContrast(spec(), 0, '-_start').contrasts[0].name).toBe('start');
     expect(renameContrast(spec(), 0, 'logo.png').contrasts[0].name).toBe('logo.png-x');
     expect(renameContrast(spec(), 0, 'a'.repeat(150)).contrasts[0].name).toHaveLength(100);

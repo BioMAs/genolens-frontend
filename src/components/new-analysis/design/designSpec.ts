@@ -14,8 +14,29 @@ export const MAX_CONTRASTS = 50;
 /** Backend pattern: `^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}$`. */
 const MAX_NAME_LENGTH = 100;
 
-/** Stands in for a level that has nothing left once sanitised (e.g. "µ"). */
+/** Stands in for a level that has nothing left once sanitised (e.g. "§"). */
 const PLACEHOLDER = 'x';
+
+/**
+ * How a control level is usually written, compared in lower case on the trimmed level. Only whole
+ * words: "ctrl_2" or "control group" are not guessed at.
+ */
+const CONTROL_NAMES = new Set([
+  'ctrl',
+  'control',
+  'vehicle',
+  'veh',
+  'mock',
+  'wt',
+  'wildtype',
+  'wild-type',
+  'untreated',
+  'baseline',
+  'placebo',
+  'dmso',
+  't0',
+  '0',
+]);
 
 /**
  * A name is a path segment of the reading page. The middleware serves anything that ends like
@@ -36,9 +57,26 @@ function hasExactlyKeys(record: Record<string, string>, columns: string[]): bool
   return keys.size === columns.length && columns.every((c) => keys.has(c));
 }
 
+/** Natural order for display ("T6" before "T24"); the values themselves are never touched. */
+export function inDisplayOrder(levels: string[]): string[] {
+  return [...levels].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+}
+
+/**
+ * The reference a studied factor starts with: the first level (in the order given, the sheet's)
+ * that reads like a control, otherwise the first level of the list the user sees (display order).
+ * The sheet's first appearance is no baseline: "expo" can come before "ctrl", and every contrast
+ * would then silently flip.
+ */
+export function defaultReference(levels: string[]): string | undefined {
+  const control = levels.find((level) => CONTROL_NAMES.has(level.trim().toLowerCase()));
+  return control ?? inDisplayOrder(levels)[0];
+}
+
 function makeFactor(column: string, role: DesignRole, levels: string[]): DesignFactor {
   if (role === 'studied') {
-    return levels.length > 0 ? { column, role, reference: levels[0] } : { column, role };
+    const reference = defaultReference(levels);
+    return reference !== undefined ? { column, role, reference } : { column, role };
   }
   if (role === 'covariate') return { column, role, type: 'categorical' };
   return { column, role };
@@ -102,13 +140,23 @@ export function needsOneFactorBuilder(spec: DesignSpec): boolean {
   return studiedColumns(spec.factors).length === 1 && spec.factors.every((f) => f.role === 'studied');
 }
 
-/** A level that survives the contrast-name pattern: illegal runs become "-", no leading symbol. */
+/**
+ * A level that survives the contrast-name pattern: the micro signs read as "u" ("10 µM" gives
+ * "10-uM", not "10-M"), the other illegal runs become "-". A level with no letter or digit left is
+ * replaced by a placeholder. A symbol at its start is kept: only the start of the whole name is
+ * cleaned (`startAtAlphanumeric`), so a level "-1" stays "-1" after "_vs_".
+ */
 function sanitizeValue(value: string): string {
   const cleaned = value
+    .replace(/[µμ]/g, 'u')
     .replace(/[^A-Za-z0-9._+-]+/g, '-')
-    .replace(/-{2,}/g, '-')
-    .replace(/^[^A-Za-z0-9]+/, '');
-  return cleaned || PLACEHOLDER;
+    .replace(/-{2,}/g, '-');
+  return /[A-Za-z0-9]/.test(cleaned) ? cleaned : PLACEHOLDER;
+}
+
+/** The name pattern wants a letter or a digit first. */
+function startAtAlphanumeric(name: string): string {
+  return name.replace(/^[^A-Za-z0-9]+/, '') || PLACEHOLDER;
 }
 
 /** Cuts a name to `limit` characters. One that then ends like a static file gets "-x" appended. */
@@ -132,7 +180,7 @@ export function contrastName(
     columns.length > 0 ? columns.map((c) => sanitizeValue(values[c] ?? '')).join('-') : PLACEHOLDER;
 
   const name = `${side(test, differing)}_vs_${side(reference, differing)}`;
-  return fitName(shared.length > 0 ? `${name}_at_${side(test, shared)}` : name);
+  return fitName(startAtAlphanumeric(shared.length > 0 ? `${name}_at_${side(test, shared)}` : name));
 }
 
 /**
@@ -271,7 +319,7 @@ export function renameContrast(spec: DesignSpec, index: number, typed: string): 
   if (!current || trimmed === '') return spec;
 
   const others = new Set(spec.contrasts.filter((_, i) => i !== index).map((c) => c.name));
-  const base = fitName(sanitizeValue(trimmed));
+  const base = fitName(startAtAlphanumeric(sanitizeValue(trimmed)));
   let name = base;
   for (let n = 2; others.has(name); n += 1) {
     const suffix = `-${n}`;
