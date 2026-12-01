@@ -354,6 +354,53 @@ describe('p labels', () => {
     expect(table).toHaveTextContent('not significant at α, still counted');
   });
 
+  /** The honest fixture as a backend with the sub-group statistic would serve it. */
+  function withSubgroupStat(stat: 'union_test' | 'strongest_term'): CosmOmicsNovaData {
+    const copy = JSON.parse(JSON.stringify(honestData)) as CosmOmicsNovaData;
+    copy.subgroup_stat = stat;
+    for (const claim of copy.claims) {
+      for (const sub of claim.subgroups) {
+        sub.stat = stat;
+        if (stat === 'union_test') {
+          sub.test = {
+            for: { p: 1e-6, padj: 1e-5, hits: 25, set_size: 80, list_size: 150 },
+            against: { p: 0.4, padj: 1, hits: 2, set_size: 80, list_size: 140 },
+            n_terms: 3,
+          };
+        }
+      }
+    }
+    // Not-linked sub-groups have no test: the backend reads them off their strongest term.
+    for (const sub of copy.unlinked) sub.stat = 'strongest_term';
+    return copy;
+  }
+
+  it('says a tested sub-group carries the adjusted p of its own test, with the genes behind it', () => {
+    const { container } = render(
+      <CosmOmicsNovaView data={withSubgroupStat('union_test')} seed="honest" filename="nova" />,
+    );
+    const card = screen.getByRole('region', { name: 'Claim A claim card' });
+    expect(card).toHaveTextContent(/sub-group test adj\. p = /);
+    expect(card.textContent).not.toMatch(/combined p/);
+    const table = container.querySelector('details table') as HTMLElement;
+    expect(within(table).getByRole('columnheader', { name: 'Sub-group test (adj. p)' })).toBeInTheDocument();
+    expect(table).toHaveTextContent('for 25/80 genes · against 2/80');
+    expect(table.closest('details')).toHaveTextContent(/its own test: the genes of all its terms, pooled/);
+    expect(container.textContent).not.toMatch(/Stouffer/);
+  });
+
+  it('says an untested sub-group is read off its strongest term, never a combination', () => {
+    const { container } = render(
+      <CosmOmicsNovaView data={withSubgroupStat('strongest_term')} seed="honest" filename="nova" />,
+    );
+    const card = screen.getByRole('region', { name: 'Claim A claim card' });
+    expect(card).toHaveTextContent(/strongest term adj\. p = /);
+    const table = container.querySelector('details table') as HTMLElement;
+    expect(within(table).getByRole('columnheader', { name: 'Strongest term (adj. p)' })).toBeInTheDocument();
+    expect(table.closest('details')).toHaveTextContent(/term p-values are not combined/);
+    expect(container.textContent).not.toMatch(/Stouffer|combined p/);
+  });
+
   it('marks a term enriched in both directions, and counts each sub-group by its side', () => {
     const { container } = render(<CosmOmicsNovaView data={honestData} seed="honest" filename="nova" />);
     const table = container.querySelector('details table') as HTMLElement;

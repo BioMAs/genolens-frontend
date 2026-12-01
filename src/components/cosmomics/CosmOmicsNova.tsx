@@ -9,6 +9,7 @@ import {
   centreLabel,
   formatP,
   layoutNova,
+  subgroupPKind,
   subgroupsFor,
   subgroupSide,
   wedgePath,
@@ -35,7 +36,7 @@ function bubbleLabel(bubble: NovaBubble): string {
   const sub = bubble.subgroup;
   const owner = bubble.claimName ?? 'not linked to a claim';
   const stance = bubble.claimName ? STANCE[subgroupSide(sub)] : 'pathway';
-  return `${sub.name}, ${formatP(sub.nl, 'combined')}, ${stance} — ${owner}`;
+  return `${sub.name}, ${formatP(sub.nl, subgroupPKind(sub))}, ${stance} — ${owner}`;
 }
 
 export function HatchPattern({ id }: { id: string }) {
@@ -297,7 +298,7 @@ function BubbleTooltip({ bubble, layout }: { bubble: NovaBubble; layout: NovaLay
     >
       <p className="text-[13px] font-semibold text-[var(--nova-ink-strong)]">{sub.name}</p>
       <p className="mt-1 text-[var(--nova-ink-muted)]">
-        {formatP(sub.nl, 'combined')}
+        {formatP(sub.nl, subgroupPKind(sub))}
         {bubble.claimName && (
           <>
             {' · '}S<sub>pro</sub> {sub.s_pro.toFixed(1)} · S<sub>anti</sub> {sub.s_anti.toFixed(1)}

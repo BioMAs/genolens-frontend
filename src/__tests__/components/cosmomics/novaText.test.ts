@@ -57,6 +57,18 @@ describe('novaText', () => {
     expect(provenanceLines(mock as unknown as CosmOmicsNovaData)[0]).toBe('provenance not recorded');
   });
 
+  it('says what a sub-group p is, as the payload computed it', () => {
+    const note = (stat?: 'union_test' | 'strongest_term') =>
+      provenanceLines({ ...honestData, subgroup_stat: stat })[1];
+    expect(note('union_test')).toContain(
+      'sub-groups: adjusted p of their own test (genes of their terms pooled, for or against the claim)',
+    );
+    expect(note('strongest_term')).toContain(
+      'sub-groups: adjusted p of their strongest term (term p-values are not combined)',
+    );
+    expect(note(undefined)).toContain('sub-groups: combined p (Stouffer over their terms), not an adjusted p');
+  });
+
   it('wraps a note on its separators first, then on words, and never cuts a word', () => {
     expect(wrapNote('aaa · bbb · ccc', 11)).toEqual(['aaa · bbb', 'ccc']);
     expect(wrapNote('aaa · bbb · ccc', 40)).toEqual(['aaa · bbb · ccc']);

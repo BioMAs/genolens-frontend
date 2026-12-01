@@ -1,5 +1,5 @@
 import type { NovaClaim, NovaSide } from '@/types/cosmomics';
-import { formatP, subgroupSide, subgroupsFor } from './novaLayout';
+import { formatP, subgroupPKind, subgroupSide, subgroupsFor } from './novaLayout';
 import { NOVA_INK, claimColor } from './novaPalette';
 import { CLAIM_STATE_TEXT, claimStateOf } from './novaText';
 import { NOVA_FONT } from './CosmOmicsNova';
@@ -16,7 +16,7 @@ const SIDE: Record<NovaSide, { text: string; ink: string }> = {
  * and the three most significant sub-groups. The arrow gives the observed direction (up or
  * down) and is never coloured: direction is a fact about the data, not a verdict. Whether a
  * sub-group goes for the claim, against it or is balanced is said in words, next to its
- * combined p.
+ * p (`subgroupPKind` says which p it is).
  *
  * "0 against" counts sub-groups. When the claim has no contrary term at all (state "for only"),
  * the card says that this is not a confirmation: only terms present in the enrichment results can
@@ -82,7 +82,7 @@ export default function NovaClaimCard({ claim }: { claim: NovaClaim }) {
               <span style={{ color: side.ink }}>{sub.name}</span>
               <span className="text-[11px] text-[var(--nova-ink-subtle)]">{side.text}</span>
               <span className="ml-auto whitespace-nowrap text-[11px] text-[var(--nova-ink-subtle)]">
-                {formatP(sub.nl, 'combined')}
+                {formatP(sub.nl, subgroupPKind(sub))}
               </span>
             </li>
           );

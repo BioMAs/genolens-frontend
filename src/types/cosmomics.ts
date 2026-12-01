@@ -2,8 +2,10 @@
  * CosmOmics Pathway Nova — payload of
  * GET /datasets/{datasetId}/comparisons/{comparison}/cosmomics-nova.
  *
- * `nl` is always −log10(p): p of the term (adjusted), or the unsigned Stouffer
- * combination of its terms for a sub-group (a combined p, not an adjusted one).
+ * `nl` is always −log10(p): p of the term (adjusted); for a sub-group, what its `stat` says —
+ * the adjusted p of its own test ("union_test"), or of its strongest term ("strongest_term").
+ * A payload without `stat` predates it: its sub-group `nl` is the unsigned Stouffer
+ * combination of its terms (a combined p, not an adjusted one).
  *
  * Every field the backend added when the nova started to state what it computed
  * (`state`, `n_balanced`, `not_evaluated`, `status`, `provenance`, …) is optional
@@ -32,10 +34,29 @@ export interface NovaTerm {
   significant?: boolean;
 }
 
+/** One side of a sub-group test: the union of its terms' genes among the DEGs going for
+ * (or against) the claim — `hits` of its `set_size` genes among `list_size` DEGs. */
+export interface NovaSideTest {
+  p: number;
+  padj: number;
+  hits: number;
+  set_size: number;
+  list_size: number;
+}
+
+/** How a sub-group's significance was obtained. */
+export type NovaSubgroupStat = 'union_test' | 'strongest_term';
+
 export interface NovaSubgroup {
   name: string;
-  /** −log10 of the combined (Stouffer) p of its terms. */
+  /** −log10 p: the larger of `nl_for` / `nl_against` (see `stat`). */
   nl: number;
+  stat?: NovaSubgroupStat;
+  /** −log10 adjusted p of the evidence for / against the claim (linked sub-groups). */
+  nl_for?: number;
+  nl_against?: number;
+  /** The sub-group's own test, when `stat` is "union_test". */
+  test?: { for: NovaSideTest; against: NovaSideTest; n_terms: number };
   s_pro: number;
   s_anti: number;
   delta: number;
@@ -59,7 +80,8 @@ export interface NovaClaim {
   /** The most significant sub-group, whatever its direction. */
   best_subgroup?: string;
   best_nl?: number;
-  /** The most significant sub-group among those that go for the claim (null without one). */
+  /** Among the sub-groups that go for the claim, the one that supports it most (`nl_for`);
+   * null without one. `best_for_nl` is what the OmicSkin score is read from. */
   best_for_subgroup?: string | null;
   best_for_nl?: number | null;
   subgroups: NovaSubgroup[];
@@ -111,6 +133,18 @@ export interface CosmOmicsNovaData {
   unlinked_total?: number;
   coverage?: NovaCoverage;
   provenance?: NovaProvenance;
+  /** "union_test": the sub-groups were tested (see `subgroup_test`); "strongest_term": none
+   * was, each is read off its strongest term. Absent: a payload that predates it. */
+  subgroup_stat?: NovaSubgroupStat;
+  subgroup_test?: {
+    method: string;
+    label: string;
+    universe: number;
+    n_up: number;
+    n_down: number;
+    n_tests: number;
+    referential_version: number | null;
+  } | null;
 }
 
 /**

@@ -83,15 +83,33 @@ const SUPERSCRIPT: Record<string, string> = {
   '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
 };
 
-export type PKind = 'adjusted' | 'combined';
+export type PKind = 'adjusted' | 'combined' | 'subgroup_test' | 'strongest_term';
+
+const P_PREFIX: Record<PKind, string> = {
+  adjusted: 'adj. p',
+  combined: 'combined p',
+  subgroup_test: 'sub-group test adj. p',
+  strongest_term: 'strongest term adj. p',
+};
+
+/**
+ * Which p a sub-group's `nl` is (`stat` in the payload): the adjusted p of its own test, or of
+ * its strongest term when no test is stored. A payload that predates `stat` carries the
+ * Stouffer combination of its terms ("combined p", not an adjusted p).
+ */
+export function subgroupPKind(sub: NovaSubgroup): PKind {
+  if (sub.stat === 'union_test') return 'subgroup_test';
+  if (sub.stat === 'strongest_term') return 'strongest_term';
+  return 'combined';
+}
 
 /**
  * "p = 0.012" below 10⁻³, "p = 5×10⁻¹⁶" beyond — as in the reference. With a kind, the
- * label says which p it is: "adj. p" for a term (its adjusted p), "combined p" for a
- * sub-group (the Stouffer combination of its terms, not an adjusted p).
+ * label says which p it is: "adj. p" for a term (its adjusted p), and for a sub-group what
+ * `subgroupPKind` says.
  */
 export function formatP(nl: number, kind?: PKind): string {
-  const prefix = kind === 'adjusted' ? 'adj. p' : kind === 'combined' ? 'combined p' : 'p';
+  const prefix = kind ? P_PREFIX[kind] : 'p';
   if (nl < 3) return `${prefix} = ${(10 ** -nl).toFixed(3)}`;
   let e = Math.ceil(nl);
   let m = Math.round(10 ** (e - nl));
