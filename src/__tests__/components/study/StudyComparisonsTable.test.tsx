@@ -112,9 +112,9 @@ const KO_CLOUD = [
 ];
 const SPACED_CLOUD = [point('F', -2, 0.001), point('G', 0.7, 0.04)];
 
-function routeApi() {
+function routeApi(datasets: Dataset[] = DATASETS) {
   mockApi.get.mockImplementation(async (url: string) => {
-    if (url === '/datasets/project/p1') return { data: DATASETS };
+    if (url === '/datasets/project/p1') return { data: datasets };
     if (url === '/analyses') {
       if (!analyses) throw new Error('analyses unavailable');
       return { data: { items: analyses, total: analyses.length } };
@@ -207,6 +207,59 @@ describe('StudyComparisonsTable — the rows', () => {
     expect(cellsOf('KO_vs_WT')).toContain('3 vs 2');
     // Pas de fichier d'enrichissement, pas de conditions qui se lisent dans le nom.
     expect(cellsOf(SPACED)).toContain('None');
+  });
+});
+
+describe('StudyComparisonsTable — replicates from the contrast metadata', () => {
+  /** Le `contrast` d'un jeu DEG : seuls les effectifs et les étiquettes comptent ici. */
+  const contrastOfSizes = (n_test: number, n_ref: number) => ({
+    kind: 'pairwise',
+    test: { treatment: 'expo', time: 'T6' },
+    reference: { treatment: 'ctrl', time: 'T6' },
+    label: 'expo vs ctrl at T6',
+    test_label: 'expo',
+    reference_label: 'ctrl',
+    test_samples: Array.from({ length: n_test }, (_, i) => `t${i}`),
+    reference_samples: Array.from({ length: n_ref }, (_, i) => `r${i}`),
+    n_test,
+    n_ref,
+  });
+
+  const withContrast = (id: string, contrast: Record<string, unknown> | undefined) =>
+    DATASETS.map((d) =>
+      d.id === id ? { ...d, dataset_metadata: { ...d.dataset_metadata, contrast } } : d
+    );
+
+  it('replicates from contrast metadata', async () => {
+    // Le nom (`UVB 24 h + active vs UVB/2`) ne se lit pas `A_vs_B` : sans métadonnée, « — ».
+    routeApi(withContrast('deg-2', contrastOfSizes(3, 4)));
+    renderTable();
+    await waitFor(() => expect(cellsOf(SPACED)).toContain('3 vs 4'));
+  });
+
+  it('reads the sizes in the metadata before the sheet', async () => {
+    // La feuille dit 3 KO contre 2 WT ; le contraste, qui sait quels échantillons il a vraiment
+    // comparés (une cellule d'un plan à plusieurs facteurs n'est pas une condition de la feuille),
+    // dit 5 contre 6.
+    routeApi(withContrast('deg-1', contrastOfSizes(5, 6)));
+    renderTable();
+    await waitFor(() => expect(cellsOf('KO_vs_WT')).toContain('Inflammatory response'));
+    expect(cellsOf('KO_vs_WT')).toContain('5 vs 6');
+    expect(cellsOf('KO_vs_WT')).not.toContain('3 vs 2');
+  });
+
+  it('reads the name when a side of the contrast has no sample', async () => {
+    routeApi(withContrast('deg-1', contrastOfSizes(0, 6)));
+    renderTable();
+    await waitFor(() => expect(cellsOf('KO_vs_WT')).toContain('Inflammatory response'));
+    expect(cellsOf('KO_vs_WT')).toContain('3 vs 2');
+  });
+
+  it('reads the name for an analysis with no contrast metadata, as before', async () => {
+    routeApi(withContrast('deg-1', undefined));
+    renderTable();
+    await waitFor(() => expect(cellsOf('KO_vs_WT')).toContain('3 vs 2'));
+    expect(cellsOf(SPACED)).toContain('—');
   });
 });
 

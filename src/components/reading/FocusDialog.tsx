@@ -94,6 +94,13 @@ export const sampleIdsOf = ({ samples }: FocusContext) =>
   samples.sampleIds.length > 0 ? samples.sampleIds : undefined;
 export const conditionsOf = ({ sampleConditionMap }: FocusContext) =>
   Object.keys(sampleConditionMap).length > 0 ? sampleConditionMap : undefined;
+/**
+ * The two groups of the comparison, `[test, reference]`, when its samples name them: the side
+ * labels of the contrast metadata, which `conditionsOf` is keyed by. A multi-factor name such as
+ * `expo_vs_ctrl_at_T6` does not read as `A_vs_B`. Absent, the gene card reads its comparison name.
+ */
+export const conditionPairOf = ({ samples }: FocusContext): [string, string] | undefined =>
+  samples.conditions ? [samples.conditions.left, samples.conditions.right] : undefined;
 
 /**
  * Le tableau des gènes et ses deux exports, comme l'ancien panneau d'exports : tous les DEG au
@@ -202,6 +209,7 @@ export const FOCUS_VIEWS: Record<FocusKind, FocusView> = {
             enrichmentDataset={context.enrichmentDataset}
             sampleIds={sampleIdsOf(context)}
             conditionBySample={conditionsOf(context)}
+            conditions={conditionPairOf(context)}
             geneNameMap={context.geneMap.nameByGene}
           />
         </div>

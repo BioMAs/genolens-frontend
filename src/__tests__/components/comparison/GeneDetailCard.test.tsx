@@ -21,8 +21,16 @@ jest.mock('@/components/BookmarkButton', () => {
 });
 
 jest.mock('@/components/GeneExpressionBoxplot', () => {
-  const Stub = ({ loading }: { loading?: boolean }) => (
-    <div data-testid="boxplot">{loading ? 'loading' : 'plotted'}</div>
+  const Stub = ({
+    loading,
+    data,
+  }: {
+    loading?: boolean;
+    data?: { groups: { name: string }[] } | null;
+  }) => (
+    <div data-testid="boxplot" data-groups={data?.groups.map((g) => g.name).join('|')}>
+      {loading ? 'loading' : 'plotted'}
+    </div>
   );
   Stub.displayName = 'GeneExpressionBoxplot';
   return { __esModule: true, default: Stub };
@@ -189,6 +197,35 @@ describe('expression', () => {
   it('renders the boxplot when there is a matrix', async () => {
     renderCard();
     expect(await screen.findByTestId('boxplot')).toBeInTheDocument();
+  });
+
+  describe('the two groups', () => {
+    // `s1` is read `expo`, `s2` `ctrl`: the groups of a multi-factor contrast, whose name does not
+    // read as `A_vs_B` (it would split into `expo` and `ctrl_at_T6`).
+    const bySample = { s1: 'expo', s2: 'ctrl' };
+
+    it('takes them from the comparison when it states them', async () => {
+      renderCard({
+        comparisonName: 'expo_vs_ctrl_at_T6',
+        sampleIds: ['s1', 's2'],
+        conditionBySample: bySample,
+        conditions: ['expo', 'ctrl'],
+      });
+      await waitFor(() =>
+        expect(screen.getByTestId('boxplot')).toHaveAttribute('data-groups', 'expo|ctrl')
+      );
+    });
+
+    it('reads them from the comparison name otherwise', async () => {
+      renderCard({
+        comparisonName: 'expo_vs_ctrl_at_T6',
+        sampleIds: ['s1', 's2'],
+        conditionBySample: bySample,
+      });
+      await waitFor(() =>
+        expect(screen.getByTestId('boxplot')).toHaveAttribute('data-groups', 'expo')
+      );
+    });
   });
 
   it('omits it entirely without one, rather than showing an empty frame', async () => {

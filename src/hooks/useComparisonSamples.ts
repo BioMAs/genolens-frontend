@@ -8,14 +8,19 @@
  * under its own key. Two fetches of one table, disagreeing on how much of it to read. This
  * builds on the hook instead: one query, one key, and the comparison's samples derived from it.
  *
- * The selection rule is kept verbatim from the effect it replaces, because it encodes a real
- * fallback: a comparison is *usually* named `ConditionA_vs_ConditionB`, but not always, and a
- * name that does not split has to be matched loosely or the heatmap and the signature panel
- * silently lose their samples.
+ * The analysis' own record of the contrast comes first: every new DEG dataset carries
+ * `dataset_metadata.contrast` (`contrastOf`), with the two sample lists and the two side labels.
+ * A multi-factor contrast cannot be read from its name (`expo_vs_ctrl_at_T6` is not `A_vs_B`), and
+ * the sheet may have no `condition` column to match against.
+ *
+ * Without it, or when it does not fit the sheet, the selection rule is kept verbatim from the
+ * effect this replaces, because it encodes a real fallback: a comparison is *usually* named
+ * `ConditionA_vs_ConditionB`, but not always, and a name that does not split has to be matched
+ * loosely or the heatmap and the signature panel silently lose their samples.
  */
 
 import { useMemo } from 'react';
-import { Dataset, DatasetStatus, DatasetType } from '@/types';
+import { Dataset, DatasetStatus, DatasetType, type ContrastMeta } from '@/types';
 import { useSampleConditionMap } from './useSampleConditionMap';
 
 export interface ComparisonSamples {
@@ -30,14 +35,50 @@ export interface ComparisonSamples {
 const EMPTY: ComparisonSamples = { sampleIds: [], conditionMap: {}, conditions: null };
 
 /**
- * Narrow a whole-dataset `sample -> condition` map to one comparison.
+ * The comparison as its contrast metadata states it: the test samples, then the reference ones,
+ * each under its side label. `null` when the metadata cannot be used here, and the name is read.
+ *
+ * It cannot be used when it lists no sample, or when the sheet is known and knows none of them (a
+ * contrast computed on another sheet: its sample IDs mean nothing here). A sheet that is not
+ * there yet, or that came back empty (a multi-factor sheet names its factors, not a `condition`),
+ * cannot vouch for or against it, and the metadata stands.
+ */
+function samplesOfContrast(
+  allConditions: Record<string, string> | undefined,
+  contrast: ContrastMeta
+): ComparisonSamples | null {
+  const listed = [...contrast.test_samples, ...contrast.reference_samples];
+  if (listed.length === 0) return null;
+
+  if (allConditions && Object.keys(allConditions).length > 0) {
+    const known = listed.some((sample) => Object.hasOwn(allConditions, sample));
+    if (!known) return null;
+  }
+
+  const conditionMap: Record<string, string> = {};
+  for (const sample of contrast.test_samples) conditionMap[sample] = contrast.test_label;
+  for (const sample of contrast.reference_samples) conditionMap[sample] = contrast.reference_label;
+  return {
+    sampleIds: listed,
+    conditionMap,
+    conditions: { left: contrast.test_label, right: contrast.reference_label },
+  };
+}
+
+/**
+ * Narrow a whole-dataset `sample -> condition` map to one comparison, or take the comparison's
+ * samples from its contrast metadata when there is one.
  *
  * Pure, so the fallback below can be tested without a fetch.
  */
 export function selectComparisonSamples(
   allConditions: Record<string, string> | undefined,
-  comparisonName: string
+  comparisonName: string,
+  contrast?: ContrastMeta | null
 ): ComparisonSamples {
+  const fromContrast = contrast ? samplesOfContrast(allConditions, contrast) : null;
+  if (fromContrast) return fromContrast;
+
   if (!allConditions) return EMPTY;
 
   const decoded = decodeURIComponent(comparisonName);
@@ -72,13 +113,21 @@ export function findMetadataDataset(datasets: Dataset[] | undefined): Dataset | 
   );
 }
 
-export function useComparisonSamples(datasets: Dataset[] | undefined, comparisonName: string) {
+/**
+ * `contrast` is `contrastOf(degDataset)`: the caller keeps its identity stable, since it is a
+ * dependency of the selection below.
+ */
+export function useComparisonSamples(
+  datasets: Dataset[] | undefined,
+  comparisonName: string,
+  contrast?: ContrastMeta | null
+) {
   const metadataDataset = useMemo(() => findMetadataDataset(datasets), [datasets]);
   const query = useSampleConditionMap(metadataDataset);
 
   const data = useMemo(
-    () => selectComparisonSamples(query.data, comparisonName),
-    [query.data, comparisonName]
+    () => selectComparisonSamples(query.data, comparisonName, contrast),
+    [query.data, comparisonName, contrast]
   );
 
   return { ...query, data };

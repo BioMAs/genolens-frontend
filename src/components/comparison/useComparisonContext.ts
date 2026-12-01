@@ -26,6 +26,7 @@ import { Dataset, DatasetStatus, DatasetType, Project } from '@/types';
 import { useProject, useProjectDatasets } from '@/hooks/useProjectData';
 import { useComparisonSamples, type ComparisonSamples } from '@/hooks/useComparisonSamples';
 import { useMatrixGeneMap, type MatrixGeneMap } from '@/hooks/useMatrixGeneMap';
+import { contrastOf } from '@/lib/contrastMeta';
 
 export interface ComparisonContext {
   project: Project | undefined;
@@ -166,7 +167,11 @@ export function useComparisonContext({
     return datasets.find((d) => d.type === DatasetType.MATRIX && d.status === DatasetStatus.READY);
   }, [datasets]);
 
-  const samplesQuery = useComparisonSamples(datasets, comparisonName);
+  // The contrast the analysis ran, when it wrote one (every new analysis does): it names the
+  // comparison's samples and sides, which a multi-factor name cannot. Memoised on the dataset,
+  // since `contrastOf` builds a new object and the samples below depend on its identity.
+  const contrast = useMemo(() => contrastOf(degDataset), [degDataset]);
+  const samplesQuery = useComparisonSamples(datasets, comparisonName, contrast);
   const geneMapQuery = useMatrixGeneMap(matrixDataset);
 
   return {

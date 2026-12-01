@@ -101,6 +101,7 @@ describe('GeneSheet — the detail card', () => {
       comparisonName: 'KO_vs_WT',
       sampleIds: ['s1', 's2', 's3'],
       conditionBySample: { s1: 'KO', s2: 'KO', s3: 'WT' },
+      conditions: ['KO', 'WT'],
     });
     expect(props.dataset.id).toBe('deg-1');
     expect(props.matrixDataset.id).toBe('mtx-1');
@@ -123,6 +124,7 @@ describe('GeneSheet — the detail card', () => {
     const props = JSON.parse(screen.getByTestId('gene-detail-card').getAttribute('data-props') ?? '{}');
     expect(props.sampleIds).toBeUndefined();
     expect(props.conditionBySample).toBeUndefined();
+    expect(props.conditions).toBeUndefined();
   });
 });
 

@@ -34,8 +34,10 @@
  * **Le processus en tête** est la première voie de `useTopPathways`, lue dans le fichier
  * d'enrichissement que la lecture ouvrira (`findEnrichmentDataset` sur les jeux de l'analyse, la
  * règle de `useComparisonContext`) : la table et le chapitre 3 nomment la même voie. **Les réplicats**
- * viennent de la feuille d'échantillons, partagée par toutes les lignes, découpée comme l'en-tête
- * de la lecture le fait (`selectComparisonSamples`).
+ * viennent d'abord du contraste que l'analyse a écrit dans le jeu DEG de la ligne (`n_test` et
+ * `n_ref`, `contrastOf`) : un contraste à plusieurs facteurs ne se lit pas dans son nom. À défaut
+ * (une analyse ancienne) ils viennent de la feuille d'échantillons, partagée par toutes les lignes,
+ * découpée comme l'en-tête de la lecture le fait (`selectComparisonSamples`).
  */
 
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -53,8 +55,9 @@ import { useProjectDatasets, type ComparisonSummary } from '@/hooks/useProjectDa
 import { useSampleConditionMap } from '@/hooks/useSampleConditionMap';
 import { useTopPathways } from '@/hooks/useTopPathways';
 import { useVolcanoPoints } from '@/hooks/useVisualizations';
+import { contrastOf } from '@/lib/contrastMeta';
 import { deriveSignificance, type VolcanoThresholds } from '@/utils/volcano';
-import type { Dataset } from '@/types';
+import type { ContrastMeta, Dataset } from '@/types';
 import { analysisIdOfDataset, analysisLabel } from './analysisLabels';
 import { studyComparisonHref, type ComparePick } from './studyRoutes';
 import { useNearViewport } from './useNearViewport';
@@ -93,6 +96,12 @@ export default function StudyComparisonsTable({
   // l'analyse la suivent.
   const analysisIdByDataset = useMemo(
     () => new Map(datasets.map((d) => [d.id, analysisIdOfDataset(d)])),
+    [datasets]
+  );
+  // Le contraste que chaque jeu DEG porte, quand son analyse l'a écrit : calculé une fois par jeu,
+  // pour que la ligne reçoive le même objet d'un rendu à l'autre.
+  const contrastByDataset = useMemo(
+    () => new Map(datasets.map((d) => [d.id, contrastOf(d)])),
     [datasets]
   );
   // Le nom de l'analyse ne s'écrit que quand les lignes viennent de plusieurs : avec une seule il
@@ -184,6 +193,7 @@ export default function StudyComparisonsTable({
                     )?.id
                   }
                   conditionMap={conditionMap}
+                  contrast={contrastByDataset.get(comparison.dataset_id) ?? null}
                   selectable={selectable}
                   selected={selected.includes(key)}
                   onToggle={() => toggle(key)}
@@ -230,6 +240,8 @@ interface ComparisonRowProps {
   thresholds: VolcanoThresholds;
   enrichmentDatasetId: string | undefined;
   conditionMap: Record<string, string> | undefined;
+  /** Le contraste écrit dans le jeu DEG de la ligne, `null` pour une analyse ancienne. */
+  contrast: ContrastMeta | null;
   /** Une case par ligne — seulement quand l'étude a de quoi comparer (deux comparaisons ou plus). */
   selectable: boolean;
   selected: boolean;
@@ -244,6 +256,7 @@ function ComparisonRow({
   thresholds,
   enrichmentDatasetId,
   conditionMap,
+  contrast,
   selectable,
   selected,
   onToggle,
@@ -255,8 +268,8 @@ function ComparisonRow({
   const process = useTopPathways(near ? enrichmentDatasetId : undefined, comparison.name, 1);
   const replicates = useMemo(
     // Le nom brut, encodé : `selectComparisonSamples` le décode, et un « % » nu le ferait lever.
-    () => replicatesOf(conditionMap, encodeURIComponent(comparison.name)),
-    [conditionMap, comparison.name]
+    () => replicatesOf(conditionMap, encodeURIComponent(comparison.name), contrast),
+    [conditionMap, comparison.name, contrast]
   );
 
   const total = counts ? counts.up + counts.down : 0;
@@ -363,11 +376,19 @@ function useRowCounts(comparison: ComparisonSummary, thresholds: VolcanoThreshol
   return { counts, failed: isError };
 }
 
-/** « 3 vs 2 » : les échantillons de chaque côté, quand le nom se lit `A_vs_B` et que les deux en ont. */
+/**
+ * « 3 vs 2 » : les échantillons de chaque côté. Ceux que le contraste de l'analyse compte
+ * (`n_test` contre `n_ref`) quand les deux côtés en ont ; sinon, quand le nom se lit `A_vs_B` et
+ * que les deux en ont, ceux de la feuille.
+ */
 function replicatesOf(
   conditionMap: Record<string, string> | undefined,
-  encodedName: string
+  encodedName: string,
+  contrast: ContrastMeta | null
 ): string | null {
+  if (contrast && contrast.n_test > 0 && contrast.n_ref > 0) {
+    return `${contrast.n_test} vs ${contrast.n_ref}`;
+  }
   const { conditions, conditionMap: kept } = selectComparisonSamples(conditionMap, encodedName);
   if (!conditions) return null;
   const values = Object.values(kept);
