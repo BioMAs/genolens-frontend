@@ -58,10 +58,11 @@ import DegPatternsAction from './DegPatternsAction';
 import DeleteAnalysisButton from './DeleteAnalysisButton';
 import ReprocessDegAction from './ReprocessDegAction';
 import StudyMembers from './StudyMembers';
+import SampleCorrelation from './SampleCorrelation';
 import {
   analysisDegSources,
   belongsToAnalysis,
-  matrixDatasetOf,
+  patternsMatrixOf,
   qcReportOf,
   sampleCellsOf,
   samplesDatasetOf,
@@ -479,9 +480,11 @@ function MethodAndQuality({
 }
 
 /**
- * Une analyse prête : ses paramètres, sa qualité, ses jeux DEG, et deux actions — « DEG patterns »
- * (quand l'analyse a une matrice et au moins une comparaison, comme sur sa page) et « Delete
- * analysis » (à qui le serveur l'accorde). Ce que sa page et sa carte offraient.
+ * Une analyse prête : ses paramètres, sa qualité, la corrélation de ses échantillons (sur sa VST,
+ * quand elle en a une de prête), ses jeux DEG, et deux actions — « DEG patterns » (quand
+ * l'analyse a une matrice et au moins une comparaison, comme sur sa page ; sur sa VST d'abord,
+ * `patternsMatrixOf`) et « Delete analysis » (à qui le serveur l'accorde). Ce que sa page et sa
+ * carte offraient.
  */
 function AnalysisMethod({
   projectId,
@@ -496,7 +499,10 @@ function AnalysisMethod({
   comparisons: ComparisonSummary[];
   degs: Dataset[];
 }) {
-  const matrix = matrixDatasetOf(analysis, datasets);
+  const matrix = patternsMatrixOf(analysis, datasets);
+  const vst = vstDatasetOf(analysis, datasets);
+  const samplesDataset = samplesDatasetOf(analysis, datasets);
+  const sampleCells = sampleCellsOf(analysis, datasets);
   const degSources = analysisDegSources(analysis, comparisons, datasets);
   return (
     <PanelSection
@@ -508,8 +514,8 @@ function AnalysisMethod({
               analysis={analysis}
               matrixDatasetId={matrix.id}
               degSources={degSources}
-              samplesDataset={samplesDatasetOf(analysis, datasets)}
-              sampleCells={sampleCellsOf(analysis, datasets)}
+              samplesDataset={samplesDataset}
+              sampleCells={sampleCells}
             />
           )}
           <DeleteAnalysisButton analysis={analysis} projectId={projectId} />
@@ -535,6 +541,19 @@ function AnalysisMethod({
         <h4 className="text-caption font-semibold uppercase tracking-[0.06em] text-muted">Quality</h4>
         <PreprocessingResults qcReport={qcReportOf(analysis, datasets)} params={analysis.params} />
       </div>
+      {vst?.status === DatasetStatus.READY && (
+        <div className="space-y-2">
+          <h4 className="text-caption font-semibold uppercase tracking-[0.06em] text-muted">
+            Sample correlation
+          </h4>
+          <SampleCorrelation
+            analysis={analysis}
+            vst={vst}
+            samplesDataset={samplesDataset}
+            sampleCells={sampleCells}
+          />
+        </div>
+      )}
       {degs.length > 0 && (
         <div className="space-y-2">
           <h4 className="text-caption font-semibold uppercase tracking-[0.06em] text-muted">
