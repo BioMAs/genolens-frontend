@@ -82,10 +82,37 @@ export function provenanceLines(data: CosmOmicsNovaData): string[] {
   ];
   return [
     parts.filter((part): part is string => part !== null).join(' · '),
-    `p-values — terms: ${data.p_source || 'source not recorded'} · ` +
-      'sub-groups: combined p (Stouffer over their terms), not an adjusted p',
+    `p-values — terms: ${data.p_source || 'source not recorded'} · sub-groups: ${SUBGROUP_P_NOTE[subgroupStatOf(data)]}`,
   ];
 }
+
+/** How the payload's sub-groups were assessed; "combined" for a payload that predates the field. */
+export function subgroupStatOf(data: CosmOmicsNovaData): 'union_test' | 'strongest_term' | 'combined' {
+  return data.subgroup_stat ?? 'combined';
+}
+
+/** What a sub-group's p is, for the export note. */
+export const SUBGROUP_P_NOTE = {
+  union_test: 'adjusted p of their own test (genes of their terms pooled, for or against the claim)',
+  strongest_term: 'adjusted p of their strongest term (term p-values are not combined)',
+  combined: 'combined p (Stouffer over their terms), not an adjusted p',
+} as const;
+
+/** What a sub-group's p is, for the data table. */
+export const SUBGROUP_P_TEXT = {
+  union_test:
+    "a sub-group's p is the adjusted p of its own test: the genes of all its terms, pooled, tested among the DEGs that go for the claim and among those that go against it (the stronger of the two is shown, with the genes behind each).",
+  strongest_term:
+    "a sub-group's p is that of its strongest term: term p-values are not combined, since the stored terms passed the enrichment cut-off and share genes.",
+  combined: "a sub-group's p is the Stouffer combination of its terms, not an adjusted p.",
+} as const;
+
+/** The data table's column for a sub-group's p. */
+export const SUBGROUP_P_COLUMN = {
+  union_test: 'Sub-group test (adj. p)',
+  strongest_term: 'Strongest term (adj. p)',
+  combined: 'Combined p (Stouffer)',
+} as const;
 
 /**
  * Break a note into lines of at most `max` characters, for SVG text that does not

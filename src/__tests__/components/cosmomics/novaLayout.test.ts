@@ -19,6 +19,7 @@ import {
   layoutNova,
   polar,
   resolveLabelOverlaps,
+  subgroupPKind,
   subgroupsFor,
   seededRandom,
   subgroupSide,
@@ -571,6 +572,12 @@ describe('formatting and colours', () => {
     expect(formatP(2, 'adjusted')).toBe('adj. p = 0.010');
     expect(formatP(2, 'combined')).toBe('combined p = 0.010');
     expect(formatP(15.2649, 'combined')).toBe('combined p = 5×10⁻¹⁶');
+    expect(formatP(5, 'subgroup_test')).toBe('sub-group test adj. p = 1×10⁻⁵');
+    expect(formatP(2, 'strongest_term')).toBe('strongest term adj. p = 0.010');
+    const sub = { name: 's', nl: 2, s_pro: 2, s_anti: 0, delta: 2, balance: 1, obs: 'up' as const, terms: [] };
+    expect(subgroupPKind({ ...sub, stat: 'union_test' })).toBe('subgroup_test');
+    expect(subgroupPKind({ ...sub, stat: 'strongest_term' })).toBe('strongest_term');
+    expect(subgroupPKind(sub)).toBe('combined'); // a payload that predates `stat`
   });
 
   it('pluralises the label, omits "· 0 against" and counts balanced sub-groups', () => {

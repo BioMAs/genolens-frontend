@@ -1,6 +1,6 @@
 import type { CosmOmicsNovaData, NovaSubgroup, NovaTerm } from '@/types/cosmomics';
-import { formatP, subgroupSide } from './novaLayout';
-import { STILL_COUNTED_TEXT } from './novaText';
+import { formatP, subgroupPKind, subgroupSide } from './novaLayout';
+import { STILL_COUNTED_TEXT, SUBGROUP_P_COLUMN, SUBGROUP_P_TEXT, subgroupStatOf } from './novaText';
 
 /** "TERM:1 Label (adj. p = 0.012, up, pro, not significant at α, still counted, both directions)". */
 function termText(t: NovaTerm): string {
@@ -19,7 +19,15 @@ function Row({ claim, sub }: { claim: string; sub: NovaSubgroup }) {
       <th scope="row" className="py-1.5 pr-3 text-left font-normal">
         {sub.name}
       </th>
-      <td className="whitespace-nowrap py-1.5 pr-3">{formatP(sub.nl)}</td>
+      <td className="whitespace-nowrap py-1.5 pr-3">
+        {formatP(sub.nl, subgroupPKind(sub))}
+        {sub.test && (
+          <span className="block text-[11px] text-[var(--nova-ink-subtle)]">
+            for {sub.test.for.hits}/{sub.test.for.set_size} genes · against {sub.test.against.hits}/
+            {sub.test.against.set_size}
+          </span>
+        )}
+      </td>
       <td className="py-1.5 pr-3 text-right tabular-nums">{linked ? sub.s_pro.toFixed(1) : '—'}</td>
       <td className="py-1.5 pr-3 text-right tabular-nums">{linked ? sub.s_anti.toFixed(1) : '—'}</td>
       <td className="py-1.5 pr-3">{linked ? subgroupSide(sub) : '—'}</td>
@@ -31,26 +39,26 @@ function Row({ claim, sub }: { claim: string; sub: NovaSubgroup }) {
 
 /** Every number behind the picture, reachable without a mouse. */
 export default function NovaDataTable({ data }: { data: CosmOmicsNovaData }) {
+  const stat = subgroupStatOf(data);
   return (
     <details className="nova-paper group rounded-card border border-[var(--nova-line-soft)] bg-[var(--nova-paper)] px-4 py-3 text-[var(--nova-ink)]">
       <summary className="cursor-pointer text-[13px] font-semibold text-[var(--nova-ink-strong)]">
         Data table — sub-groups behind each claim
       </summary>
       <p className="mt-3 text-[12px] leading-snug text-[var(--nova-ink-muted)]">
-        A term&apos;s p is its adjusted p; a sub-group&apos;s p is the Stouffer combination of its terms, not an
-        adjusted p. {STILL_COUNTED_TEXT}
+        A term&apos;s p is its adjusted p; {SUBGROUP_P_TEXT[stat]} {STILL_COUNTED_TEXT}
       </p>
       <div className="mt-3 overflow-x-auto">
         <table className="w-full min-w-[760px] text-[12px]">
           <caption className="sr-only">
-            CosmOmics pathway nova for {data.contrast}: one row per sub-group, p combined over its terms
-            (Stouffer), and for each term its adjusted p.
+            CosmOmics pathway nova for {data.contrast}: one row per sub-group with its p (
+            {SUBGROUP_P_COLUMN[stat]}), and for each term its adjusted p.
           </caption>
           <thead>
             <tr className="text-left text-[11px] uppercase tracking-wide text-[var(--nova-ink-subtle)]">
               <th scope="col" className="pb-1 pr-3">Claim</th>
               <th scope="col" className="pb-1 pr-3">Sub-group</th>
-              <th scope="col" className="pb-1 pr-3">Combined p (Stouffer)</th>
+              <th scope="col" className="pb-1 pr-3">{SUBGROUP_P_COLUMN[stat]}</th>
               <th scope="col" className="pb-1 pr-3 text-right">S pro</th>
               <th scope="col" className="pb-1 pr-3 text-right">S anti</th>
               <th scope="col" className="pb-1 pr-3">Evidence</th>
