@@ -50,7 +50,15 @@ export function useAnalyses(projectId: string, enabled = true, options: UseAnaly
 // useAnalysis — single analysis (auto-polls when active)
 // ---------------------------------------------------------------------------
 
-export function useAnalysis(analysisId: string, enabled = true) {
+export interface UseAnalysisOptions {
+  /**
+   * Défaut du client. `false` : un échec (analyse supprimée) se voit tout de suite, sans relance ;
+   * une fonction décide selon l'erreur (relancer un 5xx, pas un 404).
+   */
+  retry?: boolean | number | ((failureCount: number, error: Error) => boolean);
+}
+
+export function useAnalysis(analysisId: string, enabled = true, options: UseAnalysisOptions = {}) {
   return useQuery<SelfServiceAnalysis>({
     queryKey: ['analysis', analysisId],
     queryFn: async () => {
@@ -60,6 +68,7 @@ export function useAnalysis(analysisId: string, enabled = true) {
     staleTime: 1_000 * 15,
     gcTime: 1_000 * 60 * 5,
     enabled: !!analysisId && enabled,
+    ...(options.retry !== undefined ? { retry: options.retry } : {}),
     refetchInterval: (query) => {
       const data = query.state.data;
       if (!data) return false;

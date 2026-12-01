@@ -211,6 +211,10 @@ let ownerId = 'u1';
 let launcherId = 'u1';
 /** Appliqué à chaque analyse servie (une analyse sans matrice, par exemple). */
 let analysisOverrides: Partial<SelfServiceAnalysis> = {};
+/** Appliqué à une seule analyse servie, après `analysisOverrides`. */
+let analysisOverridesById: Record<string, Partial<SelfServiceAnalysis>> = {};
+/** Les lignes de chaque feuille d'échantillons servie, par identifiant de jeu. */
+let sheetRows: Record<string, Record<string, unknown>[]>;
 
 function routeApi() {
   mockApi.get.mockImplementation(async (url: string) => {
@@ -231,6 +235,7 @@ function routeApi() {
         ...a,
         user_id: launcherId,
         ...analysisOverrides,
+        ...analysisOverridesById[a.id],
       }));
       return { data: { items, total: items.length } };
     }
@@ -249,7 +254,8 @@ function routeApi() {
     throw new Error(`unexpected GET ${url}`);
   });
   mockApi.post.mockImplementation(async (url: string) => {
-    if (url === '/datasets/samples-1/query') return { data: { data: SAMPLE_ROWS } };
+    const sheet = /^\/datasets\/(.+)\/query$/.exec(url);
+    if (sheet && sheetRows[sheet[1]]) return { data: { data: sheetRows[sheet[1]] } };
     if (url.endsWith('/reprocess')) return { data: {} };
     throw new Error(`unexpected POST ${url}`);
   });
@@ -281,6 +287,8 @@ beforeEach(() => {
   ownerId = 'u1';
   launcherId = 'u1';
   analysisOverrides = {};
+  analysisOverridesById = {};
+  sheetRows = { 'samples-1': SAMPLE_ROWS };
   datasets = DATASETS;
   comparisons = COMPARISONS;
   deletedAnalyses = new Set();
@@ -340,6 +348,200 @@ describe('StudyPanels — Samples and design', () => {
     // Les résultats ne sont pas des fichiers de données.
     expect(within(files).queryByText('DEG KO vs WT')).not.toBeInTheDocument();
     expect(panel.getByRole('link', { name: /Upload/ })).toHaveAttribute('href', '/new?project=p1');
+  });
+});
+
+/** Le tableau des groupes, en lignes de cellules (sans l'en-tête). */
+function groupRows(table: HTMLElement): string[][] {
+  return within(table)
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => within(row).getAllByRole('cell').map((c) => c.textContent ?? ''));
+}
+
+const DESIGN_SPEC = {
+  version: 1 as const,
+  factors: [
+    { column: 'genotype', role: 'studied' as const },
+    { column: 'time', role: 'studied' as const },
+  ],
+  contrasts: [],
+};
+const GENOTYPE_ROWS = [
+  { sample_id: 's1', condition: 'x', genotype: 'KO', batch: 'B1' },
+  { sample_id: 's2', condition: 'x', genotype: 'KO', batch: 'B2' },
+  { sample_id: 's3', condition: 'x', genotype: 'WT', batch: 'B1' },
+];
+const CELLS = { s1: 'KO · T6', s2: 'KO · T6', s3: 'WT · T6', s4: 'WT · T0' };
+
+describe('StudyPanels — the groups come from the sheet and the column of the analysis', () => {
+  /** Une seconde feuille, que l'étude liste APRÈS la première : seule l'analyse la désigne. */
+  const withSecondSheet = () => [
+    ...DATASETS,
+    dataset({ id: 'samples-2', name: 'other.tsv', type: DatasetType.METADATA_SAMPLE }),
+  ];
+  const BASE_PARAMS = ANALYSES[0].params;
+
+  it("reads the sheet and the condition column of the analysis, not the study's first sheet", async () => {
+    datasets = withSecondSheet();
+    sheetRows['samples-2'] = GENOTYPE_ROWS;
+    analysisOverrides = {
+      samples_dataset_id: 'samples-2',
+      params: { ...BASE_PARAMS, condition_column: 'genotype' },
+    };
+    renderPanels();
+    const panel = await open('Samples and design');
+    const groups = await panel.findByRole('table', { name: 'Sample groups' });
+    await waitFor(() => expect(groupRows(groups)).toHaveLength(2));
+    expect(groupRows(groups)).toEqual([
+      ['KO', '2', 'B1, B2'],
+      ['WT', '1', 'B1'],
+    ]);
+    expect(mockApi.post).not.toHaveBeenCalledWith('/datasets/samples-1/query', expect.anything());
+  });
+
+  it("falls back on the study's first sheet for an analysis that names no sheet", async () => {
+    analysisOverrides = { samples_dataset_id: null };
+    renderPanels();
+    const panel = await open('Samples and design');
+    const groups = await panel.findByRole('table', { name: 'Sample groups' });
+    await waitFor(() => expect(groupRows(groups)).toHaveLength(2));
+    expect(groupRows(groups)).toEqual([
+      ['KO', '2', 'B1, B2'],
+      ['WT', '3', 'B1, B2'],
+    ]);
+  });
+
+  it('groups by cell in design mode', async () => {
+    datasets = DATASETS.map((d) =>
+      d.id === 'vst-1'
+        ? { ...d, dataset_metadata: { ...d.dataset_metadata, sample_cells: CELLS } }
+        : d
+    );
+    analysisOverrides = { params: { ...BASE_PARAMS, design_spec: DESIGN_SPEC } };
+    sheetRows['samples-1'] = [
+      { sample_id: 's1', genotype: 'KO', time: 'T6', batch: 'B1' },
+      { sample_id: 's2', genotype: 'KO', time: 'T6', batch: 'B2' },
+      { sample_id: 's3', genotype: 'WT', time: 'T6', batch: 'B1' },
+      { sample_id: 's4', genotype: 'WT', time: 'T0', batch: 'B1' },
+      // Écarté de l'analyse : pas de cellule.
+      { sample_id: 's5', genotype: 'WT', time: 'T0', batch: 'B2' },
+    ];
+    renderPanels();
+    const panel = await open('Samples and design');
+    const groups = await panel.findByRole('table', { name: 'Sample groups' });
+    await waitFor(() => expect(groupRows(groups)).toHaveLength(3));
+    expect(groupRows(groups)).toEqual([
+      ['KO · T6', '2', 'B1, B2'],
+      ['WT · T6', '1', 'B1'],
+      ['WT · T0', '1', 'B1'],
+    ]);
+  });
+
+  it('still shows the cells when the sheet of a multi-factor analysis cannot be read', async () => {
+    datasets = DATASETS.map((d) =>
+      d.id === 'vst-1'
+        ? { ...d, dataset_metadata: { ...d.dataset_metadata, sample_cells: CELLS } }
+        : d
+    );
+    analysisOverrides = { params: { ...BASE_PARAMS, design_spec: DESIGN_SPEC } };
+    delete sheetRows['samples-1'];
+    renderPanels();
+    const panel = await open('Samples and design');
+    const groups = await panel.findByRole('table', { name: 'Sample groups' });
+    expect(groupRows(groups).map(([cell, n]) => [cell, n])).toEqual([
+      ['KO · T6', '2'],
+      ['WT · T6', '1'],
+      ['WT · T0', '1'],
+    ]);
+  });
+
+  it('gives each analysis its own table when they group the study differently, named after them', async () => {
+    datasets = withSecondSheet();
+    sheetRows['samples-2'] = GENOTYPE_ROWS;
+    analysisOverridesById = {
+      a2: {
+        status: SelfServiceAnalysisStatus.DONE,
+        samples_dataset_id: 'samples-2',
+        params: { ...BASE_PARAMS, condition_column: 'genotype' },
+      },
+    };
+    renderPanels();
+    const panel = await open('Samples and design');
+    const first = await panel.findByRole('table', { name: 'Sample groups, First run' });
+    const second = await panel.findByRole('table', { name: 'Sample groups, Second run' });
+    await waitFor(() => expect(groupRows(first)).toHaveLength(2));
+    await waitFor(() => expect(groupRows(second)).toHaveLength(2));
+    expect(groupRows(first).map(([group]) => group)).toEqual(['KO', 'WT']);
+    expect(groupRows(second).map(([group]) => group)).toEqual(['KO', 'WT']);
+    // Les deux tables sont dans le volet « Groups », chacune sous le nom de son analyse.
+    expect(panel.getByRole('heading', { name: 'First run' })).toBeInTheDocument();
+    expect(panel.getByRole('heading', { name: 'Second run' })).toBeInTheDocument();
+  });
+
+  // `condition_column` is `null` when the run left the column to the sheet, and the sheet's own
+  // `condition` when it named it: both read the same column, so they are one table.
+  it('gives one table to an analysis that names the condition column and one that leaves it out', async () => {
+    analysisOverridesById = {
+      a1: { params: { ...BASE_PARAMS, condition_column: null } },
+      a2: {
+        status: SelfServiceAnalysisStatus.DONE,
+        params: { ...BASE_PARAMS, condition_column: 'condition' },
+      },
+    };
+    renderPanels();
+    const panel = await open('Samples and design');
+    const table = await panel.findByRole('table', { name: 'Sample groups' });
+    await waitFor(() => expect(groupRows(table)).toHaveLength(2));
+    expect(panel.getAllByRole('table', { name: /^Sample groups/ })).toHaveLength(1);
+    expect(
+      mockApi.post.mock.calls.filter(([url]) => url === '/datasets/samples-1/query')
+    ).toHaveLength(1);
+  });
+
+  it('reads the mapped condition column of the sheet as the one a run that names none uses', async () => {
+    datasets = DATASETS.map((d) =>
+      d.id === 'samples-1' ? { ...d, column_mapping: { condition: 'Genotype' } } : d
+    );
+    analysisOverridesById = {
+      a1: { params: { ...BASE_PARAMS, condition_column: null } },
+      a2: {
+        status: SelfServiceAnalysisStatus.DONE,
+        params: { ...BASE_PARAMS, condition_column: 'genotype' },
+      },
+    };
+    renderPanels();
+    const panel = await open('Samples and design');
+    await panel.findByRole('table', { name: 'Sample groups' });
+    expect(panel.getAllByRole('table', { name: /^Sample groups/ })).toHaveLength(1);
+  });
+
+  it('still gives two tables to two analyses that name different condition columns', async () => {
+    sheetRows['samples-1'] = SAMPLE_ROWS.map((row, i) => ({ ...row, genotype: i < 2 ? 'a' : 'b' }));
+    analysisOverridesById = {
+      a1: { params: { ...BASE_PARAMS, condition_column: null } },
+      a2: {
+        status: SelfServiceAnalysisStatus.DONE,
+        params: { ...BASE_PARAMS, condition_column: 'genotype' },
+      },
+    };
+    renderPanels();
+    const panel = await open('Samples and design');
+    await panel.findByRole('table', { name: 'Sample groups, First run' });
+    expect(panel.getByRole('table', { name: 'Sample groups, Second run' })).toBeInTheDocument();
+  });
+
+  it('gives one table to analyses that group the study the same way', async () => {
+    analysisOverridesById = { a2: { status: SelfServiceAnalysisStatus.DONE } };
+    renderPanels();
+    const panel = await open('Samples and design');
+    const table = await panel.findByRole('table', { name: 'Sample groups' });
+    await waitFor(() => expect(groupRows(table)).toHaveLength(2));
+    expect(panel.getAllByRole('table', { name: /^Sample groups/ })).toHaveLength(1);
+    // Une seule lecture de la feuille, pour les deux analyses.
+    expect(
+      mockApi.post.mock.calls.filter(([url]) => url === '/datasets/samples-1/query')
+    ).toHaveLength(1);
   });
 });
 
@@ -631,6 +833,67 @@ describe('StudyPanels — DEG patterns (R69)', () => {
       degSources: [{ dataset_id: 'deg-1', comparison_name: 'KO_vs_WT' }],
       label: 'First run',
     });
+  });
+
+  it('gives DEG patterns the condition column of the analysis', async () => {
+    sheetRows['samples-1'] = GENOTYPE_ROWS;
+    analysisOverrides = { params: { ...ANALYSES[0].params, condition_column: 'genotype' } };
+    const user = userEvent.setup();
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    await user.click(await within(block).findByRole('button', { name: 'DEG patterns' }));
+
+    await waitFor(() =>
+      expect(propsOf('deg-patterns').sampleConditionMap).toEqual({ s1: 'KO', s2: 'KO', s3: 'WT' })
+    );
+  });
+
+  it('gives DEG patterns the cells of a multi-factor analysis, without reading the sheet', async () => {
+    datasets = DATASETS.map((d) =>
+      d.id === 'vst-1'
+        ? { ...d, dataset_metadata: { ...d.dataset_metadata, sample_cells: CELLS } }
+        : d
+    );
+    analysisOverrides = { params: { ...ANALYSES[0].params, design_spec: DESIGN_SPEC } };
+    const user = userEvent.setup();
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    await user.click(await within(block).findByRole('button', { name: 'DEG patterns' }));
+
+    await waitFor(() => expect(propsOf('deg-patterns').sampleConditionMap).toEqual(CELLS));
+    expect(mockApi.post).not.toHaveBeenCalledWith('/datasets/samples-1/query', expect.anything());
+  });
+
+  it('prints the model the run recorded in the Design block of a multi-factor analysis', async () => {
+    datasets = DATASETS.map((d) =>
+      d.id === 'deg-1'
+        ? {
+            ...d,
+            dataset_metadata: {
+              ...d.dataset_metadata,
+              design_used: '~ batch + genotype × time',
+              residual_df: 6,
+            },
+          }
+        : d
+    );
+    analysisOverrides = { params: { ...ANALYSES[0].params, design_spec: DESIGN_SPEC } };
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    const design = within(block).getByRole('region', { name: 'Design' });
+    expect(within(design).getByText('Model: ~ batch + genotype × time · 6 residual df')).toBeInTheDocument();
+  });
+
+  it('builds the model from the design when its datasets recorded none', async () => {
+    analysisOverrides = { params: { ...ANALYSES[0].params, design_spec: DESIGN_SPEC } };
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    const design = within(block).getByRole('region', { name: 'Design' });
+    expect(within(design).getByText('Model: ~ genotype × time')).toBeInTheDocument();
   });
 
   it('locks DEG patterns without the scientific module, mounting and fetching nothing', async () => {

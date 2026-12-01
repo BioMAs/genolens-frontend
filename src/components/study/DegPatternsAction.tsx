@@ -6,8 +6,10 @@
  *
  * Le module que la page d'analyse montait (`DEGPatternsView`), ouvert ici dans une boîte, avec les
  * mêmes entrées : la matrice de l'analyse, ses sources DEG (une par comparaison), la carte
- * échantillon → condition de sa feuille d'échantillons, et son nom. L'appelant ne propose l'action
- * qu'aux mêmes conditions : une matrice et au moins une source.
+ * échantillon → condition de sa feuille d'échantillons (lue par la colonne de condition de
+ * l'analyse ; dans un plan à plusieurs facteurs, la cellule de chaque échantillon, telle que le
+ * serveur l'a notée, sans lire la feuille), et son nom. L'appelant ne propose l'action qu'aux
+ * mêmes conditions : une matrice et au moins une source.
  *
  * **Le verrou** est celui de la lecture (`useModuleAccess().science`, `LockedPart`) : sans le
  * module scientifique, le bouton porte le cadenas et `, not in your plan` en texte masqué, et la
@@ -40,6 +42,8 @@ interface DegPatternsActionProps {
   degSources: DegSource[];
   /** La feuille d'échantillons de l'analyse ; ses conditions forment l'axe des profils. */
   samplesDataset: Dataset | undefined;
+  /** Dans un plan à plusieurs facteurs, la cellule de chaque échantillon : elle fait l'axe des profils. */
+  sampleCells?: Record<string, string> | null;
 }
 
 export default function DegPatternsAction({
@@ -47,6 +51,7 @@ export default function DegPatternsAction({
   matrixDatasetId,
   degSources,
   samplesDataset,
+  sampleCells,
 }: DegPatternsActionProps) {
   const access = useModuleAccess();
   const [open, setOpen] = useState(false);
@@ -76,6 +81,7 @@ export default function DegPatternsAction({
               matrixDatasetId={matrixDatasetId}
               degSources={degSources}
               samplesDataset={samplesDataset}
+              sampleCells={sampleCells}
             />
           ) : !access.loaded ? (
             <div role="status" className="p-8 text-center text-body-sm text-muted">
@@ -91,8 +97,17 @@ export default function DegPatternsAction({
 }
 
 /** Monté seulement avec le module : c'est ici, et pas avant, que la feuille d'échantillons est lue. */
-function DegPatterns({ analysis, matrixDatasetId, degSources, samplesDataset }: DegPatternsActionProps) {
-  const { data: sampleConditionMap } = useSampleConditionMap(samplesDataset);
+function DegPatterns({
+  analysis,
+  matrixDatasetId,
+  degSources,
+  samplesDataset,
+  sampleCells,
+}: DegPatternsActionProps) {
+  const { data: sampleConditionMap } = useSampleConditionMap(samplesDataset, {
+    conditionColumn: analysis.params?.condition_column ?? null,
+    sampleCells,
+  });
   return (
     <DEGPatternsView
       matrixDatasetId={matrixDatasetId}

@@ -24,6 +24,11 @@
  *
  * Une nouvelle étude n'est créée qu'au premier fichier choisi ou à la première importation GEO,
  * jamais à l'ouverture (`useStudyChoice`).
+ *
+ * Les comparaisons ont trois modes : construites, un fichier, ou « Several factors » (un plan
+ * multi-facteurs, module scientifique). La requête ne porte que les données du mode actif : le
+ * plan n'est lu que dans ce mode, et le fichier de contrastes ne l'est pas dans celui-là, quoi
+ * que la page garde encore d'un mode quitté.
  */
 
 import { useId, useRef, useState, type ReactNode, type RefObject } from 'react';
@@ -48,8 +53,9 @@ import { useAnnoDbCategories, useCreateAnalysis } from '@/hooks/useAnalyses';
 import { useProjectDatasets } from '@/hooks/useProjectData';
 import { useProject, useProjects } from '@/hooks/useProjects';
 import { cn } from '@/lib/cn';
-import { AnalysisParams, Dataset, DatasetStatus } from '@/types';
-import ComparisonsInput from './ComparisonsInput';
+import { useModuleAccess } from '@/hooks/useModuleAccess';
+import { AnalysisParams, Dataset, DatasetStatus, DesignSpec } from '@/types';
+import ComparisonsInput, { type ComparisonsMode } from './ComparisonsInput';
 import { DataCheckSummary, useDataCheck } from './DataCheck';
 import DatasetUploadCard from './DatasetUploadCard';
 import FileFormatReference from './FileFormatReference';
@@ -112,6 +118,11 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
   const [samplesId, setSamplesId] = useState<string | null>(null);
   const [contrastsId, setContrastsId] = useState<string | null>(null);
   const [conditionColumn, setConditionColumn] = useState<string | null>(null);
+  const [comparisonsMode, setComparisonsMode] = useState<ComparisonsMode>('builder');
+  /** The design the builder last reported as launchable; only read in the Several factors mode. */
+  const [designSpec, setDesignSpec] = useState<DesignSpec | null>(null);
+  /** The design builder is waiting for the server: no design yet, but one may be on its way. */
+  const [designChecking, setDesignChecking] = useState(false);
   const [analysisName, setAnalysisName] = useState('');
   const [species, setSpecies] = useState('human');
   const [deseq2Params, setDeseq2Params] = useState<AnalysisParams>({ ...DEFAULT_DESEQ2_PARAMS });
@@ -133,11 +144,21 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
   const createAnalysis = useCreateAnalysis();
   const quotaBlocked = useAnalysisQuotaBlocked();
   const anno = useAnnoDbCategories(species || 'human', settingsOpen);
+  const moduleAccess = useModuleAccess();
+  const canUseDesign = moduleAccess.science;
+  // Until the profile is in, `science` is false for everyone: that is "not known", not "locked".
+  const designAccessLoaded = moduleAccess.loaded;
+  const designMode = comparisonsMode === 'design';
+  // The request carries one mode's data. Whatever the page still holds from another mode is not
+  // read: the design only in its own mode (and with the module), the contrasts only outside it.
+  const activeDesign = designMode && canUseDesign ? designSpec : null;
+  const activeContrastsId = designMode ? null : contrastsId;
   const check = useDataCheck({
     datasets,
     matrixDatasetId: matrixId,
     samplesDatasetId: samplesId,
-    conditionColumn,
+    conditionColumn: designMode ? null : conditionColumn,
+    designMode,
   });
   const { matrixDs, samplesDs } = check;
   const contrastsDs = contrastsId ? datasets.find((d) => d.id === contrastsId) : undefined;
@@ -177,6 +198,20 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
     setConditionColumn(column);
     refreshDatasets(studyId);
   };
+  // Another way of setting the comparisons. Build and Upload a file make the same thing (a
+  // contrast file): going from one to the other starts that file over. "Several factors" is a side
+  // trip: entering it, even locked, or coming back from it leaves the single-factor work as it was
+  // (the request ignores it meanwhile: `activeContrastsId`), and what the design builder had
+  // reported goes.
+  const handleComparisonsMode = (next: ComparisonsMode) => {
+    const sideTrip = next === 'design' || comparisonsMode === 'design';
+    setComparisonsMode(next);
+    setDesignSpec(null);
+    setDesignChecking(false);
+    if (sideTrip) return;
+    setContrastsId(null);
+    setConditionColumn(null);
+  };
   // `useImportFromGeo` redemande déjà les jeux de l'étude importée. L'organisme de la série
   // pré-remplit l'espèce quand il correspond à une espèce proposée ; sinon elle ne change pas.
   const handleGeoImported = (ids: {
@@ -192,6 +227,17 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
   };
 
   // ── Ce qui manque encore, dans l'ordre de la page ──────────────────────────
+  /** Pourquoi il n'y a pas de plan à lancer : le module, ou le plan lui-même, ou sa vérification. */
+  const designProblem = (): string => {
+    if (!canUseDesign) {
+      return designAccessLoaded
+        ? 'Multi-factor designs need the scientific module'
+        : 'Your access to multi-factor designs is still being checked';
+    }
+    return designChecking
+      ? 'The design is being checked…'
+      : 'Set up a valid design with at least one contrast first';
+  };
   const missing = (): Problem | null => {
     if (!matrixId) return { field: 'counts', message: 'Add a count table first' };
     const counts = fileProblem(
@@ -210,14 +256,18 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
     );
     if (samples) return samples;
     if (check.report.blocking) return { field: 'samples', message: 'Fix the sample sheet first' };
-    if (!contrastsId) return { field: 'comparisons', message: 'Choose the comparisons first' };
-    const comparisons = fileProblem(
-      contrastsDs,
-      'comparisons',
-      'The comparisons could not be read. Try again.',
-      'The comparisons are still being read.'
-    );
-    if (comparisons) return comparisons;
+    if (designMode) {
+      if (!activeDesign) return { field: 'comparisons', message: designProblem() };
+    } else {
+      if (!contrastsId) return { field: 'comparisons', message: 'Choose the comparisons first' };
+      const comparisons = fileProblem(
+        contrastsDs,
+        'comparisons',
+        'The comparisons could not be read. Try again.',
+        'The comparisons are still being read.'
+      );
+      if (comparisons) return comparisons;
+    }
     if (!analysisName.trim()) return { field: 'name', message: 'Name the analysis' };
     return null;
   };
@@ -239,7 +289,7 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
 
   const start = async () => {
     setLaunchError(null);
-    if (current || !matrixId || !samplesId || !contrastsId) {
+    if (current || !matrixId || !samplesId || (!activeDesign && !activeContrastsId)) {
       const field = current?.field ?? 'counts';
       setAsked(field);
       focusField(field);
@@ -254,9 +304,16 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
           dataType: 'transcriptomics',
           matrixDatasetId: matrixId,
           samplesDatasetId: samplesId,
-          contrastsDatasetId: contrastsId,
-          conditionColumn,
-          params: buildLaunchParams(deseq2Params, enrichment, species),
+          contrastsDatasetId: activeContrastsId,
+          designSpec: activeDesign,
+          conditionColumn: designMode ? null : conditionColumn,
+          // The formula select is hidden with a design of one's own: a value left by the
+          // single-factor modes is not sent unseen.
+          params: buildLaunchParams(
+            designMode ? { ...deseq2Params, design: DEFAULT_DESEQ2_PARAMS.design } : deseq2Params,
+            enrichment,
+            species
+          ),
         })
       );
       setLaunched(true);
@@ -390,12 +447,19 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
           <div className="space-y-2">
             <ComparisonsInput
               projectId={studyId}
+              // The design builder reads the counts' samples: it waits for the counts to be ready.
+              matrixDatasetId={check.isMatrixReady ? matrixId : null}
               samplesDatasetId={samplesId}
               samplesReady={check.isSamplesReady}
               contrastsDatasetId={contrastsId}
               contrastsDataset={contrastsDs}
+              canUseDesign={canUseDesign}
+              designAccessLoaded={designAccessLoaded}
               onUploaded={handleContrastsUploaded}
               onBuilt={handleContrastsBuilt}
+              onDesign={setDesignSpec}
+              onDesignChecking={setDesignChecking}
+              onModeChange={handleComparisonsMode}
               resolveProjectId={study.ensureStudy}
               bodyRef={comparisonsRef}
             />
@@ -449,7 +513,7 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
               <h3 className="px-4 pt-4 text-caption font-semibold text-secondary">
                 Differential expression
               </h3>
-              <Deseq2Fields params={deseq2Params} onChange={setDeseq2Params} />
+              <Deseq2Fields params={deseq2Params} onChange={setDeseq2Params} hideDesign={designMode} />
               <h3 className="border-t border-line px-4 pt-4 text-caption font-semibold text-secondary">
                 Enrichment
               </h3>

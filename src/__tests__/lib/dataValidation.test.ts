@@ -157,6 +157,18 @@ describe('sample sheet columns', () => {
     expect(r.issues[0].detail).not.toMatch(/wizard/i);
   });
 
+  // Several factors mode: the roles come from the design builder, so no column has to be named
+  // like a condition column.
+  it('does not ask for a condition column in design mode', () => {
+    const r = report({ ...sheet(CLEAN_ROWS, ['sample', 'cohort']), designMode: true });
+    expect(r.issues).toEqual([]);
+  });
+
+  it('still reports the other sheet problems in design mode', () => {
+    const r = report({ ...sheet(CLEAN_ROWS, ['label', 'cohort']), designMode: true });
+    expect(r.issues.map(i => i.id)).toEqual(['no-sample-id-column']);
+  });
+
   it('recognises "groupe" and "name", like the pipeline', () => {
     expect(report(sheet(CLEAN_ROWS, ['name', 'groupe'])).issues).toEqual([]);
   });

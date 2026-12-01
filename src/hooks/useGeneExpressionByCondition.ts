@@ -121,6 +121,13 @@ interface Params {
   comparisonName: string;
   sampleIds?: string[];
   conditionBySample?: Record<string, string>;
+  /**
+   * The two groups to split the samples into, `[test, reference]`. When the comparison's samples
+   * come from its contrast metadata these are its side labels (`conditionBySample` is keyed by
+   * them): a multi-factor name such as `expo_vs_ctrl_at_T6` does not read as `A_vs_B`. Without
+   * them the groups are read from `comparisonName`, as before.
+   */
+  conditions?: [string, string];
 }
 
 export function useGeneExpressionByCondition({
@@ -129,11 +136,19 @@ export function useGeneExpressionByCondition({
   comparisonName,
   sampleIds,
   conditionBySample,
+  conditions,
 }: Params) {
   return useQuery<GeneExpression | null>({
-    // sampleIds is part of the key: the same gene restricted to different samples is a
-    // different answer.
-    queryKey: ['gene-expression-by-condition', matrixDatasetId, gene, comparisonName, sampleIds],
+    // sampleIds and conditions are part of the key: the same gene restricted to different samples
+    // or split under other conditions is a different answer.
+    queryKey: [
+      'gene-expression-by-condition',
+      matrixDatasetId,
+      gene,
+      comparisonName,
+      sampleIds,
+      conditions,
+    ],
     enabled: !!matrixDatasetId && !!gene,
     staleTime: 1000 * 60 * 10,
     gcTime: 1000 * 60 * 30,
@@ -156,7 +171,7 @@ export function useGeneExpressionByCondition({
         groups: groupByCondition(
           rows[0],
           sampleColumns,
-          parseConditions(comparisonName),
+          conditions ?? parseConditions(comparisonName),
           conditionBySample
         ),
       };

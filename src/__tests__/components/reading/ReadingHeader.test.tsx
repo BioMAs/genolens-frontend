@@ -105,6 +105,34 @@ describe('ReadingHeader — the title and what is compared', () => {
     expect(screen.getByText('Treated (6 samples) against Control (5)')).toBeInTheDocument();
   });
 
+  it('adds the stratum and the adjustment of a multi-factor comparison', () => {
+    renderHeader({
+      conditions: { a: 'expo', na: 3, b: 'ctrl', nb: 3, stratum: 'T6', adjusted: 'adjusted for donor' },
+    });
+    expect(
+      screen.getByText('expo (3 samples) against ctrl (3), at T6 · adjusted for donor')
+    ).toBeInTheDocument();
+  });
+
+  it('adds only the stratum when nothing is adjusted for', () => {
+    renderHeader({
+      conditions: { a: 'expo', na: 3, b: 'ctrl', nb: 3, stratum: 'T6', adjusted: null },
+    });
+    expect(screen.getByText('expo (3 samples) against ctrl (3), at T6')).toBeInTheDocument();
+  });
+
+  it('adds only the adjustment when every factor differs', () => {
+    renderHeader({
+      conditions: { a: 'KO', na: 3, b: 'WT', nb: 3, stratum: null, adjusted: 'adjusted for batch' },
+    });
+    expect(screen.getByText('KO (3 samples) against WT (3) · adjusted for batch')).toBeInTheDocument();
+  });
+
+  it('reads exactly as before when the conditions carry no stratum and no adjustment', () => {
+    renderHeader({ conditions: { a: 'KO', na: 3, b: 'WT', nb: 3, stratum: null, adjusted: null } });
+    expect(screen.getByText('KO (3 samples) against WT (3)')).toBeInTheDocument();
+  });
+
   it('writes no subtitle when the conditions are not known', () => {
     renderHeader({ conditions: null });
     expect(screen.queryByText(/against/)).toBeNull();

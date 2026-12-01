@@ -94,6 +94,13 @@ const SAMPLE_ROWS = [
   { sample_id: 's5', condition: 'WT' },
 ];
 
+/** La feuille d'une analyse : l'étude en a une autre, listée avant elle, qui ne sait pas `genotype`. */
+const SECOND_SHEET_ROWS = [
+  { sample_id: 'g1', condition: 'x', genotype: 'KO' },
+  { sample_id: 'g2', condition: 'x', genotype: 'KO' },
+  { sample_id: 'g3', condition: 'x', genotype: 'WT' },
+];
+
 const point = (gene: string, x: number, padj: number): VolcanoPoint => ({
   gene,
   x,
@@ -112,9 +119,9 @@ const KO_CLOUD = [
 ];
 const SPACED_CLOUD = [point('F', -2, 0.001), point('G', 0.7, 0.04)];
 
-function routeApi() {
+function routeApi(datasets: Dataset[] = DATASETS) {
   mockApi.get.mockImplementation(async (url: string) => {
-    if (url === '/datasets/project/p1') return { data: DATASETS };
+    if (url === '/datasets/project/p1') return { data: datasets };
     if (url === '/analyses') {
       if (!analyses) throw new Error('analyses unavailable');
       return { data: { items: analyses, total: analyses.length } };
@@ -137,6 +144,7 @@ function routeApi() {
   });
   mockApi.post.mockImplementation(async (url: string) => {
     if (url === '/datasets/samples-1/query') return { data: { data: SAMPLE_ROWS } };
+    if (url === '/datasets/samples-2/query') return { data: { data: SECOND_SHEET_ROWS } };
     throw new Error(`unexpected POST ${url}`);
   });
 }
@@ -207,6 +215,214 @@ describe('StudyComparisonsTable — the rows', () => {
     expect(cellsOf('KO_vs_WT')).toContain('3 vs 2');
     // Pas de fichier d'enrichissement, pas de conditions qui se lisent dans le nom.
     expect(cellsOf(SPACED)).toContain('None');
+  });
+});
+
+describe('StudyComparisonsTable — replicates from the contrast metadata', () => {
+  /** Le `contrast` d'un jeu DEG : seuls les effectifs et les étiquettes comptent ici. */
+  const contrastOfSizes = (n_test: number, n_ref: number) => ({
+    kind: 'pairwise',
+    test: { treatment: 'expo', time: 'T6' },
+    reference: { treatment: 'ctrl', time: 'T6' },
+    label: 'expo vs ctrl at T6',
+    test_label: 'expo',
+    reference_label: 'ctrl',
+    test_samples: Array.from({ length: n_test }, (_, i) => `t${i}`),
+    reference_samples: Array.from({ length: n_ref }, (_, i) => `r${i}`),
+    n_test,
+    n_ref,
+  });
+
+  const withContrast = (id: string, contrast: Record<string, unknown> | undefined) =>
+    DATASETS.map((d) =>
+      d.id === id ? { ...d, dataset_metadata: { ...d.dataset_metadata, contrast } } : d
+    );
+
+  it('replicates from contrast metadata', async () => {
+    // Le nom (`UVB 24 h + active vs UVB/2`) ne se lit pas `A_vs_B` : sans métadonnée, « — ».
+    routeApi(withContrast('deg-2', contrastOfSizes(3, 4)));
+    renderTable();
+    await waitFor(() => expect(cellsOf(SPACED)).toContain('3 vs 4'));
+  });
+
+  it('reads the sizes in the metadata before the sheet', async () => {
+    // La feuille dit 3 KO contre 2 WT ; le contraste, qui sait quels échantillons il a vraiment
+    // comparés (une cellule d'un plan à plusieurs facteurs n'est pas une condition de la feuille),
+    // dit 5 contre 6.
+    routeApi(withContrast('deg-1', contrastOfSizes(5, 6)));
+    renderTable();
+    await waitFor(() => expect(cellsOf('KO_vs_WT')).toContain('Inflammatory response'));
+    expect(cellsOf('KO_vs_WT')).toContain('5 vs 6');
+    expect(cellsOf('KO_vs_WT')).not.toContain('3 vs 2');
+  });
+
+  it('reads the name when a side of the contrast has no sample', async () => {
+    routeApi(withContrast('deg-1', contrastOfSizes(0, 6)));
+    renderTable();
+    await waitFor(() => expect(cellsOf('KO_vs_WT')).toContain('Inflammatory response'));
+    expect(cellsOf('KO_vs_WT')).toContain('3 vs 2');
+  });
+
+  it('reads the name for an analysis with no contrast metadata, as before', async () => {
+    routeApi(withContrast('deg-1', undefined));
+    renderTable();
+    await waitFor(() => expect(cellsOf('KO_vs_WT')).toContain('3 vs 2'));
+    expect(cellsOf(SPACED)).toContain('—');
+  });
+});
+
+describe("StudyComparisonsTable — the sheet and the column of each row's analysis", () => {
+  const ROW: ComparisonSummary = {
+    name: 'KO_vs_WT',
+    deg_up: 1,
+    deg_down: 1,
+    deg_total: 2,
+    has_enrichment: false,
+    dataset_id: 'deg-own',
+    dataset_type: 'SINGLE',
+  };
+  const ownAnalysis = (overrides: Record<string, unknown>): SelfServiceAnalysis =>
+    ({
+      ...analysisNamed('a-own', 'Own run'),
+      samples_dataset_id: 'samples-2',
+      params: { condition_column: 'genotype' },
+      intermediate_dataset_ids: {},
+      ...overrides,
+    }) as SelfServiceAnalysis;
+  const studyDatasets = (degMetadata: Record<string, unknown>, extra: Dataset[] = []) => [
+    dataset({ id: 'samples-1', type: DatasetType.METADATA_SAMPLE }),
+    dataset({ id: 'samples-2', type: DatasetType.METADATA_SAMPLE }),
+    dataset({
+      id: 'deg-own',
+      type: DatasetType.DEG,
+      dataset_metadata: { analysis_id: 'a-own', comparison_name: 'KO_vs_WT', ...degMetadata },
+    }),
+    ...extra,
+  ];
+
+  it("counts the replicates of an old analysis in its own sheet, by its own column", async () => {
+    analyses = [ownAnalysis({})];
+    routeApi(studyDatasets({}));
+    renderTable(DEFAULT_THRESHOLDS, [ROW]);
+
+    // La première feuille de l'étude ne connaît pas `KO` ; celle de l'analyse en a deux contre un.
+    await waitFor(() => expect(cellsOf('KO_vs_WT')).toContain('2 vs 1'));
+    expect(mockApi.post).toHaveBeenCalledWith('/datasets/samples-2/query', { limit: 5000 });
+  });
+
+  describe('how often the sheet is read', () => {
+    const NAMES = ['KO_vs_WT', 'A_vs_B', 'C_vs_D'];
+    const rows = NAMES.map((name, i) => ({ ...ROW, name, dataset_id: `deg-own-${i}` }));
+    const sizes = { n_test: 2, n_ref: 3 };
+    const contrastWith = (name: string) => ({
+      kind: 'pairwise',
+      test: { treatment: name },
+      reference: { treatment: 'ctrl' },
+      label: `${name} vs ctrl`,
+      test_label: name,
+      reference_label: 'ctrl',
+      test_samples: ['g1', 'g2'],
+      reference_samples: ['g3', 'g4', 'g5'],
+      ...sizes,
+    });
+    const datasetsOf = (withContrast: boolean) => [
+      dataset({ id: 'samples-1', type: DatasetType.METADATA_SAMPLE }),
+      dataset({ id: 'samples-2', type: DatasetType.METADATA_SAMPLE }),
+      ...NAMES.map((name, i) =>
+        dataset({
+          id: `deg-own-${i}`,
+          type: DatasetType.DEG,
+          dataset_metadata: {
+            analysis_id: 'a-own',
+            comparison_name: name,
+            ...(withContrast ? { contrast: contrastWith(name) } : {}),
+          },
+        })
+      ),
+    ];
+    const sheetReads = () => mockApi.post.mock.calls.filter(([url]) => /\/query$/.test(url));
+
+    it('reads the sheet once for any number of rows of one analysis', async () => {
+      analyses = [ownAnalysis({})];
+      routeApi(datasetsOf(false));
+      renderTable(DEFAULT_THRESHOLDS, rows);
+
+      // `A_vs_B` and `C_vs_D` name no condition of the sheet: only `KO_vs_WT` has replicates.
+      await waitFor(() => expect(cellsOf('KO_vs_WT')).toContain('2 vs 1'));
+      expect(sheetReads()).toHaveLength(1);
+      expect(sheetReads()[0][0]).toBe('/datasets/samples-2/query');
+    });
+
+    it('reads no sheet when every row has a contrast that counts both sides', async () => {
+      analyses = [ownAnalysis({})];
+      routeApi(datasetsOf(true));
+      renderTable(DEFAULT_THRESHOLDS, rows);
+
+      for (const name of NAMES) await waitFor(() => expect(cellsOf(name)).toContain('2 vs 3'));
+      expect(sheetReads()).toEqual([]);
+    });
+
+    it('reads the sheet for the rows that have no contrast, and only once', async () => {
+      analyses = [ownAnalysis({})];
+      // Two rows have a contrast, the third (an older run) does not.
+      routeApi(datasetsOf(true).map((d) =>
+        d.id === 'deg-own-2' ? { ...d, dataset_metadata: { analysis_id: 'a-own', comparison_name: 'C_vs_D' } } : d
+      ));
+      renderTable(DEFAULT_THRESHOLDS, rows);
+
+      await waitFor(() => expect(cellsOf('KO_vs_WT')).toContain('2 vs 3'));
+      await waitFor(() => expect(sheetReads()).toHaveLength(1));
+    });
+  });
+
+  it("keeps the study's first sheet for a row whose analysis is unknown", async () => {
+    analyses = [];
+    routeApi(studyDatasets({}));
+    renderTable(DEFAULT_THRESHOLDS, [ROW]);
+
+    // La feuille 1 : trois KO, deux WT, par `condition`.
+    await waitFor(() => expect(cellsOf('KO_vs_WT')).toContain('3 vs 2'));
+    expect(mockApi.post).not.toHaveBeenCalledWith('/datasets/samples-2/query', expect.anything());
+  });
+
+  it("reads no sheet for a multi-factor analysis: the cells of its VST stand in for it", async () => {
+    analyses = [
+      ownAnalysis({
+        params: { design_spec: { version: 1, factors: [], contrasts: [] } },
+        intermediate_dataset_ids: { vst: 'vst-own' },
+      }),
+    ];
+    const vst = dataset({
+      id: 'vst-own',
+      type: DatasetType.MATRIX,
+      dataset_metadata: { source: 'vst', analysis_id: 'a-own', sample_cells: { g1: 'a', g2: 'b' } },
+    });
+    // Une comparaison qui ne se lit pas dans son nom, et que seule la métadonnée dit : 1 contre 2.
+    routeApi(
+      studyDatasets(
+        {
+          comparison_name: 'expo_vs_ctrl_at_T6',
+          contrast: {
+            kind: 'pairwise',
+            test: { treatment: 'expo' },
+            reference: { treatment: 'ctrl' },
+            label: 'expo vs ctrl',
+            test_label: 'expo',
+            reference_label: 'ctrl',
+            test_samples: ['g1'],
+            reference_samples: ['g2', 'g3'],
+            n_test: 1,
+            n_ref: 2,
+          },
+        },
+        [vst]
+      )
+    );
+    renderTable(DEFAULT_THRESHOLDS, [{ ...ROW, name: 'expo_vs_ctrl_at_T6' }]);
+
+    await waitFor(() => expect(cellsOf('expo_vs_ctrl_at_T6')).toContain('1 vs 2'));
+    // Ni sa feuille, ni la première de l'étude (pas même le temps que la liste des analyses arrive).
+    expect(mockApi.post).not.toHaveBeenCalled();
   });
 });
 

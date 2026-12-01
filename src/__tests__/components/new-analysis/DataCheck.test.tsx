@@ -52,8 +52,16 @@ function sampleSheet(ids = SAMPLES, conditions = ['ctrl', 'ctrl', 'trt', 'trt'])
 }
 
 /** Le résumé tel que la page le pose ; `onCheck` rend le rapport tel qu'elle le lit. */
-function Harness({ datasets, onCheck }: { datasets: Dataset[]; onCheck: (check: DataCheck) => void }) {
-  const check = useDataCheck({ datasets, matrixDatasetId: 'm', samplesDatasetId: 's' });
+function Harness({
+  datasets,
+  onCheck,
+  designMode,
+}: {
+  datasets: Dataset[];
+  onCheck: (check: DataCheck) => void;
+  designMode?: boolean;
+}) {
+  const check = useDataCheck({ datasets, matrixDatasetId: 'm', samplesDatasetId: 's', designMode });
   useEffect(() => {
     onCheck(check);
   });
@@ -64,12 +72,19 @@ function setup({
   meta = matrixMeta(),
   sheet = sampleSheet(),
   matrixStatus = DatasetStatus.READY,
-}: { meta?: Record<string, unknown>; sheet?: SheetQuery; matrixStatus?: DatasetStatus } = {}) {
+  designMode,
+}: {
+  meta?: Record<string, unknown>;
+  sheet?: SheetQuery;
+  matrixStatus?: DatasetStatus;
+  designMode?: boolean;
+} = {}) {
   useDatasetQuery.mockReturnValue(sheet);
   let seen: DataCheck | undefined;
   render(
     <Harness
       datasets={[dataset('m', meta, matrixStatus), dataset('s')]}
+      designMode={designMode}
       onCheck={(check) => {
         seen = check;
       }}
@@ -86,6 +101,27 @@ it('shows "All checks passed" for clean files, and does not block', () => {
   const check = setup();
   expect(screen.getByText(PASSED)).toBeInTheDocument();
   expect(screen.queryByText(/warning/i)).not.toBeInTheDocument();
+  expect(check.report.blocking).toBe(false);
+});
+
+// A sheet whose grouping columns are none of the aliases the contrast-file pipeline looks for.
+const COHORT_SHEET: SheetQuery = {
+  data: {
+    columns: ['sample_id', 'cohort'],
+    data: SAMPLES.map((s, i) => ({ sample_id: s, cohort: i < 2 ? 'a' : 'b' })),
+  },
+  isError: false,
+};
+
+it('warns about a missing condition column for a contrast file', () => {
+  setup({ sheet: COHORT_SHEET });
+  expect(screen.getByText('No condition column in the sample sheet')).toBeInTheDocument();
+});
+
+it('says nothing about the condition column in design mode', () => {
+  const check = setup({ sheet: COHORT_SHEET, designMode: true });
+  expect(screen.queryByText('No condition column in the sample sheet')).not.toBeInTheDocument();
+  expect(screen.getByText(PASSED)).toBeInTheDocument();
   expect(check.report.blocking).toBe(false);
 });
 

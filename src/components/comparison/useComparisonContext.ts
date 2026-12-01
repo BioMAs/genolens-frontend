@@ -22,10 +22,24 @@
  */
 
 import { useMemo } from 'react';
-import { Dataset, DatasetStatus, DatasetType, Project } from '@/types';
+import {
+  Dataset,
+  DatasetStatus,
+  DatasetType,
+  Project,
+  type ContrastMeta,
+  type SelfServiceAnalysis,
+} from '@/types';
+import { analysisIdOfDataset } from '@/components/study/analysisLabels';
+import { useAnalysis } from '@/hooks/useAnalyses';
 import { useProject, useProjectDatasets } from '@/hooks/useProjectData';
 import { useComparisonSamples, type ComparisonSamples } from '@/hooks/useComparisonSamples';
 import { useMatrixGeneMap, type MatrixGeneMap } from '@/hooks/useMatrixGeneMap';
+import { contrastOf } from '@/lib/contrastMeta';
+
+/** The analysis is gone: asking again would not bring it back. */
+const isNotFound = (error: unknown): boolean =>
+  (error as { response?: { status?: number } } | null)?.response?.status === 404;
 
 export interface ComparisonContext {
   project: Project | undefined;
@@ -38,6 +52,18 @@ export interface ComparisonContext {
    */
   actualComparisonName: string;
   degDataset: Dataset | undefined;
+  /**
+   * The contrast the DEG dataset records (`contrastOf`), or `null` for an old analysis. Resolved
+   * here once, and stable between renders: the samples below are read from it, and the reading
+   * page prints it ("expo against ctrl, at T6").
+   */
+  contrast: ContrastMeta | null;
+  /**
+   * The analysis the DEG dataset comes from, once its record is read: `undefined` while it is on
+   * its way, when the dataset names none, and when it cannot be read. Its `params.design_spec`
+   * gives the order the factors of a multi-factor contrast are read in.
+   */
+  analysis: SelfServiceAnalysis | undefined;
   enrichmentDataset: Dataset | undefined;
   matrixDataset: Dataset | undefined;
   samples: ComparisonSamples;
@@ -166,7 +192,25 @@ export function useComparisonContext({
     return datasets.find((d) => d.type === DatasetType.MATRIX && d.status === DatasetStatus.READY);
   }, [datasets]);
 
-  const samplesQuery = useComparisonSamples(datasets, comparisonName);
+  // The contrast the analysis ran, when it wrote one (every new analysis does): it names the
+  // comparison's samples and sides, which a multi-factor name cannot. Memoised on the dataset,
+  // since `contrastOf` builds a new object and the samples below depend on its identity.
+  const contrast = useMemo(() => contrastOf(degDataset), [degDataset]);
+  // The conditions of an analysis' samples are read in the sheet of THAT analysis, by its column
+  // (or, in a multi-factor one, from the cells of its VST): the study's first sheet and a column
+  // called `condition` are only what a dataset that names no analysis, or an analysis that cannot
+  // be read, leaves. While the record is on its way nothing is read, not even the wrong sheet: so
+  // an analysis that was deleted (404) is not retried, or it would hold the samples back for the
+  // retry delay. Any other failure (a 5xx, the network) gets one more try: the study's first sheet
+  // may group the samples another way, and a hiccup is no reason to read it.
+  const degAnalysisId = analysisIdOfDataset(degDataset);
+  const analysisQuery = useAnalysis(degAnalysisId ?? '', !!degAnalysisId, {
+    retry: (failureCount, error) => !isNotFound(error) && failureCount < 1,
+  });
+  const samplesQuery = useComparisonSamples(datasets, comparisonName, contrast, {
+    analysis: analysisQuery.data,
+    pending: !!degAnalysisId && analysisQuery.isPending,
+  });
   const geneMapQuery = useMatrixGeneMap(matrixDataset);
 
   return {
@@ -175,6 +219,8 @@ export function useComparisonContext({
     decodedName,
     actualComparisonName,
     degDataset,
+    contrast,
+    analysis: analysisQuery.data,
     enrichmentDataset,
     matrixDataset,
     samples: samplesQuery.data,

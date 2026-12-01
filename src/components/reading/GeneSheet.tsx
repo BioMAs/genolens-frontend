@@ -28,7 +28,7 @@ import GeneDetailCard from '@/components/comparison/explorer/GeneDetailCard';
 import { useGeneSearch } from '@/hooks/useGeneSearch';
 import { geneHref } from '@/lib/commands';
 import type { GeneSearchResult } from '@/types/gene-search';
-import { conditionsOf, sampleIdsOf, type FocusContext } from './FocusDialog';
+import { conditionPairOf, conditionsOf, sampleIdsOf, type FocusContext } from './FocusDialog';
 import { formatLog2fc, formatPadj } from './formatStats';
 
 interface GeneSheetProps {
@@ -233,6 +233,7 @@ export default function GeneSheet({ symbol, projectId, context }: GeneSheetProps
         enrichmentDataset={enrichmentDataset}
         sampleIds={sampleIdsOf(context)}
         conditionBySample={conditionsOf(context)}
+        conditions={conditionPairOf(context)}
       />
 
       <section aria-labelledby={acrossId} className="border-t border-line pt-4">

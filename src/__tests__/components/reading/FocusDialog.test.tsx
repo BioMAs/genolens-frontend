@@ -443,6 +443,7 @@ describe('FocusDialog — the props each module gets', () => {
       enrichmentDataset,
       sampleIds: ['s1', 's2', 's3', 's4'],
       conditionBySample: { s1: 'KO', s2: 'KO', s3: 'WT', s4: 'WT' },
+      conditions: ['KO', 'WT'],
       geneNameMap: { G1: 'TP53', G2: 'MYC' },
     });
     const volcano = screen.getByTestId('volcano-panel');
@@ -457,7 +458,26 @@ describe('FocusDialog — the props each module gets', () => {
     const props = propsOf('selection-card');
     expect(props).not.toHaveProperty('sampleIds');
     expect(props).not.toHaveProperty('conditionBySample');
+    expect(props).not.toHaveProperty('conditions');
     expect(props).not.toHaveProperty('matrixDataset');
+  });
+
+  it('gives the selection card the two groups the samples name, test first', () => {
+    // A multi-factor comparison: the groups are the contrast's side labels, not a split of its name.
+    renderFocus({
+      kind: 'volcano',
+      context: {
+        ...withMatrix,
+        actualComparisonName: 'expo_vs_ctrl_at_T6',
+        samples: {
+          sampleIds: ['s1', 's2'],
+          conditionMap: { s1: 'expo', s2: 'ctrl' },
+          conditions: { left: 'expo', right: 'ctrl' },
+        },
+        sampleConditionMap: { s1: 'expo', s2: 'ctrl' },
+      },
+    });
+    expect(propsOf('selection-card').conditions).toEqual(['expo', 'ctrl']);
   });
 
   it('mounts the report layout editor as it is, with no props', () => {

@@ -57,6 +57,8 @@ export interface ValidationInput {
   /** Grouping column picked in the contrast builder (sent to R at launch). Null for an
    *  uploaded contrast file, where R falls back on its aliases. */
   conditionColumn?: string | null;
+  /** Several factors mode: the design builder assigns the roles, so no condition column is needed. */
+  designMode?: boolean;
 }
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
@@ -136,6 +138,7 @@ export function buildValidationReport({
   sampleRows,
   sampleColumns,
   conditionColumn,
+  designMode = false,
 }: ValidationInput): ValidationReport {
   const qc = readMatrixQC(matrixMetadata);
   const issues: ValidationIssue[] = [];
@@ -204,7 +207,7 @@ export function buildValidationReport({
         `on the current sample sheet.`,
       blocking: false,
     });
-  } else if (!condCol) {
+  } else if (!condCol && !designMode) {
     issues.push({
       id: 'no-condition-column',
       title: 'No condition column in the sample sheet',

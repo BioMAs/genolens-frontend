@@ -34,8 +34,12 @@
  * **Le processus en tête** est la première voie de `useTopPathways`, lue dans le fichier
  * d'enrichissement que la lecture ouvrira (`findEnrichmentDataset` sur les jeux de l'analyse, la
  * règle de `useComparisonContext`) : la table et le chapitre 3 nomment la même voie. **Les réplicats**
- * viennent de la feuille d'échantillons, partagée par toutes les lignes, découpée comme l'en-tête
- * de la lecture le fait (`selectComparisonSamples`).
+ * viennent d'abord du contraste que l'analyse a écrit dans le jeu DEG de la ligne (`n_test` et
+ * `n_ref`, `contrastOf`) : un contraste à plusieurs facteurs ne se lit pas dans son nom. À défaut
+ * (une analyse ancienne) ils viennent de la feuille d'échantillons de l'analyse de la ligne, lue
+ * par sa colonne de condition (ou, à plusieurs facteurs, par les cellules de sa VST), découpée
+ * comme l'en-tête de la lecture le fait (`selectComparisonSamples`). Une ligne sans analyse lit la
+ * première feuille de l'étude.
  */
 
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -47,14 +51,15 @@ import {
   scopeToAnalysis,
 } from '@/components/comparison/useComparisonContext';
 import { formatCount } from '@/components/reading/answers';
-import { findMetadataDataset, selectComparisonSamples } from '@/hooks/useComparisonSamples';
+import { sampleGroupingOf, selectComparisonSamples } from '@/hooks/useComparisonSamples';
 import { useAnalyses } from '@/hooks/useAnalyses';
 import { useProjectDatasets, type ComparisonSummary } from '@/hooks/useProjectData';
 import { useSampleConditionMap } from '@/hooks/useSampleConditionMap';
 import { useTopPathways } from '@/hooks/useTopPathways';
 import { useVolcanoPoints } from '@/hooks/useVisualizations';
+import { contrastOf } from '@/lib/contrastMeta';
 import { deriveSignificance, type VolcanoThresholds } from '@/utils/volcano';
-import type { Dataset } from '@/types';
+import type { ContrastMeta, Dataset, SelfServiceAnalysis } from '@/types';
 import { analysisIdOfDataset, analysisLabel } from './analysisLabels';
 import { studyComparisonHref, type ComparePick } from './studyRoutes';
 import { useNearViewport } from './useNearViewport';
@@ -84,15 +89,21 @@ export default function StudyComparisonsTable({
 }: StudyComparisonsTableProps) {
   // Les jeux de l'étude : déjà demandés par la lecture et les volets, une seule entrée de cache.
   const { data: datasets = EMPTY_DATASETS } = useProjectDatasets(projectId);
-  const { data: conditionMap } = useSampleConditionMap(findMetadataDataset(datasets));
-  // Les analyses de l'étude, pour nommer celle de chaque ligne : déjà demandées par la page.
-  const { data: analysesData } = useAnalyses(projectId);
+  // Les analyses de l'étude, pour nommer celle de chaque ligne et lire ses échantillons dans sa
+  // feuille : déjà demandées par la page.
+  const { data: analysesData, isPending: analysesPending } = useAnalyses(projectId);
   const analyses = analysesData?.items;
 
   // L'analyse de chaque jeu, d'après ses métadonnées : les liens, l'enrichissement et le nom de
   // l'analyse la suivent.
   const analysisIdByDataset = useMemo(
     () => new Map(datasets.map((d) => [d.id, analysisIdOfDataset(d)])),
+    [datasets]
+  );
+  // Le contraste que chaque jeu DEG porte, quand son analyse l'a écrit : calculé une fois par jeu,
+  // pour que la ligne reçoive le même objet d'un rendu à l'autre.
+  const contrastByDataset = useMemo(
+    () => new Map(datasets.map((d) => [d.id, contrastOf(d)])),
     [datasets]
   );
   // Le nom de l'analyse ne s'écrit que quand les lignes viennent de plusieurs : avec une seule il
@@ -183,7 +194,11 @@ export default function StudyComparisonsTable({
                       comparison.name
                     )?.id
                   }
-                  conditionMap={conditionMap}
+                  datasets={datasets}
+                  analysis={analyses?.find((a) => a.id === analysisId)}
+                  // Nommée mais pas encore arrivée : la ligne n'a pas encore de feuille à lire.
+                  analysisPending={analysisId !== undefined && analysesPending}
+                  contrast={contrastByDataset.get(comparison.dataset_id) ?? null}
                   selectable={selectable}
                   selected={selected.includes(key)}
                   onToggle={() => toggle(key)}
@@ -229,7 +244,14 @@ interface ComparisonRowProps {
   analysisName: string | undefined;
   thresholds: VolcanoThresholds;
   enrichmentDatasetId: string | undefined;
-  conditionMap: Record<string, string> | undefined;
+  /** Les jeux de l'étude, où se retrouvent la feuille et les cellules de l'analyse. */
+  datasets: Dataset[];
+  /** L'analyse de la ligne : sa feuille d'échantillons et sa colonne de condition la groupent. */
+  analysis: SelfServiceAnalysis | undefined;
+  /** Son identifiant est connu mais la liste des analyses n'est pas encore là. */
+  analysisPending: boolean;
+  /** Le contraste écrit dans le jeu DEG de la ligne, `null` pour une analyse ancienne. */
+  contrast: ContrastMeta | null;
   /** Une case par ligne — seulement quand l'étude a de quoi comparer (deux comparaisons ou plus). */
   selectable: boolean;
   selected: boolean;
@@ -243,7 +265,10 @@ function ComparisonRow({
   analysisName,
   thresholds,
   enrichmentDatasetId,
-  conditionMap,
+  datasets,
+  analysis,
+  analysisPending,
+  contrast,
   selectable,
   selected,
   onToggle,
@@ -253,10 +278,19 @@ function ComparisonRow({
   const { counts, failed: countsFailed } = useRowCounts(comparison, thresholds, near);
   // Pas d'identifiant tant que la ligne est loin : la requête n'est pas lancée.
   const process = useTopPathways(near ? enrichmentDatasetId : undefined, comparison.name, 1);
+  // Les échantillons de la ligne se lisent dans la feuille de SON analyse, par sa colonne (ou ses
+  // cellules) : deux lignes de deux analyses n'ont pas la même feuille. Une feuille lue une seule
+  // fois par analyse : la clé du cache est la feuille et la colonne.
+  // Un contraste qui compte ses deux côtés se passe de la feuille : rien n'est lu pour la ligne.
+  const grouping = useMemo(() => sampleGroupingOf(analysis, datasets), [analysis, datasets]);
+  const { data: conditionMap } = useSampleConditionMap(
+    analysisPending || countsSides(contrast) ? undefined : grouping.samplesDataset,
+    grouping.options
+  );
   const replicates = useMemo(
     // Le nom brut, encodé : `selectComparisonSamples` le décode, et un « % » nu le ferait lever.
-    () => replicatesOf(conditionMap, encodeURIComponent(comparison.name)),
-    [conditionMap, comparison.name]
+    () => replicatesOf(conditionMap, encodeURIComponent(comparison.name), contrast),
+    [conditionMap, comparison.name, contrast]
   );
 
   const total = counts ? counts.up + counts.down : 0;
@@ -363,11 +397,22 @@ function useRowCounts(comparison: ComparisonSummary, thresholds: VolcanoThreshol
   return { counts, failed: isError };
 }
 
-/** « 3 vs 2 » : les échantillons de chaque côté, quand le nom se lit `A_vs_B` et que les deux en ont. */
+/** Le contraste de l'analyse compte-t-il des échantillons des deux côtés (`n_test`, `n_ref`) ? */
+function countsSides(contrast: ContrastMeta | null): contrast is ContrastMeta {
+  return contrast !== null && contrast.n_test > 0 && contrast.n_ref > 0;
+}
+
+/**
+ * « 3 vs 2 » : les échantillons de chaque côté. Ceux que le contraste de l'analyse compte
+ * (`n_test` contre `n_ref`) quand les deux côtés en ont ; sinon, quand le nom se lit `A_vs_B` et
+ * que les deux en ont, ceux de la feuille.
+ */
 function replicatesOf(
   conditionMap: Record<string, string> | undefined,
-  encodedName: string
+  encodedName: string,
+  contrast: ContrastMeta | null
 ): string | null {
+  if (countsSides(contrast)) return `${contrast.n_test} vs ${contrast.n_ref}`;
   const { conditions, conditionMap: kept } = selectComparisonSamples(conditionMap, encodedName);
   if (!conditions) return null;
   const values = Object.values(kept);

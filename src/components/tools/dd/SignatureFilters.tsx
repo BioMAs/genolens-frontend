@@ -32,6 +32,7 @@ interface SignatureFiltersProps {
 
 const SOURCE_LABEL: Record<string, string> = {
   analysis_samplesheet: 'from the analysis samplesheet (QC-removed samples excluded)',
+  analysis_contrast: 'from the analysis contrast',
   project_samplesheet: 'from a project samplesheet',
   user: 'entered by you',
   unknown: 'not found — please enter it',

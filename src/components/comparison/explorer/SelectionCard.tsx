@@ -19,6 +19,8 @@ interface Props {
   enrichmentDataset?: Dataset;
   sampleIds?: string[];
   conditionBySample?: Record<string, string>;
+  /** `[test, reference]`, when the comparison states them (see `GeneDetailCard`). */
+  conditions?: [string, string];
   /** `gene_id -> symbol`, so an accession can still be shown, and queried, by name. */
   geneNameMap?: Record<string, string>;
 }
@@ -30,6 +32,7 @@ export default function SelectionCard({
   enrichmentDataset,
   sampleIds,
   conditionBySample,
+  conditions,
   geneNameMap,
 }: Props) {
   const selection = useSelection();
@@ -79,6 +82,7 @@ export default function SelectionCard({
       enrichmentDataset={enrichmentDataset}
       sampleIds={sampleIds}
       conditionBySample={conditionBySample}
+      conditions={conditions}
     />
   );
 }
