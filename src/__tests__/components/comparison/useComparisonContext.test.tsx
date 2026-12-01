@@ -59,10 +59,15 @@ const contrast = (samples: { test: string[]; reference: string[] }) => ({
   n_ref: samples.reference.length,
 });
 
-function render(degMetadata: Record<string, unknown>, comparisonName = 'KO_vs_WT') {
+function render(
+  degMetadata: Record<string, unknown>,
+  comparisonName = 'KO_vs_WT',
+  extraDatasets: Dataset[] = []
+) {
   const datasets = [
     dataset('samples-1', DatasetType.METADATA_SAMPLE),
     dataset('deg-1', DatasetType.DEG, { comparison_name: 'KO_vs_WT', ...degMetadata }),
+    ...extraDatasets,
   ];
   mockUseProject.mockReturnValue({ data: undefined } as ReturnType<typeof useProject>);
   mockUseProjectDatasets.mockReturnValue({
@@ -131,5 +136,89 @@ describe('useComparisonContext — samples', () => {
 
     await waitFor(() => expect(result.current.samples.sampleIds.length).toBeGreaterThan(0));
     expect(result.current.samples.conditions).toEqual({ left: 'KO', right: 'WT' });
+  });
+});
+
+describe('useComparisonContext — the sheet of the analysis', () => {
+  /** The first sheet of the study knows no genotype; the one of the analysis does. */
+  const OWN_SHEET_ROWS = [
+    { sample_id: 'g1', condition: 'x', genotype: 'KO' },
+    { sample_id: 'g2', condition: 'x', genotype: 'KO' },
+    { sample_id: 'g3', condition: 'x', genotype: 'WT' },
+  ];
+  const ownSheet = () => [dataset('samples-2', DatasetType.METADATA_SAMPLE)];
+  const analysisRecord = (overrides: Record<string, unknown> = {}) => ({
+    id: 'a1',
+    project_id: 'p1',
+    name: 'Run',
+    samples_dataset_id: 'samples-2',
+    params: { condition_column: 'genotype' },
+    intermediate_dataset_ids: {},
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    mockApi.post.mockImplementation(async (url: string) => ({
+      data: { data: url === '/datasets/samples-2/query' ? OWN_SHEET_ROWS : SHEET_ROWS },
+    }));
+    mockApi.get.mockImplementation(async (url: string) => {
+      if (url === '/analyses/a1') return { data: analysisRecord() };
+      throw new Error(`unexpected GET ${url}`);
+    });
+  });
+
+  it("reads the samples of an old analysis in the analysis' sheet, by its column", async () => {
+    const { result } = render({ analysis_id: 'a1' }, 'KO_vs_WT', ownSheet());
+
+    await waitFor(() => expect(result.current.samples.sampleIds).toEqual(['g1', 'g2', 'g3']));
+    expect(result.current.samples.conditionMap).toEqual({ g1: 'KO', g2: 'KO', g3: 'WT' });
+    // The first sheet of the study was never read, not even before the analysis arrived.
+    expect(mockApi.post).not.toHaveBeenCalledWith('/datasets/samples-1/query', expect.anything());
+  });
+
+  it('reads the cells of a multi-factor analysis, without reading any sheet', async () => {
+    mockApi.get.mockImplementation(async (url: string) => {
+      if (url === '/analyses/a1') {
+        return {
+          data: analysisRecord({
+            params: { design_spec: { version: 1, factors: [], contrasts: [] } },
+            intermediate_dataset_ids: { vst: 'vst-1' },
+          }),
+        };
+      }
+      throw new Error(`unexpected GET ${url}`);
+    });
+    const vst = dataset('vst-1', DatasetType.MATRIX, {
+      source: 'vst',
+      analysis_id: 'a1',
+      sample_cells: { c1: 'KO · T6', c2: 'KO · T6', c3: 'WT · T6' },
+    });
+    const { result } = render(
+      { analysis_id: 'a1', contrast: contrast({ test: ['c1', 'c2'], reference: ['c3'] }) },
+      'KO_vs_WT',
+      [...ownSheet(), vst]
+    );
+
+    await waitFor(() => expect(mockApi.get).toHaveBeenCalledWith('/analyses/a1'));
+    await settle();
+    expect(result.current.samples.sampleIds).toEqual(['c1', 'c2', 'c3']);
+    // (The gene map reads its own matrix: only the sample sheets are in question.)
+    const sheetReads = mockApi.post.mock.calls.filter(([url]) => /\/samples-\d\/query$/.test(url));
+    expect(sheetReads).toEqual([]);
+  });
+
+  it("keeps the study's first sheet when the analysis cannot be read", async () => {
+    mockApi.get.mockRejectedValue(new Error('analysis unavailable'));
+    const { result } = render({ analysis_id: 'a1' }, 'KO_vs_WT', ownSheet());
+
+    await waitFor(() => expect(result.current.samples.sampleIds).toEqual(['s1', 's2', 's3', 's4']));
+    expect(mockApi.post).toHaveBeenCalledWith('/datasets/samples-1/query', { limit: 5000 });
+  });
+
+  it("keeps the study's first sheet, and asks for no analysis, when the dataset names none", async () => {
+    const { result } = render({});
+
+    await waitFor(() => expect(result.current.samples.sampleIds).toEqual(['s1', 's2', 's3', 's4']));
+    expect(mockApi.get).not.toHaveBeenCalled();
   });
 });

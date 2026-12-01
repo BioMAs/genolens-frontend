@@ -47,6 +47,8 @@ export interface NovaExportFigureProps {
   logoHref?: string;
   /** An extra last line: what the figure is not (bench marking), or a note of the caller's. */
   footer?: string;
+  /** `contrastOf(degDataset)?.test_label`: the centre name of a contrast the payload names no side of. */
+  testLabel?: string | null;
 }
 
 /**
@@ -76,10 +78,10 @@ function exportNotes(data: CosmOmicsNovaData, layout: NovaLayout, footer?: strin
  * computed from at the bottom. Only data is drawn: no decorative dots.
  */
 export const NovaExportFigure = forwardRef<SVGSVGElement, NovaExportFigureProps>(function NovaExportFigure(
-  { data, seed, logoHref, footer },
+  { data, seed, logoHref, footer, testLabel },
   ref,
 ) {
-  const layout = useMemo(() => layoutNova(data, { seed, showDust: false }), [data, seed]);
+  const layout = useMemo(() => layoutNova(data, { seed, showDust: false, testLabel }), [data, seed, testLabel]);
   const notes = useMemo(() => exportNotes(data, layout, footer), [data, layout, footer]);
   // Labels pushed upwards by many narrow sectors must not run into the header.
   const shift = Math.max(0, HEADER_BOTTOM - layout.bounds.y);
@@ -136,6 +138,7 @@ interface UseNovaExport {
   seed: string;
   filename: string;
   footer?: string;
+  testLabel?: string | null;
 }
 
 /**
@@ -144,7 +147,7 @@ interface UseNovaExport {
  * marked DEMO when the viewing account is a demo one, or when the dataset itself is a
  * demonstration dataset (`provenance.demo`): the mark follows the data, not only the viewer.
  */
-export function useNovaExport({ data, seed, filename, footer }: UseNovaExport): {
+export function useNovaExport({ data, seed, filename, footer, testLabel }: UseNovaExport): {
   run: (kind: 'svg' | 'png') => Promise<void>;
   busy: boolean;
   figure: ReactNode;
@@ -174,7 +177,7 @@ export function useNovaExport({ data, seed, filename, footer }: UseNovaExport): 
 
   const figure = job ? (
     <div aria-hidden style={{ position: 'fixed', left: -20000, top: 0, width: EXPORT_WIDTH, pointerEvents: 'none' }}>
-      <NovaExportFigure ref={ref} data={data} seed={seed} logoHref={job.logo} footer={footer} />
+      <NovaExportFigure ref={ref} data={data} seed={seed} logoHref={job.logo} footer={footer} testLabel={testLabel} />
     </div>
   ) : null;
 

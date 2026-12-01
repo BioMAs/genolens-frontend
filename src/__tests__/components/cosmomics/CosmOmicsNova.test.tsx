@@ -93,6 +93,19 @@ describe('CosmOmicsNova', () => {
     expect(empty.nTexts).toBe(centreOf('A').nTexts - 1);
   });
 
+  it('prints the test side of a multi-factor contrast in the centre, and the name numerator without one', () => {
+    const multi = { ...data, condition: undefined, contrast: 'expo_vs_ctrl_at_T6' };
+    const centre = (testLabel?: string) => {
+      const { container } = render(<CosmOmicsNova data={multi} seed="mock-dataset" testLabel={testLabel} />);
+      const title = container.querySelector('svg title')?.textContent ?? null;
+      cleanup();
+      return title;
+    };
+
+    expect(centre('expo · T6')).toBe('expo · T6');
+    expect(centre()).toBe('expo');
+  });
+
   it('labels every sector and bubble for assistive technology', () => {
     render(<CosmOmicsNova data={data} seed="mock-dataset" />);
     expect(screen.getByRole('button', { name: /^Firming: 5 sub-groups for, coherence 91%$/ })).toBeInTheDocument();

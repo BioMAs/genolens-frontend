@@ -23,6 +23,8 @@
 
 import { useMemo } from 'react';
 import { Dataset, DatasetStatus, DatasetType, Project } from '@/types';
+import { analysisIdOfDataset } from '@/components/study/analysisLabels';
+import { useAnalysis } from '@/hooks/useAnalyses';
 import { useProject, useProjectDatasets } from '@/hooks/useProjectData';
 import { useComparisonSamples, type ComparisonSamples } from '@/hooks/useComparisonSamples';
 import { useMatrixGeneMap, type MatrixGeneMap } from '@/hooks/useMatrixGeneMap';
@@ -171,7 +173,16 @@ export function useComparisonContext({
   // comparison's samples and sides, which a multi-factor name cannot. Memoised on the dataset,
   // since `contrastOf` builds a new object and the samples below depend on its identity.
   const contrast = useMemo(() => contrastOf(degDataset), [degDataset]);
-  const samplesQuery = useComparisonSamples(datasets, comparisonName, contrast);
+  // The conditions of an analysis' samples are read in the sheet of THAT analysis, by its column
+  // (or, in a multi-factor one, from the cells of its VST): the study's first sheet and a column
+  // called `condition` are only what a dataset that names no analysis, or an analysis that cannot
+  // be read, leaves. While the record is on its way nothing is read, not even the wrong sheet.
+  const degAnalysisId = analysisIdOfDataset(degDataset);
+  const analysisQuery = useAnalysis(degAnalysisId ?? '', !!degAnalysisId);
+  const samplesQuery = useComparisonSamples(datasets, comparisonName, contrast, {
+    analysis: analysisQuery.data,
+    pending: !!degAnalysisId && analysisQuery.isPending,
+  });
   const geneMapQuery = useMatrixGeneMap(matrixDataset);
 
   return {

@@ -11,8 +11,18 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 import api from '@/utils/api';
-import { selectComparisonSamples, useComparisonSamples } from '@/hooks/useComparisonSamples';
-import { DatasetStatus, DatasetType, type ContrastMeta, type Dataset } from '@/types';
+import {
+  sampleGroupingOf,
+  selectComparisonSamples,
+  useComparisonSamples,
+} from '@/hooks/useComparisonSamples';
+import {
+  DatasetStatus,
+  DatasetType,
+  type ContrastMeta,
+  type Dataset,
+  type SelfServiceAnalysis,
+} from '@/types';
 
 jest.mock('@/utils/api');
 const mockApi = api as jest.Mocked<typeof api>;
@@ -237,5 +247,140 @@ describe('useComparisonSamples', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data.conditions).toEqual({ left: 'x', right: 'y' });
     expect(result.current.data.sampleIds).toEqual(['A1', 'A2', 'B1', 'B2']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The sheet and the column an analysis' samples are grouped by
+// ---------------------------------------------------------------------------
+
+const sheetDataset = (id: string, status = DatasetStatus.READY): Dataset => ({
+  id,
+  project_id: 'p1',
+  name: id,
+  type: DatasetType.METADATA_SAMPLE,
+  status,
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+});
+
+const vstDataset = (id: string, analysisId: string, sample_cells?: unknown): Dataset => ({
+  id,
+  project_id: 'p1',
+  name: id,
+  type: DatasetType.MATRIX,
+  status: DatasetStatus.READY,
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+  dataset_metadata: { source: 'vst', analysis_id: analysisId, sample_cells },
+});
+
+const analysisOf = (overrides: Record<string, unknown> = {}): SelfServiceAnalysis =>
+  ({
+    id: 'a1',
+    project_id: 'p1',
+    name: 'Run',
+    samples_dataset_id: 'sheet-b',
+    params: {},
+    intermediate_dataset_ids: {},
+    ...overrides,
+  }) as unknown as SelfServiceAnalysis;
+
+describe('sampleGroupingOf', () => {
+  const datasets = [sheetDataset('sheet-a'), sheetDataset('sheet-b'), vstDataset('vst-1', 'a1')];
+
+  it("takes the analysis' own sheet and its condition column, not the study's first sheet", () => {
+    const grouping = sampleGroupingOf(analysisOf({ params: { condition_column: 'genotype' } }), datasets);
+
+    expect(grouping.samplesDataset?.id).toBe('sheet-b');
+    expect(grouping.options).toEqual({ conditionColumn: 'genotype', sampleCells: null });
+  });
+
+  it('carries the cell of each sample in design mode', () => {
+    const cells = { s1: 'ctrl · T0', s2: 'expo · T0' };
+    const withCells = [sheetDataset('sheet-b'), vstDataset('vst-1', 'a1', cells)];
+    const analysis = analysisOf({
+      params: { design_spec: { version: 1, factors: [], contrasts: [] } },
+      intermediate_dataset_ids: { vst: 'vst-1' },
+    });
+
+    const grouping = sampleGroupingOf(analysis, withCells);
+
+    expect(grouping.samplesDataset?.id).toBe('sheet-b');
+    expect(grouping.options.sampleCells).toEqual(cells);
+  });
+
+  it("keeps today's rule without an analysis: the first ready sample sheet, the mapped column", () => {
+    const grouping = sampleGroupingOf(undefined, [
+      sheetDataset('failed', DatasetStatus.FAILED),
+      ...datasets,
+    ]);
+
+    expect(grouping.samplesDataset?.id).toBe('sheet-a');
+    expect(grouping.options).toEqual({});
+  });
+
+  it('keeps it too for an analysis with no sample sheet, or whose sheet is not in the study', () => {
+    expect(
+      sampleGroupingOf(analysisOf({ samples_dataset_id: null, params: { condition_column: 'x' } }), datasets)
+    ).toEqual({ samplesDataset: datasets[0], options: {} });
+    expect(sampleGroupingOf(analysisOf({ samples_dataset_id: 'gone' }), datasets)).toEqual({
+      samplesDataset: datasets[0],
+      options: {},
+    });
+  });
+});
+
+describe('useComparisonSamples — the sheet of the analysis', () => {
+  /** Two sheets: only the second one (the analysis') says who is `KO`. */
+  const SHEET_A_ROWS = [
+    { sample_id: 's1', condition: 'x' },
+    { sample_id: 's2', condition: 'x' },
+  ];
+  const SHEET_B_ROWS = [
+    { sample_id: 's1', condition: 'x', genotype: 'KO' },
+    { sample_id: 's2', condition: 'x', genotype: 'WT' },
+  ];
+
+  beforeEach(() => jest.clearAllMocks());
+
+  function renderSamples(analysis: SelfServiceAnalysis | undefined, pending = false) {
+    mockApi.post.mockImplementation(async (url: string) => ({
+      data: { data: url === '/datasets/sheet-b/query' ? SHEET_B_ROWS : SHEET_A_ROWS },
+    }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: React.ReactNode }) =>
+      React.createElement(QueryClientProvider, { client }, children);
+    const datasets = [sheetDataset('sheet-a'), sheetDataset('sheet-b')];
+    return renderHook(
+      () => useComparisonSamples(datasets, 'KO_vs_WT', null, { analysis, pending }),
+      { wrapper }
+    );
+  }
+
+  it("reads the comparison from the analysis' sheet and column", async () => {
+    const { result } = renderSamples(analysisOf({ params: { condition_column: 'genotype' } }));
+
+    await waitFor(() => expect(result.current.data.sampleIds).toEqual(['s1', 's2']));
+    expect(result.current.data.conditionMap).toEqual({ s1: 'KO', s2: 'WT' });
+    expect(mockApi.post).toHaveBeenCalledWith('/datasets/sheet-b/query', { limit: 5000 });
+  });
+
+  it("still reads the study's first sheet without an analysis", async () => {
+    const { result } = renderSamples(undefined);
+
+    await waitFor(() => expect(mockApi.post).toHaveBeenCalledWith('/datasets/sheet-a/query', { limit: 5000 }));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    // Sheet A knows no `KO` nor `WT`: nothing is kept, exactly as before.
+    expect(result.current.data.sampleIds).toEqual([]);
+  });
+
+  it('reads nothing while the analysis it is waiting for has not arrived', async () => {
+    const { result } = renderSamples(undefined, true);
+
+    // Not even the wrong sheet for a moment: nothing is read.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(mockApi.post).not.toHaveBeenCalled();
+    expect(result.current.data.sampleIds).toEqual([]);
   });
 });

@@ -21,6 +21,8 @@ interface Props {
   filename: string;
   /** An extra last line of the exported figure, under what the nova was computed from. */
   footer?: string;
+  /** `contrastOf(degDataset)?.test_label`: the centre name of a contrast the payload names no side of. */
+  testLabel?: string | null;
 }
 
 /**
@@ -28,14 +30,14 @@ interface Props {
  * Presentational — the data comes from the caller (API hook, or a fixture on the
  * check page).
  */
-export default function CosmOmicsNovaView({ data, seed, filename, footer }: Props) {
+export default function CosmOmicsNovaView({ data, seed, filename, footer, testLabel }: Props) {
   // Decorative dots are not data: off until the user asks.
   const [showDust, setShowDust] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const hatchId = `nova-legend-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   // The strongest claim is open until the user picks another one.
   const selected = data.claims.find((c) => c.name === picked) ?? data.claims[0] ?? null;
-  const exporter = useNovaExport({ data, seed, filename, footer });
+  const exporter = useNovaExport({ data, seed, filename, footer, testLabel });
   const unlinked = data.unlinked_total ?? data.unlinked.length;
   const unlinkedDrawn = Math.min(data.unlinked.length, UNLINKED_DRAWN);
   const notEvaluated = data.not_evaluated?.length ?? 0;
@@ -93,6 +95,7 @@ export default function CosmOmicsNovaView({ data, seed, filename, footer }: Prop
             data={data}
             seed={seed}
             showDust={showDust}
+            testLabel={testLabel}
             selectedClaim={selected?.name ?? null}
             onSelectClaim={setPicked}
           />

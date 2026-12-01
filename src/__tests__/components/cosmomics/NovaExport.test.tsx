@@ -107,6 +107,24 @@ describe('exported figure', () => {
     expect(text).toContain('3 of 40 not-linked sub-groups drawn');
   });
 
+  it('names the centre by the test side the analysis recorded, as the screen does', () => {
+    const centreTitle = (props: Partial<React.ComponentProps<typeof NovaExportFigure>>) => {
+      const { container } = render(
+        <NovaExportFigure
+          data={{ ...honestData, condition: undefined, contrast: 'expo_vs_ctrl_at_T6' }}
+          seed="export"
+          {...props}
+        />,
+      );
+      const title = container.querySelector('svg title')?.textContent ?? null;
+      cleanup();
+      return title;
+    };
+
+    expect(centreTitle({ testLabel: 'expo · T6' })).toBe('expo · T6');
+    expect(centreTitle({})).toBe('expo');
+  });
+
   it('wraps its notes inside the frame: no line is longer than the figure is wide', () => {
     const long = {
       ...honestData,

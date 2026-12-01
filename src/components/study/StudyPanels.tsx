@@ -4,7 +4,8 @@
  * Ce qu'on sait d'une étude au-delà de ses comparaisons, en quatre volets repliés.
  *
  * - **Samples and design** : les groupes, leurs réplicats et leurs lots (la feuille
- *   d'échantillons), l'ACP (ou l'UMAP, comme sur la page d'analyse) de chaque analyse prête, et
+ *   d'échantillons et la colonne de condition de chaque analyse prête ; ses cellules à plusieurs
+ *   facteurs), l'ACP (ou l'UMAP, comme sur la page d'analyse) de chaque analyse prête, et
  *   les fichiers de données de l'étude avec
  *   leur type et leur état, comme l'onglet Datasets les listait, avec le lien `Upload`.
  * - **Method and quality** : un bloc par analyse prête (ses paramètres, son contrôle qualité,
@@ -36,7 +37,7 @@ import GeneListManager from '@/components/GeneListManager';
 import CustomGeneSetManager from '@/components/CustomGeneSetManager';
 import ProjectHistory from '@/components/ProjectHistory';
 import { useAnalyses } from '@/hooks/useAnalyses';
-import { findMetadataDataset } from '@/hooks/useComparisonSamples';
+import { sampleGroupingOf, type SampleGrouping } from '@/hooks/useComparisonSamples';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useModuleAccess } from '@/hooks/useModuleAccess';
 import {
@@ -62,6 +63,7 @@ import {
   belongsToAnalysis,
   matrixDatasetOf,
   qcReportOf,
+  sampleCellsOf,
   samplesDatasetOf,
   vstDatasetOf,
 } from './analysisQuality';
@@ -195,7 +197,7 @@ function SamplesAndDesign({
   return (
     <div className="space-y-8">
       <PanelSection title="Groups">
-        <SampleGroups datasets={datasets} />
+        <SampleGroups datasets={datasets} analyses={analyses} />
       </PanelSection>
 
       {pcas.length > 0 && (
@@ -300,12 +302,65 @@ function dotOf(status: DatasetStatus) {
   return 'pending';
 }
 
-/** Les groupes de la feuille d'échantillons : réplicats et, quand la feuille en a, lots. */
-function SampleGroups({ datasets }: { datasets: Dataset[] }) {
-  const sheet = findMetadataDataset(datasets);
-  const { data: design, isLoading, isError } = useSampleDesign(sheet);
+/** Un tableau de groupes : la feuille (et la colonne) d'une ou de plusieurs analyses qui la lisent pareil. */
+interface GroupBlock {
+  key: string;
+  /** Les analyses qui groupent l'étude ainsi ; vide quand l'étude n'en a aucune de prête. */
+  names: string[];
+  grouping: SampleGrouping;
+}
 
-  if (!sheet) return <p className="text-body-sm text-muted">No sample sheet in this study.</p>;
+/**
+ * Les tableaux de groupes d'une étude : un par façon de grouper ses échantillons. Chaque analyse
+ * prête lit sa feuille et sa colonne de condition (ou, à plusieurs facteurs, ses cellules) ; deux
+ * analyses qui lisent la même feuille par la même colonne ont les mêmes groupes, un seul tableau
+ * les nomme. Sans analyse prête, c'est la première feuille de l'étude.
+ */
+function groupBlocks(analyses: SelfServiceAnalysis[], datasets: Dataset[]): GroupBlock[] {
+  if (analyses.length === 0) {
+    return [{ key: 'study', names: [], grouping: sampleGroupingOf(undefined, datasets) }];
+  }
+  const blocks = new Map<string, GroupBlock>();
+  for (const analysis of analyses) {
+    const grouping = sampleGroupingOf(analysis, datasets);
+    const { conditionColumn, sampleCells } = grouping.options;
+    // Les cellules sont celles d'une analyse : jamais partagées.
+    const key = sampleCells
+      ? `cells:${analysis.id}`
+      : `${grouping.samplesDataset?.id ?? ''}|${conditionColumn?.toLowerCase() ?? ''}`;
+    const block = blocks.get(key);
+    if (block) block.names.push(analysis.name);
+    else blocks.set(key, { key, names: [analysis.name], grouping });
+  }
+  return [...blocks.values()];
+}
+
+/** Les groupes de la feuille d'échantillons : réplicats et, quand la feuille en a, lots. */
+function SampleGroups({ datasets, analyses }: { datasets: Dataset[]; analyses: SelfServiceAnalysis[] }) {
+  const blocks = useMemo(() => groupBlocks(analyses, datasets), [analyses, datasets]);
+  if (blocks.length === 1) return <SampleGroupsTable grouping={blocks[0].grouping} caption="Sample groups" />;
+  return (
+    <div className="space-y-6">
+      {blocks.map(({ key, names, grouping }) => {
+        const label = names.join(', ');
+        return (
+          <div key={key} className="space-y-2">
+            <h4 className="text-caption font-semibold uppercase tracking-[0.06em] text-muted">{label}</h4>
+            <SampleGroupsTable grouping={grouping} caption={`Sample groups, ${label}`} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function SampleGroupsTable({ grouping, caption }: { grouping: SampleGrouping; caption: string }) {
+  const { samplesDataset: sheet, options } = grouping;
+  const { data: design, isLoading, isError } = useSampleDesign(sheet, options);
+
+  if (!sheet && !options.sampleCells) {
+    return <p className="text-body-sm text-muted">No sample sheet in this study.</p>;
+  }
   if (isError) return <p className="text-body-sm text-muted">The sample sheet could not be read.</p>;
   if (isLoading || !design) return <p className="text-body-sm text-muted">Reading the sample sheet…</p>;
   if (design.groups.length === 0) {
@@ -315,7 +370,7 @@ function SampleGroups({ datasets }: { datasets: Dataset[] }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full max-w-xl border-collapse text-body-sm">
-        <caption className="sr-only">Sample groups</caption>
+        <caption className="sr-only">{caption}</caption>
         <thead>
           <tr className="border-b border-line text-left text-caption font-medium text-muted">
             <th scope="col" className="py-2 pr-4">
@@ -450,6 +505,7 @@ function AnalysisMethod({
               matrixDatasetId={matrix.id}
               degSources={degSources}
               samplesDataset={samplesDatasetOf(analysis, datasets)}
+              sampleCells={sampleCellsOf(analysis, datasets)}
             />
           )}
           <DeleteAnalysisButton analysis={analysis} projectId={projectId} />

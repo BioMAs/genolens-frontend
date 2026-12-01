@@ -20,8 +20,15 @@
  */
 
 import { useMemo } from 'react';
-import { Dataset, DatasetStatus, DatasetType, type ContrastMeta } from '@/types';
-import { useSampleConditionMap } from './useSampleConditionMap';
+import { sampleCellsOf, samplesDatasetOf } from '@/components/study/analysisQuality';
+import {
+  Dataset,
+  DatasetStatus,
+  DatasetType,
+  type ContrastMeta,
+  type SelfServiceAnalysis,
+} from '@/types';
+import { useSampleConditionMap, type SampleConditionOptions } from './useSampleConditionMap';
 
 export interface ComparisonSamples {
   /** Samples on either side of this comparison, in metadata order. */
@@ -113,17 +120,64 @@ export function findMetadataDataset(datasets: Dataset[] | undefined): Dataset | 
   );
 }
 
+/** Where to read the conditions of a set of samples: the sheet, and how to read it. */
+export interface SampleGrouping {
+  samplesDataset: Dataset | undefined;
+  options: SampleConditionOptions;
+}
+
+/**
+ * The sheet an analysis' samples are grouped from, and the column (or, in a multi-factor analysis,
+ * the cells) that groups them: the sheet the analysis ran on, its `params.condition_column`, and
+ * `sample_cells` from its VST matrix when it has a `design_spec`.
+ *
+ * Without an analysis, or when its sheet is not in `datasets` (no `samples_dataset_id`, or a sheet
+ * the study no longer holds), it is the old rule: the first ready sample sheet of the study, and
+ * the mapped `condition` column.
+ */
+export function sampleGroupingOf(
+  analysis: SelfServiceAnalysis | undefined,
+  datasets: Dataset[] | undefined
+): SampleGrouping {
+  const own = analysis && datasets ? samplesDatasetOf(analysis, datasets) : undefined;
+  if (!analysis || !datasets || !own) {
+    return { samplesDataset: findMetadataDataset(datasets), options: {} };
+  }
+  return {
+    samplesDataset: own,
+    options: {
+      conditionColumn: analysis.params?.condition_column ?? null,
+      sampleCells: sampleCellsOf(analysis, datasets),
+    },
+  };
+}
+
+/** The analysis a comparison comes from, when the caller knows it, for `useComparisonSamples`. */
+export interface ComparisonAnalysis {
+  analysis?: SelfServiceAnalysis;
+  /**
+   * The analysis is named (by its DEG dataset) but its record is still on its way: nothing is read
+   * yet, rather than the wrong sheet now and the right one a moment later.
+   */
+  pending?: boolean;
+}
+
 /**
  * `contrast` is `contrastOf(degDataset)`: the caller keeps its identity stable, since it is a
  * dependency of the selection below.
+ *
+ * `source.analysis` is the analysis the comparison comes from, when the caller knows it: its sheet
+ * and its column (`sampleGroupingOf`) give the conditions, instead of the study's first sheet.
  */
 export function useComparisonSamples(
   datasets: Dataset[] | undefined,
   comparisonName: string,
-  contrast?: ContrastMeta | null
+  contrast?: ContrastMeta | null,
+  source: ComparisonAnalysis = {}
 ) {
-  const metadataDataset = useMemo(() => findMetadataDataset(datasets), [datasets]);
-  const query = useSampleConditionMap(metadataDataset);
+  const { analysis, pending = false } = source;
+  const grouping = useMemo(() => sampleGroupingOf(analysis, datasets), [analysis, datasets]);
+  const query = useSampleConditionMap(pending ? undefined : grouping.samplesDataset, grouping.options);
 
   const data = useMemo(
     () => selectComparisonSamples(query.data, comparisonName, contrast),

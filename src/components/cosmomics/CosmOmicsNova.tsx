@@ -339,6 +339,8 @@ export interface CosmOmicsNovaProps {
   seed: string;
   /** Decorative dots: not data, off unless asked for. */
   showDust?: boolean;
+  /** `contrastOf(degDataset)?.test_label`: the centre name of a contrast the payload names no side of. */
+  testLabel?: string | null;
   selectedClaim?: string | null;
   onSelectClaim?: (name: string) => void;
   className?: string;
@@ -349,11 +351,15 @@ export default function CosmOmicsNova({
   data,
   seed,
   showDust = false,
+  testLabel,
   selectedClaim = null,
   onSelectClaim,
   className,
 }: CosmOmicsNovaProps) {
-  const layout = useMemo(() => layoutNova(data, { seed, showDust }), [data, seed, showDust]);
+  const layout = useMemo(
+    () => layoutNova(data, { seed, showDust, testLabel }),
+    [data, seed, showDust, testLabel],
+  );
   const hatchId = `nova-hatch-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const [hovered, setHovered] = useState<NovaBubble | null>(null);
   const { bounds } = layout;

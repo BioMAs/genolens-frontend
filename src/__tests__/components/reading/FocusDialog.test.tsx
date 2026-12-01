@@ -559,6 +559,30 @@ describe('FocusDialog — the props each module gets', () => {
     expect(propsOf('cosmomics-panel')).toEqual({ datasetId: 'deg-1', comparisonName: 'KO_vs_WT' });
   });
 
+  it('gives CosmOmics the test side the analysis recorded for the contrast', () => {
+    const contrast = {
+      kind: 'pairwise',
+      test: { treatment: 'expo', time: 'T6' },
+      reference: { treatment: 'ctrl', time: 'T6' },
+      label: 'expo vs ctrl at T6',
+      test_label: 'expo · T6',
+      reference_label: 'ctrl · T6',
+      test_samples: ['s1'],
+      reference_samples: ['s2'],
+      n_test: 1,
+      n_ref: 1,
+    };
+    renderFocus({
+      kind: 'claims',
+      context: { ...withMatrix, degDataset: { ...degDataset, dataset_metadata: { contrast } } },
+    });
+    expect(propsOf('cosmomics-panel')).toEqual({
+      datasetId: 'deg-1',
+      comparisonName: 'KO_vs_WT',
+      testLabel: 'expo · T6',
+    });
+  });
+
   it('gives the signature score the project, the matrix and the samples', () => {
     renderFocus({ kind: 'signature' });
     expect(propsOf('signature-score-panel')).toEqual({

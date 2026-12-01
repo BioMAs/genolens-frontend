@@ -24,15 +24,22 @@ jest.mock('@/components/cosmomics/CosmOmicsNova', () => ({
   default: ({
     data,
     seed,
+    testLabel,
     selectedClaim,
     onSelectClaim,
   }: {
     data: CosmOmicsNovaData;
     seed: string;
+    testLabel?: string | null;
     selectedClaim?: string | null;
     onSelectClaim?: (name: string) => void;
   }) => (
-    <div data-testid="cosmomics-nova" data-seed={seed} data-selected={selectedClaim ?? ''}>
+    <div
+      data-testid="cosmomics-nova"
+      data-seed={seed}
+      data-selected={selectedClaim ?? ''}
+      data-test-label={testLabel ?? ''}
+    >
       {data.claims.map((c) => (
         <button key={c.name} type="button" onClick={() => onSelectClaim?.(c.name)}>
           sector {c.name}
@@ -103,7 +110,8 @@ const allAccess: ModuleAccess = {
 
 function renderApplications(
   access: ModuleAccess = allAccess,
-  onOpenFocus: (kind: FocusKind) => void = () => {}
+  onOpenFocus: (kind: FocusKind) => void = () => {},
+  testLabel?: string
 ) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -112,6 +120,7 @@ function renderApplications(
         <ApplicationsChapter
           degDatasetId="deg-1"
           comparisonName="KO_vs_WT"
+          testLabel={testLabel}
           access={access}
           onOpenFocus={onOpenFocus}
         />
@@ -264,6 +273,16 @@ describe('ApplicationsChapter — skin claims, unlocked', () => {
     expect(novaElement).toHaveAttribute('data-seed', 'deg-1|KO_vs_WT');
     expect(novaElement).toHaveAttribute('data-selected', 'Hydration');
     expect(screen.getByTestId('claim-card')).toHaveTextContent('Hydration');
+  });
+
+  it('gives the nova the test side of the contrast, to name its centre', () => {
+    renderApplications(allAccess, () => {}, 'expo · T6');
+    expect(screen.getByTestId('cosmomics-nova')).toHaveAttribute('data-test-label', 'expo · T6');
+  });
+
+  it('gives it none for a comparison that recorded no contrast', () => {
+    renderApplications();
+    expect(screen.getByTestId('cosmomics-nova')).toHaveAttribute('data-test-label', '');
   });
 
   it('shows the card of the claim picked in the nova', async () => {
