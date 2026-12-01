@@ -24,7 +24,7 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
  * préférence `prefers-color-scheme` du système n'est volontairement plus lue.
  *
  * ⚠️ Cette règle est écrite DEUX fois, et c'est inévitable : le script inline
- * du layout (`src/app/layout.tsx`, `THEME_BOOT_SCRIPT`) doit l'appliquer avant
+ * du layout (`THEME_BOOT_SCRIPT`, `src/utils/themeBootScript.ts`) doit l'appliquer avant
  * que React n'existe — il tourne dès l'analyse du document, en tête du
  * `<body>`, pour poser la classe `dark` avant le premier paint. Toute
  * modification ici doit être reportée là-bas, sinon la couleur affichée avant

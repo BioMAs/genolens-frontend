@@ -28,6 +28,7 @@ import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 
 import { ThemeProvider, useTheme } from '@/contexts/ThemeContext';
+import { THEME_BOOT_SCRIPT } from '@/utils/themeBootScript';
 
 /** Reproduit la forme du bouton de thème de la sidebar, source de l'écart. */
 function ThemedButton() {
@@ -193,19 +194,18 @@ it('ne touche pas a la classe lors de la premiere passe', () => {
 
 // ── le script inline du layout : la meme regle, avant React ────────────────
 
-describe('THEME_BOOT_SCRIPT (layout.tsx)', () => {
-  // Le script ne peut pas etre importe (un layout n'exporte que ce que Next
-  // autorise) : on lit sa source et on l'execute tel quel, pour que la regle
-  // dupliquee dans `resolveTheme` ne puisse pas deriver sans que ce test le voie.
-  const source = readFileSync('src/app/layout.tsx', 'utf8');
-  const script = /const THEME_BOOT_SCRIPT = `([\s\S]*?)`;/.exec(source)?.[1];
-
+describe('THEME_BOOT_SCRIPT (themeBootScript.ts)', () => {
+  // On execute le script tel quel, pour que la regle dupliquee dans
+  // `resolveTheme` ne puisse pas deriver sans que ce test le voie.
   function runBootScript() {
-    new Function(script as string)();
+    new Function(THEME_BOOT_SCRIPT)();
   }
 
-  it('est bien extrait de layout.tsx', () => {
-    expect(script).toBeDefined();
+  it('est bien celui que le layout rend', () => {
+    const layout = readFileSync('src/app/layout.tsx', 'utf8');
+
+    expect(layout).toContain("import { THEME_BOOT_SCRIPT } from '@/utils/themeBootScript';");
+    expect(layout).toContain('dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }}');
   });
 
   it('ne pose pas la classe quand le systeme prefere le sombre et que rien n\'est stocke', () => {

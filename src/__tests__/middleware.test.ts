@@ -311,6 +311,52 @@ describe('pages reached from an e-mailed link', () => {
   });
 });
 
+describe('the Content-Security-Policy', () => {
+  const policy = (res: NextResponse) => res.headers.get('content-security-policy');
+  // What Next reads to stamp its scripts: the request header the middleware overrides.
+  const forwarded = (res: NextResponse) =>
+    res.headers.get('x-middleware-request-content-security-policy');
+
+  it.each([
+    ['/', {}],
+    ['/dashboard', { gl_at: 't' }],
+    ['/auth/reset', {}],
+    ['/plotly-check', {}],
+  ])('goes with %s, to the browser and to Next alike', async (path, cookies) => {
+    verify.mockResolvedValue(CLAIMS);
+
+    const res = await middleware(req(path, cookies));
+
+    expect(policy(res)).toMatch(/script-src [^;]*'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'/);
+    expect(location(res)).toBeUndefined();
+    expect(forwarded(res)).toBe(policy(res));
+  });
+
+  it('draws a new nonce for every request', async () => {
+    const nonce = async () =>
+      /'nonce-([^']+)'/.exec(policy(await middleware(req('/login'))) ?? '')?.[1];
+
+    const [a, b] = [await nonce(), await nonce()];
+
+    expect(a).toBeTruthy();
+    expect(a).not.toBe(b);
+  });
+
+  it('keeps the e-mailed link pages\' own headers', async () => {
+    const res = await middleware(req('/auth/reset?token=abc'));
+
+    expect(policy(res)).toContain("frame-ancestors 'none'");
+    expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+  });
+
+  it('is on redirects too, where it is harmless', async () => {
+    const res = await middleware(req('/dashboard'));
+
+    expect(location(res)).toBe('/?next=%2Fdashboard');
+    expect(policy(res)).toContain("default-src 'self'");
+  });
+});
+
 describe('the suspended guard', () => {
   it('keeps sending a non-active account to /suspended', async () => {
     verify.mockResolvedValue(CLAIMS);

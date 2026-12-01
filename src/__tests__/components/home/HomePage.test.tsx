@@ -9,6 +9,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { AxiosRequestConfig } from 'axios';
 import HomePage from '@/components/home/HomePage';
 import { LAST_READING_KEY } from '@/components/reading/lastReading';
 import { NEAR_VIEWPORT_MARGIN } from '@/components/study/useNearViewport';
@@ -112,7 +113,7 @@ beforeEach(() => {
   requests = [];
   listFails = false;
 
-  mockApi.get.mockImplementation(async (url: string, config?: { params?: Record<string, unknown> }) => {
+  mockApi.get.mockImplementation(async (url: string, config?: AxiosRequestConfig) => {
     requests.push({ url, params: config?.params });
     if (url === '/projects/') {
       if (listFails) throw new Error('boom');
@@ -523,7 +524,7 @@ describe('HomePage — searching the studies (the projects list’s filter)', ()
     renderHome();
     await studiesTable();
     const previous = mockApi.get.getMockImplementation();
-    mockApi.get.mockImplementation(async (url: string, config?: { params?: Record<string, unknown> }) => {
+    mockApi.get.mockImplementation(async (url: string, config?: AxiosRequestConfig) => {
       if (url === '/projects/' && config?.params?.search) throw new Error('boom');
       return previous!(url, config);
     });

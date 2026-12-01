@@ -10,6 +10,7 @@ import {
 } from '@/utils/auth/constants';
 import { verifyAccessToken } from '@/utils/auth/jwt';
 import { isPublicPath, loginPath, reauthLoginPath, refreshPath, safeNext } from '@/utils/auth/paths';
+import { CSP_HEADER, contentSecurityPolicy, createNonce } from '@/utils/csp';
 
 /**
  * Pages opened from an e-mailed link: the token rides in the URL (in the
@@ -35,8 +36,10 @@ const LINK_TOKEN_PAGES = new Set(['/auth/reset', '/auth/invite', '/auth/verify-e
  *
  * Wherever a renewal is due, one that has just succeeded (`gl_renewed`) and
  * still left no verifiable token is not repeated: see `renewOrSignIn`.
+ *
+ * `serve` lets the page through, carrying the Content-Security-Policy to Next.
  */
-export async function middleware(request: NextRequest): Promise<NextResponse> {
+async function guard(request: NextRequest, serve: () => NextResponse): Promise<NextResponse> {
   const { pathname, search, searchParams } = request.nextUrl;
   const redirect = (to: string) => NextResponse.redirect(new URL(to, request.url));
 
@@ -73,7 +76,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
 
   // 2.
   if (LINK_TOKEN_PAGES.has(pathname)) {
-    const response = NextResponse.next();
+    const response = serve();
     response.headers.set('Referrer-Policy', 'no-referrer');
     response.headers.set('Cache-Control', 'no-store');
     return response;
@@ -96,7 +99,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
         // app's server normally expired the cookies by then (/auth/local-signout);
         // when it could not either, they are still in place: the visitor asked to
         // leave, so the sign-in form is shown rather than the dashboard.
-        if (!rawNext) return NextResponse.next();
+        if (!rawNext) return serve();
 
         // `reauth=1` came back from /auth/refresh, so whoever sent the visitor
         // there could not verify the token this app accepts. An absolute `next`
@@ -118,17 +121,33 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     // this check `/` and `/auth/refresh` would send the visitor back and forth.
     if (hasSessionHint && searchParams.get('reauth') !== '1') return renewOrSignIn(next);
 
-    return NextResponse.next();
+    return serve();
   }
 
   // 5.
-  if (isPublicPath(pathname)) return NextResponse.next();
+  if (isPublicPath(pathname)) return serve();
 
   // 6.
-  if (claims) return NextResponse.next();
+  if (claims) return serve();
 
   const target = pathname + search;
   return hasSessionHint ? renewOrSignIn(target) : redirect(loginPath(target));
+}
+
+/**
+ * Every response carries the Content-Security-Policy, with a nonce of its own.
+ * Next reads the policy from the request to stamp the nonce on its scripts;
+ * the browser reads it from the response. Pages are rendered per request (the
+ * root layout reads the session), so no cached page holds a stale nonce.
+ */
+export async function middleware(request: NextRequest): Promise<NextResponse> {
+  const policy = await contentSecurityPolicy(createNonce());
+  const headers = new Headers(request.headers);
+  headers.set(CSP_HEADER, policy);
+
+  const response = await guard(request, () => NextResponse.next({ request: { headers } }));
+  response.headers.set(CSP_HEADER, policy);
+  return response;
 }
 
 export const config = {
