@@ -8,6 +8,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ThemeProvider } from '@/contexts/ThemeContext';
 import StudyPanels from '@/components/study/StudyPanels';
 import type { ComparisonSummary } from '@/hooks/useProjectData';
 import type { ModuleAccess } from '@/hooks/useModuleAccess';
@@ -75,6 +76,8 @@ jest.mock('@/components/CustomGeneSetManager', () => ({
   default: mockStub('custom-gene-sets'),
 }));
 jest.mock('@/components/DEGPatternsView', () => ({ __esModule: true, default: mockStub('deg-patterns') }));
+// The Plotly canvas of the sample correlation: its numbers are tested in sampleCorrelation.test.
+jest.mock('next/dynamic', () => () => () => null);
 
 const propsOf = (testId: string) =>
   JSON.parse(screen.getByTestId(testId).getAttribute('data-props') ?? '{}');
@@ -265,7 +268,10 @@ function renderPanels() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <StudyPanels projectId="p1" />
+      {/* The chart hooks of the sample correlation read the theme, as the app's root provides it. */}
+      <ThemeProvider>
+        <StudyPanels projectId="p1" />
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }
@@ -809,8 +815,72 @@ describe('StudyPanels — results of a deleted analysis (R83)', () => {
   });
 });
 
+describe('StudyPanels — sample correlation', () => {
+  it('offers the correlation of an analysis with a ready VST, and reads nothing until asked', async () => {
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+
+    expect(within(block).getByText('Sample correlation')).toBeInTheDocument();
+    expect(
+      within(block).getByText(
+        'Spearman correlation between samples over the 14,000 genes of the normalized (VST) matrix.'
+      )
+    ).toBeInTheDocument();
+    expect(within(block).getByRole('button', { name: 'Compute sample correlation' })).toBeInTheDocument();
+    expect(mockApi.post).not.toHaveBeenCalledWith('/datasets/vst-1/query', expect.anything());
+  });
+
+  it('reads the VST once asked', async () => {
+    sheetRows['vst-1'] = [
+      { gene_id: 'G1', s1: 1, s2: 2, s3: 9 },
+      { gene_id: 'G2', s1: 2, s2: 1, s3: 8 },
+      { gene_id: 'G3', s1: 3, s2: 3, s3: 7 },
+    ];
+    const user = userEvent.setup();
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    await user.click(within(block).getByRole('button', { name: 'Compute sample correlation' }));
+
+    expect(
+      await within(block).findByText(/^Spearman correlation between the 3 samples over 3 genes/)
+    ).toBeInTheDocument();
+    expect(mockApi.post).toHaveBeenCalledWith('/datasets/vst-1/query', { limit: 100_000 });
+  });
+
+  it('does not bring a VST too large for the browser, and says why', async () => {
+    datasets = DATASETS.map((d) =>
+      d.id === 'vst-1'
+        ? {
+            ...d,
+            dataset_metadata: {
+              ...d.dataset_metadata,
+              qc_report: { ...QC_REPORT, genes_after_filter: 25000, samples_passed: 60 },
+            },
+          }
+        : d
+    );
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    expect(
+      within(block).getByText('Too large to compute here: 25,000 genes over 60 samples.')
+    ).toBeInTheDocument();
+    expect(within(block).queryByRole('button', { name: 'Compute sample correlation' })).toBeNull();
+  });
+
+  it('is not shown for an analysis whose VST is not ready', async () => {
+    datasets = DATASETS.map((d) => (d.id === 'vst-1' ? { ...d, status: DatasetStatus.PROCESSING } : d));
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    expect(within(block).queryByText('Sample correlation')).not.toBeInTheDocument();
+  });
+});
+
 describe('StudyPanels — DEG patterns (R69)', () => {
-  it('opens DEG patterns for a ready analysis, with the inputs of the analysis page', async () => {
+  it('opens DEG patterns for a ready analysis, on its VST, with the inputs of the analysis page', async () => {
     const user = userEvent.setup();
     renderPanels();
     const panel = await open('Method and quality');
@@ -829,10 +899,32 @@ describe('StudyPanels — DEG patterns (R69)', () => {
     );
     expect(within(dialog).getByTestId('deg-patterns')).toBeInTheDocument();
     expect(propsOf('deg-patterns')).toMatchObject({
-      matrixDatasetId: 'matrix-1',
+      matrixDatasetId: 'vst-1',
       degSources: [{ dataset_id: 'deg-1', comparison_name: 'KO_vs_WT' }],
       label: 'First run',
     });
+  });
+
+  it('runs DEG patterns on the expression matrix while the VST is not ready', async () => {
+    datasets = DATASETS.map((d) => (d.id === 'vst-1' ? { ...d, status: DatasetStatus.PROCESSING } : d));
+    const user = userEvent.setup();
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    await user.click(await within(block).findByRole('button', { name: 'DEG patterns' }));
+
+    await waitFor(() => expect(propsOf('deg-patterns').matrixDatasetId).toBe('matrix-1'));
+  });
+
+  it('runs DEG patterns on the VST of an analysis that names no expression matrix', async () => {
+    analysisOverrides = { matrix_dataset_id: null };
+    const user = userEvent.setup();
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    await user.click(await within(block).findByRole('button', { name: 'DEG patterns' }));
+
+    await waitFor(() => expect(propsOf('deg-patterns').matrixDatasetId).toBe('vst-1'));
   });
 
   it('gives DEG patterns the condition column of the analysis', async () => {
@@ -916,8 +1008,9 @@ describe('StudyPanels — DEG patterns (R69)', () => {
     expect(mockApi.post).not.toHaveBeenCalledWith('/datasets/samples-1/query', expect.anything());
   });
 
-  it('is not offered to an analysis without an expression matrix', async () => {
-    analysisOverrides = { matrix_dataset_id: null };
+  it('is not offered to an analysis with neither an expression matrix nor a VST', async () => {
+    analysisOverrides = { matrix_dataset_id: null, intermediate_dataset_ids: {} };
+    datasets = DATASETS.filter((d) => d.id !== 'vst-1');
     renderPanels();
     const panel = await open('Method and quality');
     await panel.findByRole('button', { name: 'Reprocess DEG, DEG KO vs WT' });

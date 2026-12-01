@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Download } from 'lucide-react';
 import { buttonClasses } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -19,6 +19,7 @@ import VolcanoPanel from '@/components/comparison/explorer/VolcanoPanel';
 import SelectionCard from '@/components/comparison/explorer/SelectionCard';
 import ThresholdControl from '@/components/comparison/explorer/ThresholdControl';
 import HeatmapSection from '@/components/comparison/explorer/HeatmapSection';
+import { degHeatmapPlan } from '@/components/heatmap/degHeatmapPlan';
 import NoMatrix from '@/components/comparison/NoMatrix';
 import DEGTable from '@/components/DEGTable';
 import ExportMenu from '@/components/ExportMenu';
@@ -43,12 +44,16 @@ import type { FocusKind } from './readingRoutes';
  * pas la lecture tant que la comparaison n'est pas résolue. `sampleConditionMap` est
  * `samples.conditionMap`, passée à part parce que c'est sous ce nom que les modules la reçoivent.
  * Le retraitement DEG n'y est plus : il vit dans le volet « Method and quality » de l'étude.
+ *
+ * L'analyse, son contrat (`contrast`) et les jeux de l'étude ne servent qu'à la heatmap, qui y lit
+ * la VST de l'analyse et ses seuils (`degHeatmapPlan`). Absents, elle garde son ancienne règle.
  */
 export interface FocusContext
   extends Pick<
-    ComparisonContext,
-    'enrichmentDataset' | 'matrixDataset' | 'actualComparisonName' | 'samples' | 'geneMap'
-  > {
+      ComparisonContext,
+      'enrichmentDataset' | 'matrixDataset' | 'actualComparisonName' | 'samples' | 'geneMap'
+    >,
+    Partial<Pick<ComparisonContext, 'analysis' | 'analysisPending' | 'contrast' | 'datasets'>> {
   projectId: string;
   project: Project;
   degDataset: Dataset;
@@ -186,6 +191,52 @@ function SignatureView({ context, matrixDataset }: { context: FocusContext; matr
   );
 }
 
+const EMPTY_DATASETS: Dataset[] = [];
+
+/**
+ * La heatmap des DEG : sur la VST de l'analyse, comme le pipeline SciLicium, quand elle en a une
+ * (`degHeatmapPlan`), sinon sur la matrice qu'elle a toujours lue. Tant que l'analyse n'est pas
+ * arrivée, ni l'une ni l'autre : la matrice de repli serait demandée, puis remplacée.
+ *
+ * Le plan est mémorisé : ses listes d'échantillons sont des dépendances de la requête de la
+ * heatmap, et un nouveau tableau à chaque rendu la relancerait.
+ */
+function HeatmapView({ context }: { context: FocusContext }) {
+  const { degDataset, analysis, analysisPending, contrast, samples, matrixDataset } = context;
+  const datasets = context.datasets ?? EMPTY_DATASETS;
+  const plan = useMemo(
+    () =>
+      degHeatmapPlan({
+        degDataset,
+        analysis,
+        datasets,
+        contrast,
+        samples,
+        fallbackMatrix: matrixDataset,
+      }),
+    [degDataset, analysis, datasets, contrast, samples, matrixDataset]
+  );
+
+  if (analysisPending) {
+    return (
+      <div role="status" className="p-8 text-center text-body-sm text-muted">
+        Loading…
+      </div>
+    );
+  }
+  if (!plan) return <NoMatrix purpose="Clustering" />;
+  return (
+    <HeatmapSection
+      degDataset={degDataset}
+      matrixDataset={plan.matrix}
+      comparisonName={context.actualComparisonName}
+      sampleIds={plan.sampleIds}
+      sampleConditionMap={plan.sampleConditionMap}
+      topDegs={plan.selection}
+    />
+  );
+}
+
 /**
  * Une vue → un composant existant, monté avec les propriétés que `ComparisonDetail` lui donnait.
  * Aucune logique de module n'est recopiée ici : la table ne fait que choisir et câbler.
@@ -220,18 +271,7 @@ export const FOCUS_VIEWS: Record<FocusKind, FocusView> = {
     render: (context) => <TableView context={context} />,
   },
   heatmap: {
-    render: (context) =>
-      context.matrixDataset ? (
-        <HeatmapSection
-          degDataset={context.degDataset}
-          matrixDataset={context.matrixDataset}
-          comparisonName={context.actualComparisonName}
-          sampleIds={sampleIdsOf(context)}
-          sampleConditionMap={conditionsOf(context)}
-        />
-      ) : (
-        <NoMatrix purpose="Clustering" />
-      ),
+    render: (context) => <HeatmapView context={context} />,
   },
   methods: {
     render: (context) => <MethodsView context={context} />,

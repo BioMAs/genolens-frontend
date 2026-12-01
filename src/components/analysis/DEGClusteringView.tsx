@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Dataset } from '@/types';
 import { ClusteringParams } from '@/components/heatmap/types';
 import { useHeatmapData, type HeatmapGeneRow } from '@/components/heatmap/useHeatmapData';
+import { MATRIX_SELECTION, type HeatmapGeneSelection } from '@/components/heatmap/degHeatmapPlan';
 import { Loader2, Download } from 'lucide-react';
 import ColorblindToggle from '@/components/ui/ColorblindToggle';
 import { useChartTheme, useChartPalette, useChartScales } from '@/utils/chartTheme';
@@ -23,6 +24,12 @@ interface DEGClusteringViewProps {
   sampleConditionMap?: Record<string, string>;
   /** Plot these genes instead of the top DEGs — the current selection, say. */
   genesOverride?: HeatmapGeneRow[];
+  /**
+   * Which DEGs to draw and how to cluster them (`degHeatmapPlan`): every DEG at the fixed
+   * thresholds by default. A selection (`genesOverride`) is drawn whole, UP and DOWN apart, as it
+   * always was: its genes are the reader's, not a top to cut.
+   */
+  topDegs?: HeatmapGeneSelection;
 }
 
 type DisplayMode = 'expression' | 'log2fc';
@@ -43,6 +50,7 @@ export default function DEGClusteringView({
   comparisonName,
   sampleConditionMap,
   genesOverride,
+  topDegs = MATRIX_SELECTION,
 }: DEGClusteringViewProps) {
   const chartTheme = useChartTheme();
   const palette = useChartPalette();
@@ -54,12 +62,21 @@ export default function DEGClusteringView({
   // (happens when no metadata dataset is uploaded for the study).
   const hasSampleFilter = sampleIds && sampleIds.length > 0;
 
+  const isTop = !genesOverride;
+  const topN = isTop ? topDegs.topN : 0;
+  const params = useMemo<ClusteringParams>(
+    () => ({ ...DEG_CLUSTERING_PARAMS, top_n_genes: topN }),
+    [topN]
+  );
+
   const { loading, error, plotData, geneMetadata, isPreview } = useHeatmapData({
     degDataset,
     matrixDataset,
     sampleIds,
     comparisonName,
-    params: DEG_CLUSTERING_PARAMS,
+    params,
+    thresholds: topDegs.thresholds,
+    clusterTogether: isTop && topDegs.clusterTogether,
     genesOverride,
   });
 
@@ -182,9 +199,11 @@ export default function DEGClusteringView({
 
   // Multi-line title matching the reference figure style
   const dataLabel =
-    displayMode === 'expression'
-      ? 'scaled(z-score normalized expression)'
-      : 'log2FC';
+    displayMode === 'log2fc'
+      ? 'log2FC'
+      : topDegs.source === 'vst'
+        ? 'VST, row z-score'
+        : 'scaled(z-score normalized expression)';
   const titleText = [
     `<b>${comparisonName}</b>`,
     `n° samples: ${nSamples}`,
@@ -421,6 +440,15 @@ export default function DEGClusteringView({
           Comparison: <strong className="text-primary">{comparisonName}</strong> — {nSamples} samples, {nDEGs} DEGs
         </span>
       </div>
+      {isTop && topDegs.topN > 0 && (
+        <p className="text-caption text-muted">
+          {`The ${topDegs.topN} DEGs with the smallest adjusted p-value (padj ≤ ${topDegs.thresholds.padj}, |log2FC| ≥ ${topDegs.thresholds.logfc})${
+            topDegs.source === 'vst' ? ", on the analysis' VST matrix" : ''
+          }, z-scored per gene${
+            topDegs.clusterTogether ? ' and clustered together (Ward, euclidean distance)' : ''
+          }.`}
+        </p>
+      )}
     </div>
   );
 }

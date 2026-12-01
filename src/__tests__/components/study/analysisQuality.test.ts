@@ -2,7 +2,7 @@
  * What a multi-factor analysis leaves behind that the study pages read: the cell of each sample,
  * recorded by the backend on the VST matrix of the analysis.
  */
-import { sampleCellsOf } from '@/components/study/analysisQuality';
+import { patternsMatrixOf, sampleCellsOf } from '@/components/study/analysisQuality';
 import { DatasetStatus, DatasetType, type Dataset, type SelfServiceAnalysis } from '@/types';
 
 const CELLS = { s1: 'ctrl · T0', s2: 'expo · T0' };
@@ -62,5 +62,31 @@ describe('sampleCellsOf', () => {
     expect(sampleCellsOf(analysis(), [vst('vst-1', { sample_cells: {} })])).toBeNull();
     expect(sampleCellsOf(analysis(), [vst('vst-1', { sample_cells: ['s1'] })])).toBeNull();
     expect(sampleCellsOf(analysis(), [vst('vst-1', { sample_cells: { s1: 3 } })])).toBeNull();
+  });
+});
+
+describe('patternsMatrixOf', () => {
+  const counts = { ...vst('counts', {}), name: 'counts.tsv' };
+  const withMatrix = (overrides: Partial<SelfServiceAnalysis> = {}) =>
+    analysis({ matrix_dataset_id: 'counts', ...overrides });
+
+  it('runs DEG patterns on the VST of the analysis, not on its raw counts', () => {
+    const datasets = [counts, vst('vst-1', { source: 'vst', analysis_id: 'a1' })];
+    expect(patternsMatrixOf(withMatrix(), datasets)?.id).toBe('vst-1');
+  });
+
+  it('falls back to the expression matrix while the VST is not ready', () => {
+    const processing = { ...vst('vst-1', { source: 'vst' }), status: DatasetStatus.PROCESSING };
+    expect(patternsMatrixOf(withMatrix(), [counts, processing])?.id).toBe('counts');
+  });
+
+  it('falls back to the expression matrix of an analysis that left no VST', () => {
+    expect(patternsMatrixOf(withMatrix({ intermediate_dataset_ids: {} }), [counts])?.id).toBe('counts');
+  });
+
+  it('is undefined with neither', () => {
+    expect(
+      patternsMatrixOf(analysis({ matrix_dataset_id: null, intermediate_dataset_ids: {} }), [])
+    ).toBeUndefined();
   });
 });

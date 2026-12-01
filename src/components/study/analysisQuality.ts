@@ -10,7 +10,7 @@
 import type { QCReport } from '@/components/analyses/PreprocessingResults';
 import type { DegSource } from '@/hooks/useDegPatterns';
 import type { ComparisonSummary } from '@/hooks/useProjectData';
-import { DatasetType, type Dataset, type SelfServiceAnalysis } from '@/types';
+import { DatasetStatus, DatasetType, type Dataset, type SelfServiceAnalysis } from '@/types';
 
 export function isQCReport(value: unknown): value is QCReport {
   if (!value || typeof value !== 'object') return false;
@@ -98,6 +98,24 @@ export function matrixDatasetOf(
 ): Dataset | undefined {
   const id = analysis.matrix_dataset_id;
   return id ? datasets.find((d) => d.id === id) : undefined;
+}
+
+/**
+ * La matrice de « DEG patterns » : la VST de l'analyse, prête, sinon sa matrice d'expression.
+ *
+ * Le serveur centre et réduit chaque gène sans passer au log ni normaliser par la taille des
+ * banques : sur des comptes bruts, un échantillon plus profond pèse sur tous les profils. La VST
+ * est déjà sur une échelle log normalisée, celle que le pipeline SciLicium regroupe. La matrice
+ * d'expression reste le repli d'une analyse qui n'a pas laissé de VST, ou dont la VST n'est pas
+ * encore lisible.
+ */
+export function patternsMatrixOf(
+  analysis: SelfServiceAnalysis,
+  datasets: Dataset[]
+): Dataset | undefined {
+  const vst = vstDatasetOf(analysis, datasets);
+  if (vst && vst.status === DatasetStatus.READY) return vst;
+  return matrixDatasetOf(analysis, datasets);
 }
 
 /**

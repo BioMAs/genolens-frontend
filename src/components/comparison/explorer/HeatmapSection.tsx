@@ -22,6 +22,7 @@ import { Dataset } from '@/types';
 import { useSelection, useThresholds } from '@/contexts/ComparisonSelectionContext';
 import { useVolcanoPoints } from '@/hooks/useVisualizations';
 import type { HeatmapGeneRow } from '@/components/heatmap/useHeatmapData';
+import type { HeatmapGeneSelection } from '@/components/heatmap/degHeatmapPlan';
 import { isSignificant } from '@/utils/volcano';
 import { normalizeGeneKey } from '@/utils/geneKeys';
 import DEGClusteringView from '@/components/analysis/DEGClusteringView';
@@ -34,6 +35,8 @@ interface Props {
   comparisonName: string;
   sampleIds?: string[];
   sampleConditionMap?: Record<string, string>;
+  /** Which DEGs "Top DEGs" draws, and how (`degHeatmapPlan`); every DEG at 0.05 / 1 by default. */
+  topDegs?: HeatmapGeneSelection;
 }
 
 export default function HeatmapSection({
@@ -42,6 +45,7 @@ export default function HeatmapSection({
   comparisonName,
   sampleIds,
   sampleConditionMap,
+  topDegs,
 }: Props) {
   const selection = useSelection();
   const thresholds = useThresholds();
@@ -125,7 +129,11 @@ export default function HeatmapSection({
                       disabled ? 'Select genes in the volcano or the table first' : undefined
                     }
                   >
-                    {value === 'top' ? 'Top DEGs' : 'Current selection'}
+                    {value === 'selection'
+                      ? 'Current selection'
+                      : topDegs && topDegs.topN > 0
+                        ? `Top ${topDegs.topN} DEGs`
+                        : 'Top DEGs'}
                   </button>
                 );
               })}
@@ -164,6 +172,7 @@ export default function HeatmapSection({
             comparisonName={comparisonName}
             sampleConditionMap={sampleConditionMap}
             genesOverride={useSelectionMode ? selectedRows : undefined}
+            topDegs={topDegs}
           />
         </div>
       ) : null}

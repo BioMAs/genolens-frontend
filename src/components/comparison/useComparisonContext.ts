@@ -64,6 +64,11 @@ export interface ComparisonContext {
    * gives the order the factors of a multi-factor contrast are read in.
    */
   analysis: SelfServiceAnalysis | undefined;
+  /**
+   * The DEG dataset names an analysis whose record is still on its way: what is read from it (its
+   * VST, its thresholds) is not known yet, rather than missing.
+   */
+  analysisPending: boolean;
   enrichmentDataset: Dataset | undefined;
   matrixDataset: Dataset | undefined;
   samples: ComparisonSamples;
@@ -207,9 +212,10 @@ export function useComparisonContext({
   const analysisQuery = useAnalysis(degAnalysisId ?? '', !!degAnalysisId, {
     retry: (failureCount, error) => !isNotFound(error) && failureCount < 1,
   });
+  const analysisPending = !!degAnalysisId && analysisQuery.isPending;
   const samplesQuery = useComparisonSamples(datasets, comparisonName, contrast, {
     analysis: analysisQuery.data,
-    pending: !!degAnalysisId && analysisQuery.isPending,
+    pending: analysisPending,
   });
   const geneMapQuery = useMatrixGeneMap(matrixDataset);
 
@@ -221,6 +227,7 @@ export function useComparisonContext({
     degDataset,
     contrast,
     analysis: analysisQuery.data,
+    analysisPending,
     enrichmentDataset,
     matrixDataset,
     samples: samplesQuery.data,
