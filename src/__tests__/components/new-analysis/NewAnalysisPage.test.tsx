@@ -8,6 +8,11 @@
  * comparées, champ par champ, à celles que l'ancien assistant (`StepUploadFiles`, `StepLaunch`,
  * retiré depuis) envoyait pour les mêmes entrées, relevées avant son retrait : la page change la
  * mise en page, pas ce qui part au serveur.
+ *
+ * Le troisième mode des comparaisons, « Several factors », est en bas : la requête ne porte que
+ * les données du mode actif, et sans le module scientifique le mode est verrouillé. Le module est
+ * simulé (`useModuleAccess`), ainsi que la vérification du serveur (`useDesignCheck`), que
+ * `design/DesignBuilder.test.tsx` couvre.
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -18,7 +23,15 @@ import {
   DEFAULT_ENRICHMENT,
 } from '@/components/new-analysis/methodDefaults';
 import api from '@/utils/api';
-import { DatasetStatus, DatasetType, type Dataset, type Project } from '@/types';
+import {
+  DatasetStatus,
+  DatasetType,
+  type Dataset,
+  type DesignCheck,
+  type DesignSpec,
+  type Project,
+} from '@/types';
+import type { ComparisonsMode } from '@/components/new-analysis/ComparisonsInput';
 
 const mockPush = jest.fn();
 jest.mock('next/navigation', () => ({
@@ -36,6 +49,31 @@ jest.mock('@/components/QCDashboard', () => ({
   __esModule: true,
   default: () => <div data-testid="qc-dashboard" />,
 }));
+
+// Le module scientifique : accordé par défaut, retiré par les tests du verrou.
+jest.mock('@/hooks/useModuleAccess', () => ({ useModuleAccess: jest.fn() }));
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { useModuleAccess } = require('@/hooks/useModuleAccess') as { useModuleAccess: jest.Mock };
+
+// La lecture du plan par le serveur : toujours « ok », avec les niveaux de la feuille.
+jest.mock('@/hooks/useDesignCheck', () => ({ useDesignCheck: jest.fn() }));
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { useDesignCheck } = require('@/hooks/useDesignCheck') as { useDesignCheck: jest.Mock };
+
+// Les comparaisons peuvent être remplacées par un témoin : il rapporte au gré du test, y compris ce
+// qu'un vrai ComparisonsInput ne ferait pas (un plan signalé après avoir quitté le mode).
+type ComparisonsProps = React.ComponentProps<typeof import('@/components/new-analysis/ComparisonsInput').default>;
+let mockComparisonsStub: ((props: ComparisonsProps) => React.ReactElement) | null = null;
+jest.mock('@/components/new-analysis/ComparisonsInput', () => {
+  const actual = jest.requireActual('@/components/new-analysis/ComparisonsInput');
+  const react = jest.requireActual('react');
+  return {
+    __esModule: true,
+    ...actual,
+    default: (props: ComparisonsProps) =>
+      mockComparisonsStub ? mockComparisonsStub(props) : react.createElement(actual.default, props),
+  };
+});
 
 // ── Le petit serveur ─────────────────────────────────────────────────────────
 
@@ -152,9 +190,52 @@ function routeApi() {
   });
 }
 
+const SHEET_COLUMNS: DesignCheck['columns'] = [
+  { column: 'condition', levels: ['KO', 'WT'], n_missing: 0, numeric: false },
+  { column: 'batch', levels: ['b1', 'b2'], n_missing: 0, numeric: false },
+];
+
+/** Ce que le serveur répondrait au plan : valide, avec les niveaux de la feuille. */
+function designCheckOf(spec: DesignSpec): DesignCheck {
+  return {
+    sample_id_column: 'sample_id',
+    columns: SHEET_COLUMNS,
+    cells: [],
+    formula: '~ batch + condition',
+    adjusted_for: spec.factors.filter((f) => f.role !== 'studied').map((f) => f.column),
+    n_samples: 4,
+    residual_df: 2,
+    excluded_samples: [],
+    contrasts: spec.contrasts.map((c) => ({
+      name: c.name,
+      label: c.name,
+      estimable: true,
+      n_test: 2,
+      n_ref: 2,
+    })),
+    problems: [],
+    ok: true,
+  };
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   window.localStorage.clear();
+  mockComparisonsStub = null;
+  useModuleAccess.mockReturnValue({
+    skin: false,
+    targets: false,
+    science: true,
+    report: false,
+    ai: false,
+    loaded: true,
+  });
+  useDesignCheck.mockImplementation(({ spec }: { spec: DesignSpec }) => ({
+    check: designCheckOf(spec),
+    isChecking: false,
+    error: null,
+    refetch: jest.fn(),
+  }));
   projects = [projectOf('p1', 'Skin Study'), projectOf('p2', 'Liver Study')];
   geoSearch = GEO_SEARCH;
   datasets = [];
@@ -510,7 +591,7 @@ describe('NewAnalysisPage — upload requests (R91)', () => {
     await waitFor(() => expect(block('Comparisons')).toBeEnabled());
     mockApi.post.mockClear();
     fireEvent.click(
-      within(block('Comparisons')).getByRole('button', { name: 'Upload a contrast file instead' })
+      within(block('Comparisons')).getByRole('button', { name: 'Upload a file' })
     );
     chooseFile(block('Comparisons'), 'contrasts.tsv', contrast);
     await waitFor(() => expect(postsTo('/datasets/upload')).toHaveLength(1));
@@ -740,5 +821,298 @@ describe('NewAnalysisPage — launch refusals of any shape (R99)', () => {
     expect(await screen.findByText(text)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start the analysis' })).toBeEnabled();
     expect(mockPush).not.toHaveBeenCalled();
+  });
+});
+
+// ── Les comparaisons à plusieurs facteurs ─────────────────────────────────────
+
+/** Les comptes et la feuille sont reçus ; le bloc des comparaisons est ouvert. */
+async function sendFiles() {
+  chooseFile(block('Your counts'), 'counts.tsv');
+  await waitFor(() => expect(block('Samples and groups')).toBeEnabled());
+  chooseFile(block('Samples and groups'), 'samples.tsv', 'sample_id\tcondition\nS1\tKO\n');
+  await waitFor(() => expect(block('Comparisons')).toBeEnabled());
+}
+
+const comparisonsMode = (name: string) =>
+  within(block('Comparisons')).getByRole('button', { name });
+
+/** Plusieurs facteurs : `condition` étudiée, `batch` corrigée, un contraste (WT vs KO). */
+async function buildDesign() {
+  fireEvent.click(comparisonsMode('Several factors'));
+  const comparisons = block('Comparisons');
+  fireEvent.change(await within(comparisons).findByLabelText('Role of condition'), {
+    target: { value: 'studied' },
+  });
+  fireEvent.change(within(comparisons).getByLabelText('Role of batch'), {
+    target: { value: 'covariate' },
+  });
+  fireEvent.click(within(comparisons).getByRole('button', { name: 'Add these contrasts' }));
+}
+
+const nameAndStart = (analysisName = 'Design run') => {
+  fireEvent.change(screen.getByLabelText('Analysis name'), { target: { value: analysisName } });
+  fireEvent.click(screen.getByRole('button', { name: 'Start the analysis' }));
+};
+
+/** Le corps de la requête de lancement. */
+const launched = () =>
+  postsTo('/analyses')[0][1] as {
+    comparisons_dataset_id?: string;
+    params: { design_spec?: DesignSpec; condition_column?: string | null; design?: string };
+  };
+
+describe('NewAnalysisPage — comparing several factors', () => {
+  it('can start with a design and no contrast file', async () => {
+    renderPage('p1');
+    await sendFiles();
+    await buildDesign();
+    nameAndStart();
+
+    await waitFor(() => expect(postsTo('/analyses')).toHaveLength(1));
+    const body = launched();
+    expect(body.params.design_spec).toMatchObject({
+      version: 1,
+      factors: [
+        { column: 'condition', role: 'studied', reference: 'KO' },
+        { column: 'batch', role: 'covariate' },
+      ],
+      contrasts: [{ kind: 'pairwise', test: { condition: 'WT' }, reference: { condition: 'KO' } }],
+    });
+    expect('comparisons_dataset_id' in body).toBe(false);
+    expect('condition_column' in body.params).toBe(false);
+    // No contrast file was ever made: the only uploads are the counts and the sheet.
+    expect(postsTo('/datasets/upload')).toHaveLength(2);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/projects/p1'));
+  });
+
+  it('asks for a design, not for a contrast file, and points at the comparisons', async () => {
+    renderPage('p1');
+    await sendFiles();
+    fireEvent.click(comparisonsMode('Several factors'));
+    nameAndStart();
+
+    expect(
+      await within(block('Comparisons')).findByText(
+        'Set up a valid design with at least one contrast first',
+      ),
+    ).toBeInTheDocument();
+    expect(postsTo('/analyses')).toHaveLength(0);
+  });
+
+  it('is locked without the scientific module: no builder, no check, nothing to start with', async () => {
+    useModuleAccess.mockReturnValue({
+      skin: false,
+      targets: false,
+      science: false,
+      report: false,
+      ai: false,
+      loaded: true,
+    });
+    renderPage('p1');
+    await sendFiles();
+    fireEvent.click(comparisonsMode('Several factors'));
+
+    expect(
+      within(block('Comparisons')).getByRole('heading', { name: 'Multi-factor designs' }),
+    ).toBeInTheDocument();
+    expect(useDesignCheck).not.toHaveBeenCalled();
+
+    nameAndStart();
+    expect(
+      await within(block('Comparisons')).findByText('Multi-factor designs need the scientific module'),
+    ).toBeInTheDocument();
+    expect(postsTo('/analyses')).toHaveLength(0);
+  });
+
+  it('leaves the single-factor modes open without the module', async () => {
+    useModuleAccess.mockReturnValue({
+      skin: false,
+      targets: false,
+      science: false,
+      report: false,
+      ai: false,
+      loaded: true,
+    });
+    renderPage('p1');
+    await fillPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Start the analysis' }));
+
+    await waitFor(() => expect(postsTo('/analyses')).toHaveLength(1));
+    expect(launched().comparisons_dataset_id).toBe('contrast-ds');
+  });
+
+  it('sends only the design after a design is built over built comparisons', async () => {
+    renderPage('p1');
+    await fillPage();
+    // The default builder already produced a contrast file; the user changes their mind.
+    await buildDesign();
+    nameAndStart('Design run');
+
+    await waitFor(() => expect(postsTo('/analyses')).toHaveLength(1));
+    const body = launched();
+    expect(body.params.design_spec).toBeDefined();
+    expect('comparisons_dataset_id' in body).toBe(false);
+    expect('condition_column' in body.params).toBe(false);
+  });
+
+  it('sends only the comparisons after a design is built, then the mode is switched back', async () => {
+    renderPage('p1');
+    await sendFiles();
+    await buildDesign();
+
+    fireEvent.click(comparisonsMode('Build'));
+    await buildComparisons(block('Comparisons'));
+    await within(block('Comparisons')).findByText('Contrast File');
+    nameAndStart('KO vs WT');
+
+    await waitFor(() => expect(postsTo('/analyses')).toHaveLength(1));
+    const body = launched();
+    expect(body.comparisons_dataset_id).toBe('contrast-ds');
+    expect(body.params.condition_column).toBe('condition');
+    expect('design_spec' in body.params).toBe(false);
+  });
+
+  it('does not launch the design that was left behind', async () => {
+    renderPage('p1');
+    await sendFiles();
+    await buildDesign();
+    fireEvent.click(comparisonsMode('Build'));
+    nameAndStart();
+
+    expect(
+      await within(block('Comparisons')).findByText('Choose the comparisons first'),
+    ).toBeInTheDocument();
+    expect(postsTo('/analyses')).toHaveLength(0);
+  });
+
+  it('forgets built comparisons when the user moves to another mode', async () => {
+    renderPage('p1');
+    await fillPage();
+    fireEvent.click(comparisonsMode('Several factors'));
+    fireEvent.click(comparisonsMode('Build'));
+    fireEvent.click(screen.getByRole('button', { name: 'Start the analysis' }));
+
+    expect(
+      await within(block('Comparisons')).findByText('Choose the comparisons first'),
+    ).toBeInTheDocument();
+    expect(postsTo('/analyses')).toHaveLength(0);
+  });
+
+  it('hides the design formula in design mode, and sends the default one', async () => {
+    renderPage('p1');
+    await sendFiles();
+    const settings = screen.getByText('Method settings').closest('details') as HTMLElement;
+    fireEvent.click(within(settings).getByText('Method settings'));
+    // A formula chosen for the single-factor modes...
+    fireEvent.change(within(settings).getByDisplayValue('Auto-detect'), {
+      target: { value: 'condition' },
+    });
+    expect(within(settings).getByText('Design formula')).toBeInTheDocument();
+
+    await buildDesign();
+    // ...is no longer on offer, and does not ride along unseen.
+    expect(within(settings).queryByText('Design formula')).not.toBeInTheDocument();
+    nameAndStart();
+    await waitFor(() => expect(postsTo('/analyses')).toHaveLength(1));
+    expect(launched().params.design).toBe('auto');
+  });
+
+  // What the page does with the inputs' reports, independent of what the real input reports.
+  describe('with an input that reports what it likes', () => {
+    const DESIGN: DesignSpec = {
+      version: 1,
+      factors: [
+        { column: 'condition', role: 'studied', reference: 'KO' },
+        { column: 'batch', role: 'covariate' },
+      ],
+      contrasts: [
+        {
+          name: 'WT_vs_KO',
+          kind: 'pairwise',
+          test: { condition: 'WT' },
+          reference: { condition: 'KO' },
+        },
+      ],
+    };
+
+    /**
+     * Le témoin : un bouton par rapport possible. Le fichier de contrastes qu'il annonce est déjà
+     * sur le serveur, prêt : la page n'attend pas sa lecture pour lancer.
+     */
+    const useStub = () => {
+      datasets.push(datasetOf('contrast-ds', DatasetType.METADATA_CONTRAST, 'p1'));
+      mockComparisonsStub = (props) => (
+        <div>
+          {(['builder', 'upload', 'design'] as ComparisonsMode[]).map((mode) => (
+            <button key={mode} type="button" onClick={() => props.onModeChange(mode)}>
+              {`mode ${mode}`}
+            </button>
+          ))}
+          <button type="button" onClick={() => props.onDesign(DESIGN)}>
+            report design
+          </button>
+          <button type="button" onClick={() => props.onBuilt('contrast-ds', 'condition')}>
+            report contrasts
+          </button>
+        </div>
+      );
+    };
+    const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+    it('ignores a design reported outside the Several factors mode', async () => {
+      useStub();
+      renderPage('p1');
+      await sendFiles();
+
+      press('mode design');
+      press('report design');
+      // Back to the single-factor modes without the input withdrawing the design...
+      press('mode builder');
+      // ...and a design that is reported late, once the mode has gone.
+      press('report design');
+      press('report contrasts');
+      nameAndStart('KO vs WT');
+
+      await waitFor(() => expect(postsTo('/analyses')).toHaveLength(1));
+      const body = launched();
+      expect(body.comparisons_dataset_id).toBe('contrast-ds');
+      expect('design_spec' in body.params).toBe(false);
+    });
+
+    it('ignores contrasts reported in the Several factors mode', async () => {
+      useStub();
+      renderPage('p1');
+      await sendFiles();
+
+      press('mode design');
+      // A contrast file arriving late (an upload that finished after the switch).
+      press('report contrasts');
+      press('report design');
+      nameAndStart('Design run');
+
+      await waitFor(() => expect(postsTo('/analyses')).toHaveLength(1));
+      const body = launched();
+      expect(body.params.design_spec).toEqual(DESIGN);
+      expect('comparisons_dataset_id' in body).toBe(false);
+      expect('condition_column' in body.params).toBe(false);
+    });
+
+    it('does not start on contrasts alone in the Several factors mode', async () => {
+      useStub();
+      renderPage('p1');
+      await sendFiles();
+
+      press('mode design');
+      press('report contrasts');
+      nameAndStart('Design run');
+
+      expect(
+        await within(block('Comparisons')).findByText(
+          'Set up a valid design with at least one contrast first',
+        ),
+      ).toBeInTheDocument();
+      expect(postsTo('/analyses')).toHaveLength(0);
+    });
   });
 });

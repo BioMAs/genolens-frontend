@@ -3,6 +3,9 @@
  * (`DatasetUploadCard`) lit l'en-tête du fichier et prévient, sans bloquer, quand le pipeline ne
  * pourra pas le lire. Le contrôle lui-même est dans `lib/contrastHeader.test.ts` ; ce fichier
  * garde qu'il est branché sur la carte, et qu'il se tait pour le format que le constructeur écrit.
+ *
+ * Et le troisième mode, « Several factors » : le constructeur de plans (sans le module, le bloc
+ * verrouillé), et un changement de mode qui efface ce que l'autre mode avait produit.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
@@ -21,20 +24,61 @@ jest.mock('@/components/new-analysis/ContrastBuilder', () => ({
   default: () => <div>contrast builder</div>,
 }));
 
+// Le constructeur de plans : un témoin qui dit qu'il est monté, avec quoi, et qui sait émettre.
+jest.mock('@/components/new-analysis/design/DesignBuilder', () => ({
+  __esModule: true,
+  default: (props: {
+    matrixDatasetId: string | null;
+    samplesDatasetId: string | null;
+    onChange: (spec: unknown) => void;
+  }) => (
+    <div data-testid="design-builder" data-matrix={props.matrixDatasetId} data-samples={props.samplesDatasetId}>
+      <button type="button" onClick={() => props.onChange({ version: 1, factors: [], contrasts: [] })}>
+        emit design
+      </button>
+    </div>
+  ),
+}));
+
+// Le bloc verrouillé demande l'accès par le réseau : ce fichier ne regarde que ce qu'il affiche.
+jest.mock('@/hooks/useModuleAccessRequest', () => ({
+  useModuleAccessRequest: () => ({
+    request: jest.fn(),
+    reset: jest.fn(),
+    pending: null,
+    notice: null,
+    requested: [],
+  }),
+}));
+
 const mockedPost = api.post as jest.Mock;
 
-function renderInput() {
-  return render(
+interface InputOverrides {
+  canUseDesign?: boolean;
+  samplesReady?: boolean;
+  contrastsDatasetId?: string | null;
+}
+
+function renderInput(overrides: InputOverrides = {}) {
+  const callbacks = {
+    onUploaded: jest.fn(),
+    onBuilt: jest.fn(),
+    onDesign: jest.fn(),
+    onModeChange: jest.fn(),
+  };
+  const utils = render(
     <ComparisonsInput
       projectId="p1"
-      samplesDatasetId={null}
-      samplesReady={false}
-      contrastsDatasetId={null}
+      matrixDatasetId="m1"
+      samplesDatasetId="s1"
+      samplesReady={overrides.samplesReady ?? false}
+      contrastsDatasetId={overrides.contrastsDatasetId ?? null}
       contrastsDataset={undefined}
-      onUploaded={jest.fn()}
-      onBuilt={jest.fn()}
+      canUseDesign={overrides.canUseDesign ?? true}
+      {...callbacks}
     />,
   );
+  return { ...callbacks, ...utils };
 }
 
 describe('ComparisonsInput — contrast header check', () => {
@@ -45,7 +89,7 @@ describe('ComparisonsInput — contrast header check', () => {
 
   async function uploadContrast(name: string, content: string) {
     renderInput();
-    fireEvent.click(screen.getByRole('button', { name: 'Upload a contrast file instead' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Upload a file' }));
     const inputs = document.querySelectorAll<HTMLInputElement>('input[type="file"]');
     const contrastInput = inputs[inputs.length - 1];
     fireEvent.change(contrastInput, { target: { files: [new File([content], name)] } });
@@ -60,5 +104,97 @@ describe('ComparisonsInput — contrast header check', () => {
   it('stays silent for the builder layout', async () => {
     await uploadContrast('contrasts.tsv', FORMAT_EXAMPLES.contrasts);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('ComparisonsInput — the three modes', () => {
+  beforeEach(() => mockedPost.mockReset());
+
+  const mode = (name: string) => screen.getByRole('button', { name });
+
+  it('offers Build, Upload a file and Several factors, starting on Build', () => {
+    renderInput();
+    expect(screen.getByText('contrast builder')).toBeInTheDocument();
+    expect(mode('Build')).toHaveAttribute('aria-pressed', 'true');
+    expect(mode('Upload a file')).toHaveAttribute('aria-pressed', 'false');
+    expect(mode('Several factors')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('mounts the design builder on the sheet and the counts, and tells the page about the mode', () => {
+    const { onModeChange } = renderInput({ samplesReady: true });
+    fireEvent.click(mode('Several factors'));
+
+    const builder = screen.getByTestId('design-builder');
+    expect(builder).toHaveAttribute('data-matrix', 'm1');
+    expect(builder).toHaveAttribute('data-samples', 's1');
+    expect(screen.queryByText('contrast builder')).not.toBeInTheDocument();
+    expect(onModeChange).toHaveBeenCalledWith('design');
+  });
+
+  // A sheet that is still being read cannot be checked: the builder gets no sheet yet.
+  it('gives the design builder no sheet until the sheet is ready', () => {
+    renderInput({ samplesReady: false });
+    fireEvent.click(mode('Several factors'));
+    expect(screen.getByTestId('design-builder')).not.toHaveAttribute('data-samples');
+  });
+
+  it('locked without science module', () => {
+    const { onDesign } = renderInput({ canUseDesign: false });
+    fireEvent.click(mode('Several factors'));
+
+    expect(screen.getByRole('heading', { name: 'Multi-factor designs' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ask for access' })).toBeInTheDocument();
+    // Never mounted: nothing is read, nothing is asked of the server.
+    expect(screen.queryByTestId('design-builder')).not.toBeInTheDocument();
+    expect(mockedPost).not.toHaveBeenCalled();
+    expect(onDesign).not.toHaveBeenCalled();
+  });
+
+  it('does not lock the single-factor modes', () => {
+    renderInput({ canUseDesign: false });
+    expect(screen.getByText('contrast builder')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Multi-factor designs' })).not.toBeInTheDocument();
+  });
+
+  it('switching mode clears the other', () => {
+    const { onDesign, onModeChange } = renderInput();
+
+    fireEvent.click(mode('Several factors'));
+    fireEvent.click(screen.getByRole('button', { name: 'emit design' }));
+    expect(onDesign).toHaveBeenLastCalledWith({ version: 1, factors: [], contrasts: [] });
+
+    // Back to Build: the design the builder reported is withdrawn, and the page is told.
+    fireEvent.click(mode('Build'));
+    expect(onDesign).toHaveBeenLastCalledWith(null);
+    expect(onModeChange).toHaveBeenLastCalledWith('builder');
+    expect(screen.getByText('contrast builder')).toBeInTheDocument();
+    expect(screen.queryByTestId('design-builder')).not.toBeInTheDocument();
+
+    // And to the upload card: nothing of a design is left to withdraw a second time.
+    onDesign.mockClear();
+    fireEvent.click(mode('Upload a file'));
+    expect(onDesign).not.toHaveBeenCalled();
+    expect(onModeChange).toHaveBeenLastCalledWith('upload');
+  });
+
+  it('withdraws the design when leaving Several factors for the upload card too', () => {
+    const { onDesign } = renderInput();
+    fireEvent.click(mode('Several factors'));
+    fireEvent.click(mode('Upload a file'));
+    expect(onDesign).toHaveBeenLastCalledWith(null);
+  });
+
+  it('says nothing when the active mode is clicked again', () => {
+    const { onDesign, onModeChange } = renderInput();
+    fireEvent.click(mode('Build'));
+    expect(onModeChange).not.toHaveBeenCalled();
+    expect(onDesign).not.toHaveBeenCalled();
+  });
+
+  // The mode stays reachable once comparisons exist: that is how a user reaches the design mode
+  // after the default builder has produced a contrast file.
+  it('keeps the modes available once a contrast file exists', () => {
+    renderInput({ contrastsDatasetId: 'c1' });
+    expect(mode('Several factors')).toBeInTheDocument();
   });
 });

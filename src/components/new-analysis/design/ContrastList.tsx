@@ -67,6 +67,10 @@ function ContrastRow({
 }) {
   // What the user is typing; `null` when the field is at rest and shows the contrast's own name.
   const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft !== null) onRename(draft);
+    setDraft(null);
+  };
 
   return (
     <li className="grid grid-cols-1 items-center gap-2 rounded-sm bg-surface-2/60 p-2 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto] sm:bg-transparent sm:p-0">
@@ -74,9 +78,13 @@ function ContrastRow({
         aria-label="Contrast name"
         value={draft ?? contrast.name}
         onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => {
-          if (draft !== null) onRename(draft);
-          setDraft(null);
+        onBlur={commit}
+        onKeyDown={(e) => {
+          // Enter names the contrast; it must never submit a form the builder sits in (a launch).
+          // Not while an IME is composing: Enter then confirms the candidate.
+          if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          commit();
         }}
       />
 

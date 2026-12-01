@@ -5,6 +5,7 @@
  * `useDesignCheck` is mocked with a small stand-in for the server: it always answers with the
  * sheet's levels, echoes the spec's contrasts as estimable, and lets a test change the answer.
  */
+import type React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import DesignBuilder from '@/components/new-analysis/design/DesignBuilder';
@@ -304,6 +305,38 @@ describe('DesignBuilder contrasts', () => {
     const spec = lastEmitted(onChange) as DesignSpec;
     expect(spec.contrasts[0].name).toBe('T6-10-M');
     expect(spec.contrasts[0].test).toEqual({ treatment: 'expo', time: 'T0' });
+  });
+
+  // The builder may sit inside a form one day: Enter in the name field must not submit it, and
+  // commits the name the way leaving the field does.
+  it('commits the contrast name on Enter without submitting a surrounding form', () => {
+    const onChange = jest.fn();
+    const onSubmit = jest.fn((e: React.FormEvent) => e.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <DesignBuilder projectId="p1" matrixDatasetId="m1" samplesDatasetId="s1" onChange={onChange} />
+      </form>,
+    );
+    studyTwoFactors();
+    fireEvent.click(screen.getByRole('button', { name: 'Add these contrasts' }));
+
+    const field = screen.getAllByLabelText('Contrast name')[0];
+    fireEvent.change(field, { target: { value: 'T6 / 10 µM' } });
+    // `fireEvent` answers false when the event's default action was cancelled.
+    const notCancelled = fireEvent.keyDown(field, { key: 'Enter' });
+
+    expect(notCancelled).toBe(false);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(field).toHaveValue('T6-10-M');
+    expect((lastEmitted(onChange) as DesignSpec).contrasts[0].name).toBe('T6-10-M');
+  });
+
+  it('leaves the other keys of the name field alone', () => {
+    renderBuilder();
+    studyTwoFactors();
+    fireEvent.click(screen.getByRole('button', { name: 'Add these contrasts' }));
+    const field = screen.getAllByLabelText('Contrast name')[0];
+    expect(fireEvent.keyDown(field, { key: 'a' })).toBe(true);
   });
 
   it('puts the old name back when the field is left empty', () => {

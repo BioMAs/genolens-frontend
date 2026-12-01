@@ -39,7 +39,7 @@ The filtering itself still happens during the analysis, using the thresholds fro
 
 ## Comparisons
 
-Choose the groups to compare with the comparison builder, or click **Upload a contrast file instead**. [Preparing your files](/docs/preparing-files) explains both.
+Choose the groups to compare with the comparison builder, or switch to **Upload a file**. [Preparing your files](/docs/preparing-files) explains both.
 
 Give the analysis a name. You will see it on the study page, so make it descriptive, for instance *Batch-corrected, FDR 0.01*. Check the **Species** too: it decides which database the enrichment uses. A GEO import fills it in from the series' organism.
 
