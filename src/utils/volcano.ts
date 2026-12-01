@@ -21,7 +21,16 @@
  * The comparisons below must stay **byte-identical** to the server's, or the synthesis strip will
  * contradict the plot at the boundary: the server uses `padj < threshold` and
  * `abs(logFC) > threshold`, both strict.
+ *
+ * **The counts start from the analysis's own rule** (`analysisThresholdsOf`, `countingRule`): the
+ * R pipeline labels a gene UP/DOWN in `contrast:` when `padj < fdr` and `|log2FC| >= min_log2fc`
+ * — inclusive on the fold change, and at the analysis's thresholds, not the page's 0.05 / 0.58.
+ * At the default page thresholds the up/down counts are those labels; tightened page thresholds
+ * narrow them further. That rule is held inside the ingestion bounds too, so the cloud still
+ * holds every gene it can count.
  */
+
+import type { Dataset, SelfServiceAnalysis } from '@/types';
 
 /** Adjusted p-value ceiling applied when DEG rows were ingested (`data_processor.py:27`). */
 export const INGESTION_PADJ_MAX = 0.05;
@@ -85,8 +94,92 @@ export function isDefaultThresholds(t: VolcanoThresholds): boolean {
  * `notna()` filter (`datasets.py:2117`).
  */
 export function isSignificant(point: VolcanoPoint, t: VolcanoThresholds): boolean {
+  return passes(point, { ...t, inclusive: false });
+}
+
+/**
+ * The thresholds an analysis called its DEGs with: `padj < padj` and `|log2FC| >= logfc`, the
+ * rule its `contrast:` UP/DOWN labels follow.
+ */
+export interface AnalysisThresholds {
+  padj: number;
+  logfc: number;
+}
+
+/** The R pipeline's `--fdr` default, which the worker also sends when the params carry none. */
+const PIPELINE_FDR = 0.05;
+
+function finiteNumber(value: unknown): number | undefined {
+  const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  return typeof n === 'number' && Number.isFinite(n) ? n : undefined;
+}
+
+/**
+ * The analysis's own thresholds, for a DEG dataset: `min_log2fc` from its metadata (the analysis
+ * writes it there), `fdr` from the analysis's params — the pipeline's 0.05 until the analysis is
+ * read, or when it is gone. `null` for a dataset that records no `min_log2fc` (an imported
+ * table): its counts keep the page thresholds.
+ *
+ * Held inside the ingestion bounds: the cloud only promises every gene at padj < 0.05 and
+ * |log2FC| > 0.58, so a looser analysis is counted at those bounds rather than undercounted.
+ */
+export function analysisThresholdsOf(
+  degDataset: Dataset | undefined,
+  analysis: SelfServiceAnalysis | undefined
+): AnalysisThresholds | null {
+  const logfc = finiteNumber(degDataset?.dataset_metadata?.min_log2fc);
+  if (logfc === undefined) return null;
+  const padj = finiteNumber(analysis?.params?.fdr) ?? PIPELINE_FDR;
+  return {
+    padj: Math.min(Math.max(padj, Number.MIN_VALUE), INGESTION_PADJ_MAX),
+    logfc: Math.max(logfc, INGESTION_LOGFC_MIN),
+  };
+}
+
+/** What a count applies: `padj < padj`, and `|log2FC| >= logfc` if `inclusive`, else `> logfc`. */
+export interface CountingRule {
+  padj: number;
+  logfc: number;
+  inclusive: boolean;
+}
+
+/**
+ * The rule the counts follow. Without the analysis's thresholds, the page's, as before. At the
+ * default page thresholds, the analysis's own — the R labels. Tightened page thresholds narrow
+ * the analysis's list, never widen it: the smaller padj, and the higher log2FC floor (strict on a
+ * tie, the narrower of the two).
+ */
+export function countingRule(
+  t: VolcanoThresholds,
+  own?: AnalysisThresholds | null
+): CountingRule {
+  if (!own) return { padj: t.padj, logfc: t.logfc, inclusive: false };
+  if (isDefaultThresholds(t)) return { padj: own.padj, logfc: own.logfc, inclusive: true };
+  const padj = Math.min(t.padj, own.padj);
+  return t.logfc >= own.logfc
+    ? { padj, logfc: t.logfc, inclusive: false }
+    : { padj, logfc: own.logfc, inclusive: true };
+}
+
+/**
+ * The study's thresholds as the study pages print them: at their default every comparison is
+ * counted at its analysis's own thresholds, so no single pair would be true.
+ */
+export function studyThresholdsText(t: VolcanoThresholds): string {
+  return isDefaultThresholds(t) ? "each analysis's own" : ruleText({ ...t, inclusive: false });
+}
+
+/** `padj < 0.05, |log2FC| ≥ 0.585`: the rule as the captions print it. */
+export function ruleText(rule: CountingRule): string {
+  // log2(1.5) prints as 0.585; the page's own values (0.58, 1, 1.5…) print as they are.
+  const logfc = Number(rule.logfc.toPrecision(3));
+  return `padj < ${rule.padj}, |log2FC| ${rule.inclusive ? '≥' : '>'} ${logfc}`;
+}
+
+function passes(point: VolcanoPoint, rule: CountingRule): boolean {
   if (!Number.isFinite(point.padj) || !Number.isFinite(point.x)) return false;
-  return point.padj < t.padj && Math.abs(point.x) > t.logfc;
+  const lfc = Math.abs(point.x);
+  return point.padj < rule.padj && (rule.inclusive ? lfc >= rule.logfc : lfc > rule.logfc);
 }
 
 export interface SignificanceSummary {
@@ -110,19 +203,22 @@ export interface SignificanceSummary {
  * cached path (`datasets.py:2039`, i.e. points returned) versus `len(df_valid)` on the cold path
  * (`:2159`, i.e. genes actually tested).
  *
- * A point sitting exactly on a threshold counts as **not** significant, because both server
- * comparisons are strict.
+ * A point sitting exactly on a page threshold counts as **not** significant, because both server
+ * comparisons are strict. With the analysis's thresholds (`own`) the count follows `countingRule`,
+ * where a point exactly on the analysis's log2FC floor counts, as R counts it.
  */
 export function deriveSignificance(
   points: readonly VolcanoPoint[],
-  thresholds: VolcanoThresholds
+  thresholds: VolcanoThresholds,
+  own?: AnalysisThresholds | null
 ): SignificanceSummary {
+  const rule = countingRule(thresholds, own);
   let up = 0;
   let down = 0;
   let ns = 0;
 
   for (const point of points) {
-    if (!isSignificant(point, thresholds)) {
+    if (!passes(point, rule)) {
       ns += 1;
     } else if (point.x > 0) {
       up += 1;

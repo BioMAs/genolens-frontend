@@ -469,6 +469,27 @@ describe('StudyComparisonsTable — the counts', () => {
     renderTable({ padj: 0.01, logfc: 1 });
     expect(screen.getByRole('table')).toHaveAccessibleName(/padj < 0\.01, \|log2FC\| > 1/);
   });
+
+  // The reading counts at the analysis's own thresholds (its fdr, its DEG dataset's min_log2fc):
+  // the table must give the same numbers, or it contradicts the page it links to.
+  it("counts a row at its analysis's own thresholds at the default study thresholds", async () => {
+    analyses = [
+      { ...analysisNamed('a1', 'First run'), params: { fdr: 0.01 } } as unknown as SelfServiceAnalysis,
+    ];
+    routeApi(
+      DATASETS.map((d) =>
+        d.id === 'deg-1'
+          ? { ...d, dataset_metadata: { ...d.dataset_metadata, analysis_id: 'a1', min_log2fc: 1 } }
+          : d
+      )
+    );
+    renderTable();
+    // D (|log2FC| 0.8) and E (padj 0.03) pass 0.05 / 0.58, not the analysis's 0.01 / 1.
+    await waitFor(() => expect(cellsOf('KO_vs_WT').slice(1, 3)).toEqual(['2', '1']));
+    // deg-2 records no min_log2fc: the study thresholds, as before.
+    await waitFor(() => expect(cellsOf(SPACED).slice(1, 3)).toEqual(['1', '1']));
+    expect(screen.getByRole('table')).toHaveAccessibleName(/counted at each analysis's own/);
+  });
 });
 
 describe('StudyComparisonsTable — ticking to compare', () => {

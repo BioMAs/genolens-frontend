@@ -1,15 +1,20 @@
 import {
+  analysisThresholdsOf,
   clampThresholds,
+  countingRule,
   DEFAULT_THRESHOLDS,
   deriveSignificance,
   INGESTION_LOGFC_MIN,
   INGESTION_PADJ_MAX,
   isDefaultThresholds,
   isSignificant,
+  ruleText,
   significantGenes,
+  studyThresholdsText,
   UNKNOWN_GENE,
   type VolcanoPoint,
 } from '@/utils/volcano';
+import { DatasetStatus, DatasetType, type Dataset, type SelfServiceAnalysis } from '@/types';
 
 const point = (over: Partial<VolcanoPoint> = {}): VolcanoPoint => ({
   gene: 'TP53',
@@ -165,5 +170,137 @@ describe('significantGenes', () => {
       point({ gene: 'TP53', x: 3, padj: 1e-9 }),
     ];
     expect(significantGenes(cloud, DEFAULT_THRESHOLDS)).toEqual(['TP53']);
+  });
+});
+
+// ── Les seuils propres de l'analyse ──────────────────────────────────────────
+
+const LOG2_1_5 = Math.log2(1.5);
+
+const degDataset = (metadata: Record<string, unknown>): Dataset => ({
+  id: 'deg-1',
+  project_id: 'p1',
+  name: 'deg-1',
+  type: DatasetType.DEG,
+  status: DatasetStatus.READY,
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+  dataset_metadata: metadata,
+});
+
+const analysisWith = (params: Record<string, unknown>) =>
+  ({ params } as unknown as SelfServiceAnalysis);
+
+describe('analysisThresholdsOf', () => {
+  it("reads min_log2fc from the DEG dataset and fdr from the analysis", () => {
+    expect(
+      analysisThresholdsOf(degDataset({ min_log2fc: 1 }), analysisWith({ fdr: 0.01 }))
+    ).toEqual({ padj: 0.01, logfc: 1 });
+  });
+
+  it("takes the pipeline's 0.05 until the analysis is read", () => {
+    expect(analysisThresholdsOf(degDataset({ min_log2fc: LOG2_1_5 }), undefined)).toEqual({
+      padj: 0.05,
+      logfc: LOG2_1_5,
+    });
+  });
+
+  it('reads a number the metadata stored as a string', () => {
+    expect(analysisThresholdsOf(degDataset({ min_log2fc: '1' }), undefined)?.logfc).toBe(1);
+  });
+
+  it('is null for a table that records no min_log2fc', () => {
+    expect(analysisThresholdsOf(degDataset({}), analysisWith({ fdr: 0.05 }))).toBeNull();
+    expect(analysisThresholdsOf(degDataset({ min_log2fc: 'x' }), undefined)).toBeNull();
+    expect(analysisThresholdsOf(undefined, analysisWith({ fdr: 0.05 }))).toBeNull();
+  });
+
+  // The cloud only promises every gene inside the ingestion bounds: a looser analysis is counted
+  // at those bounds rather than undercounted.
+  it('holds a looser analysis inside the ingestion bounds', () => {
+    expect(
+      analysisThresholdsOf(degDataset({ min_log2fc: Math.log2(1.2) }), analysisWith({ fdr: 0.1 }))
+    ).toEqual({ padj: INGESTION_PADJ_MAX, logfc: INGESTION_LOGFC_MIN });
+  });
+});
+
+describe('countingRule', () => {
+  const own = { padj: 0.05, logfc: LOG2_1_5 };
+
+  it('is the page thresholds, strict, without the analysis', () => {
+    expect(countingRule(DEFAULT_THRESHOLDS, null)).toEqual({ padj: 0.05, logfc: 0.58, inclusive: false });
+  });
+
+  it("is the analysis's own rule, inclusive, at the default page thresholds", () => {
+    expect(countingRule(DEFAULT_THRESHOLDS, own)).toEqual({ padj: 0.05, logfc: LOG2_1_5, inclusive: true });
+  });
+
+  it('lets tightened page thresholds narrow it', () => {
+    expect(countingRule({ padj: 0.01, logfc: 1 }, own)).toEqual({ padj: 0.01, logfc: 1, inclusive: false });
+  });
+
+  // Tightening padj only leaves the log2FC select on 0.58: the analysis's floor still holds.
+  it('never widens the log2FC floor below the analysis', () => {
+    expect(countingRule({ padj: 0.01, logfc: 0.58 }, own)).toEqual({
+      padj: 0.01,
+      logfc: LOG2_1_5,
+      inclusive: true,
+    });
+    expect(countingRule({ padj: 0.01, logfc: 1 }, { padj: 0.001, logfc: 2 })).toEqual({
+      padj: 0.001,
+      logfc: 2,
+      inclusive: true,
+    });
+  });
+
+  it('is strict on a tie, the narrower of the two', () => {
+    expect(countingRule({ padj: 0.01, logfc: 1 }, { padj: 0.05, logfc: 1 }).inclusive).toBe(false);
+  });
+});
+
+describe("deriveSignificance at the analysis's thresholds", () => {
+  const own = { padj: 0.05, logfc: LOG2_1_5 };
+  const cloud = [
+    point({ gene: 'UP', x: 2, padj: 0.001 }),
+    // Exactly on log2(1.5): R labels it (>=), the page's strict rule would too (> 0.58).
+    point({ gene: 'ON_FLOOR', x: LOG2_1_5, padj: 0.01 }),
+    // Between 0.58 and log2(1.5): R leaves it unlabelled, the old recount took it.
+    point({ gene: 'BETWEEN', x: -0.582, padj: 0.001 }),
+    point({ gene: 'DOWN', x: -3, padj: 0.001 }),
+    point({ gene: 'ON_FDR', x: 3, padj: 0.05 }),
+  ];
+
+  it('counts what R labels UP/DOWN: padj < fdr and |log2FC| >= min_log2fc', () => {
+    expect(deriveSignificance(cloud, DEFAULT_THRESHOLDS, own)).toEqual({
+      up: 2,
+      down: 1,
+      ns: 2,
+      significant: 3,
+      total: 5,
+    });
+  });
+
+  it('counted the unlabelled gene before, at the page thresholds alone', () => {
+    expect(deriveSignificance(cloud, DEFAULT_THRESHOLDS)).toMatchObject({ up: 2, down: 2 });
+  });
+
+  it('narrows with tightened page thresholds', () => {
+    expect(deriveSignificance(cloud, { padj: 0.005, logfc: 1 }, own)).toMatchObject({ up: 1, down: 1 });
+  });
+});
+
+describe('ruleText and studyThresholdsText', () => {
+  it('prints the inclusive floor as R applies it', () => {
+    expect(ruleText({ padj: 0.05, logfc: LOG2_1_5, inclusive: true })).toBe('padj < 0.05, |log2FC| ≥ 0.585');
+  });
+
+  it("prints the page's own values as they were", () => {
+    expect(ruleText({ padj: 0.05, logfc: 0.58, inclusive: false })).toBe('padj < 0.05, |log2FC| > 0.58');
+    expect(ruleText({ padj: 0.001, logfc: 1.5, inclusive: false })).toBe('padj < 0.001, |log2FC| > 1.5');
+  });
+
+  it("says each analysis counts at its own thresholds at the study's default", () => {
+    expect(studyThresholdsText(DEFAULT_THRESHOLDS)).toBe("each analysis's own");
+    expect(studyThresholdsText({ padj: 0.01, logfc: 1 })).toBe('padj < 0.01, |log2FC| > 1');
   });
 });
