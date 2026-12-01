@@ -31,6 +31,7 @@ import { useProjectSummary } from '@/hooks/useProjectData';
 import { useProjectPermissions } from '@/hooks/useProjectPermissions';
 import { useStudyThresholds } from '@/hooks/useStudyThresholds';
 import { SelfServiceAnalysisStatus, type SelfServiceAnalysis } from '@/types';
+import { studyThresholdsText } from '@/utils/volcano';
 import StudyComparisonsTable from './StudyComparisonsTable';
 import StudyPanels from './StudyPanels';
 import StudyStatusLine from './StudyStatusLine';
@@ -100,7 +101,8 @@ export default function StudyPage({ projectId }: { projectId: string }) {
         description={project.description || undefined}
         meta={
           <span className="text-body-sm text-secondary">
-            {`Thresholds: padj < ${thresholds.padj}, |log2FC| > ${thresholds.logfc}`}
+            {/* At their default, the table counts each comparison at its analysis's thresholds. */}
+            {`Thresholds: ${studyThresholdsText(thresholds)}`}
           </span>
         }
         actions={canManageData ? [{ node: newAnalysis }] : []}

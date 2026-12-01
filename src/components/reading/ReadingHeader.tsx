@@ -30,6 +30,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import ComparisonReportButton from '@/components/ComparisonReportButton';
 import ThresholdsDialog from '@/components/reading/ThresholdsDialog';
 import { useThresholds } from '@/contexts/ComparisonSelectionContext';
+import { countingRule, ruleText, type AnalysisThresholds } from '@/utils/volcano';
 import type { ModuleAccess } from '@/hooks/useModuleAccess';
 
 export interface ReadingConditions {
@@ -74,6 +75,11 @@ interface Props {
   actualComparisonName?: string;
   /** Ouvre l'éditeur de mise en page du rapport (la vue agrandie `report`). */
   onOpenReportLayout: () => void;
+  /**
+   * Les seuils propres de l'analyse (`analysisThresholdsOf`), auxquels les comptes de la page sont
+   * pris : la pastille dit la règle qu'ils appliquent (`countingRule`), pas seulement le réglage.
+   */
+  analysisThresholds?: AnalysisThresholds | null;
 }
 
 export default function ReadingHeader({
@@ -85,8 +91,9 @@ export default function ReadingHeader({
   degDatasetId,
   actualComparisonName,
   onOpenReportLayout,
+  analysisThresholds = null,
 }: Props) {
-  const { padj, logfc } = useThresholds();
+  const rule = countingRule(useThresholds(), analysisThresholds);
   const [thresholdsOpen, setThresholdsOpen] = useState(false);
 
   // Le verrou du rapport est celui de l'ancien en-tête : sa mise en page se personnalise avec le
@@ -113,7 +120,7 @@ export default function ReadingHeader({
             onClick={() => setThresholdsOpen(true)}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
-            {`Thresholds: padj < ${padj}, |log2FC| > ${logfc}`}
+            {`Thresholds: ${ruleText(rule)}`}
           </Button>
         }
         actions={[

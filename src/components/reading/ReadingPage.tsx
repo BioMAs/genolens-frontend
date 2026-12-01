@@ -278,8 +278,9 @@ function Reading({ projectId, analysisId, globalDatasetId, context, project, deg
     datasets,
   } = context;
   const access = useModuleAccess();
-  const { summary, countsFailed, tested, answers } = useReadingData({
+  const { summary, analysisThresholds, countsFailed, tested, answers } = useReadingData({
     degDataset,
+    analysis,
     enrichmentDataset,
     decodedName,
     actualComparisonName,
@@ -443,6 +444,7 @@ function Reading({ projectId, analysisId, globalDatasetId, context, project, deg
           conditions={conditionsOf(samples, contrast, analysis)}
           access={access}
           degDatasetId={degDataset.id}
+          analysisThresholds={analysisThresholds}
           onOpenReportLayout={openReportLayout}
         />
       </div>

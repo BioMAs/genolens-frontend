@@ -1218,6 +1218,48 @@ describe('ReadingPage — the answers', () => {
     expect(screen.queryByText(countsAt({ padj: 0.5, logfc: 0.1 }))).not.toBeInTheDocument();
   });
 
+  /**
+   * The R labels: padj < fdr and |log2FC| >= min_log2fc. EDGE_OUT sits between the page's 0.58 and
+   * log2(1.5): the pipeline did not label it, so the count does not take it; EDGE_IN sits exactly
+   * on log2(1.5), which R counts.
+   */
+  const LABELLED = [
+    point('IL6', 2, 0.001),
+    point('EDGE_IN', Math.log2(1.5), 0.01),
+    point('EDGE_OUT', 0.582, 0.001),
+    point('KRT1', -2, 0.001),
+  ];
+  const ownDataset = dataset('deg-1', DatasetType.DEG, {
+    deg_tested: TESTED,
+    min_log2fc: Math.log2(1.5),
+  });
+
+  it("answers at the analysis's own thresholds, as the pipeline labelled its genes", () => {
+    renderReading({
+      points: LABELLED,
+      context: { degDataset: ownDataset, analysis: { params: { fdr: 0.05 } } },
+    });
+    expect(screen.getByText('2 up and 1 down, of 20,000 genes tested')).toBeInTheDocument();
+    expect(propsOf('reading-header').analysisThresholds).toEqual({
+      padj: 0.05,
+      logfc: Math.log2(1.5),
+    });
+  });
+
+  it("takes the padj threshold from the analysis's fdr", () => {
+    renderReading({
+      points: LABELLED,
+      context: { degDataset: ownDataset, analysis: { params: { fdr: 0.01 } } },
+    });
+    // EDGE_IN's padj is 0.01, not below it.
+    expect(screen.getByText('1 up and 1 down, of 20,000 genes tested')).toBeInTheDocument();
+  });
+
+  it('keeps the page thresholds for a table that records no min_log2fc', () => {
+    renderReading({ points: LABELLED });
+    expect(screen.getByText('3 up and 1 down, of 20,000 genes tested')).toBeInTheDocument();
+  });
+
   it('takes the genes tested from the dataset, never from the volcano cloud', () => {
     renderReading();
     expect(screen.getByText(/, of 20,000 genes tested$/)).toBeInTheDocument();
@@ -1391,6 +1433,8 @@ describe('ReadingPage — header and deep links', () => {
       conditions: { a: 'KO', na: 2, b: 'WT', nb: 1 },
       access: allAccess,
       degDatasetId: 'deg-1',
+      // The dataset records no min_log2fc: its counts keep the page thresholds.
+      analysisThresholds: null,
     });
   });
 
