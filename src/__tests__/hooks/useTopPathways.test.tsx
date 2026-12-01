@@ -12,6 +12,7 @@
  */
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { AxiosRequestConfig } from 'axios';
 import React from 'react';
 import api from '@/utils/api';
 import { useTopPathways } from '@/hooks/useTopPathways';
@@ -224,7 +225,7 @@ describe('cohabitation avec useGeneToPathways', () => {
   it("ne lit pas la donnée de l'autre, dans un sens comme dans l'autre", async () => {
     // Le serveur répond selon les paramètres, comme le vrai : une page de 1000 pour la carte du
     // gène, les voies significatives pour la carte des voies.
-    mockApi.get.mockImplementation(async (_url: string, config?: { params?: { page_size?: number } }) => ({
+    mockApi.get.mockImplementation(async (_url: string, config?: AxiosRequestConfig) => ({
       data: {
         pathways:
           config?.params?.page_size === 1000

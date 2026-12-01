@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { withSentryConfig } from "@sentry/nextjs";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 /**
  * No page may be framed by another site (clickjacking: a sign-in form or a
@@ -54,6 +54,9 @@ export default withSentryConfig(nextConfig, {
   // Disable source map upload if no auth token (local dev / CI without token)
   authToken: process.env.SENTRY_AUTH_TOKEN,
   widenClientFileUpload: true,
-  hideSourceMaps: true,
-  disableLogger: true,
+  // Client source maps are hidden (no `sourceMappingURL`) and deleted after
+  // upload by default since Sentry 9, which removed `hideSourceMaps`.
+  webpack: {
+    treeshake: { removeDebugLogging: true },
+  },
 });
