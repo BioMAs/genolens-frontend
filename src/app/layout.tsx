@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/contexts/ThemeContext";
 import AppFrame from "@/components/AppFrame";
 import { getServerUser } from "@/utils/auth/server";
 import { cn } from '@/lib/cn';
+import { THEME_BOOT_SCRIPT } from '@/utils/themeBootScript';
 
 // Deux familles :
 //   - Titillium Web (400, 600, 700) : toute l'interface, titres compris. Elle
@@ -33,32 +34,6 @@ const plexMono = IBM_Plex_Mono({
   weight: ["400", "500"],
   display: "swap",
 });
-
-/**
- * Pose la classe `dark` AVANT le premier paint.
- *
- * `globals.css` ne sélectionne le thème sombre que par la classe `.dark` — pas
- * de `prefers-color-scheme`. Cette classe était posée par un `useEffect` du
- * `ThemeProvider`, donc APRÈS le premier rendu : un utilisateur en thème
- * sombre voyait un flash de thème clair à chaque chargement complet.
- *
- * Règle : sombre SEULEMENT si l'utilisateur l'a choisi (`localStorage.theme`
- * vaut `dark`) ; le système n'est pas consulté, le fond est blanc par défaut.
- *
- * Ce script s'exécute pendant l'analyse du document, avant que quoi que ce
- * soit ne soit peint. Il duplique volontairement la règle de `resolveTheme`
- * (`src/contexts/ThemeContext.tsx`) : il tourne avant React, il ne peut pas
- * l'importer. Toute modification de l'une doit être reportée dans l'autre.
- *
- * Le `try/catch` n'est pas décoratif : `localStorage` lève en navigation
- * privée sur certains navigateurs, et une exception ici casserait le rendu de
- * toute la page pour une question de couleur.
- */
-const THEME_BOOT_SCRIPT = `
-try {
-  if (localStorage.getItem('theme') === 'dark') document.documentElement.classList.add('dark');
-} catch (e) {}
-`;
 
 export const metadata: Metadata = {
   title: "GenoLens — Transcriptomics Platform",
