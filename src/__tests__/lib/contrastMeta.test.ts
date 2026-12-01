@@ -82,6 +82,11 @@ describe('contrastOf', () => {
 });
 
 describe('contrastSentence', () => {
+  /** The stored metadata has its keys in jsonb order (by length, then bytes), not declared order:
+   *  `time` before `treatment`. Built here by inserting them out of declared order. */
+  const stored = (record: Record<string, string>) =>
+    Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.length - b.length));
+
   it('splits the factor that differs from the ones the two sides share', () => {
     expect(contrastSentence(META)).toEqual({
       left: 'expo',
@@ -91,30 +96,80 @@ describe('contrastSentence', () => {
     });
   });
 
-  it('joins several differing factors and leaves no stratum', () => {
-    expect(
-      contrastSentence({
-        ...META,
-        reference: { treatment: 'ctrl', time: 'T0' },
-        adjusted_for: undefined,
-      }),
-    ).toEqual({ left: 'expo · T6', right: 'ctrl · T0', stratum: null, adjusted: null });
+  it('joins several differing factors in the declared order and leaves no stratum', () => {
+    const meta = {
+      ...META,
+      test: stored({ treatment: 'expo', time: 'T6' }),
+      reference: stored({ treatment: 'ctrl', time: 'T0' }),
+      adjusted_for: undefined,
+    };
+    expect(Object.keys(meta.test)).toEqual(['time', 'treatment']);
+    expect(contrastSentence(meta, ['treatment', 'time'])).toEqual({
+      left: 'expo · T6',
+      right: 'ctrl · T0',
+      stratum: null,
+      adjusted: null,
+    });
   });
 
-  it('joins the shared values and the adjustment terms', () => {
-    expect(
-      contrastSentence({
-        ...META,
-        test: { treatment: 'expo', time: 'T6', site: 'A' },
-        reference: { treatment: 'ctrl', time: 'T6', site: 'A' },
-        adjusted_for: ['donor', 'batch'],
-      }),
-    ).toEqual({
+  it('follows the order it is given, whichever it is', () => {
+    const meta = {
+      ...META,
+      test: { treatment: 'expo', time: 'T6' },
+      reference: { treatment: 'ctrl', time: 'T0' },
+    };
+    expect(contrastSentence(meta, ['time', 'treatment'])).toMatchObject({
+      left: 'T6 · expo',
+      right: 'T0 · ctrl',
+    });
+    expect(contrastSentence(meta, ['treatment', 'time'])).toMatchObject({
+      left: 'expo · T6',
+      right: 'ctrl · T0',
+    });
+  });
+
+  it('orders the shared values by the declared order too', () => {
+    const meta = {
+      ...META,
+      test: stored({ treatment: 'expo', time: 'T6', site: 'A' }),
+      reference: stored({ treatment: 'ctrl', time: 'T6', site: 'A' }),
+      adjusted_for: ['donor', 'batch'],
+    };
+    expect(contrastSentence(meta, ['treatment', 'time', 'site'])).toEqual({
       left: 'expo',
       right: 'ctrl',
       stratum: 'T6 · A',
       adjusted: 'adjusted for donor, batch',
     });
+    expect(contrastSentence(meta, ['site', 'treatment', 'time']).stratum).toBe('A · T6');
+  });
+
+  it('puts the factors the order does not name last, alphabetically', () => {
+    const meta = {
+      ...META,
+      test: { zone: 'N', treatment: 'expo', batchgroup: 'B2', time: 'T6' },
+      reference: { zone: 'S', treatment: 'ctrl', batchgroup: 'B1', time: 'T0' },
+    };
+    // `treatment` is named; `batchgroup`, `time`, `zone` are not, so they follow in that order.
+    expect(contrastSentence(meta, ['treatment', 'rin'])).toMatchObject({
+      left: 'expo · B2 · T6 · N',
+      right: 'ctrl · B1 · T0 · S',
+    });
+  });
+
+  it('is alphabetical, whatever the stored key order, without an order', () => {
+    const test = { treatment: 'expo', time: 'T6' };
+    const reference = { treatment: 'ctrl', time: 'T0' };
+    const inserted = contrastSentence({ ...META, test, reference });
+    const reversed = contrastSentence({
+      ...META,
+      test: { time: 'T6', treatment: 'expo' },
+      reference: { time: 'T0', treatment: 'ctrl' },
+    });
+    const jsonb = contrastSentence({ ...META, test: stored(test), reference: stored(reference) });
+    expect(inserted).toEqual({ left: 'T6 · expo', right: 'T0 · ctrl', stratum: null, adjusted: 'adjusted for donor' });
+    expect(reversed).toEqual(inserted);
+    expect(jsonb).toEqual(inserted);
   });
 
   it('gives no adjustment when the list is empty', () => {

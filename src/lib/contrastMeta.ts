@@ -64,19 +64,43 @@ export interface ContrastSentence {
 const JOIN = ' · ';
 
 /**
+ * The factors of a contrast in the order they are read. `factorOrder` (the studied columns of the
+ * analysis' design, an array, so its order is reliable) comes first; the keys it does not name
+ * follow in alphabetical order, which is also the whole order when there is no `factorOrder`.
+ *
+ * The keys of `test` and `reference` cannot give the order: the metadata is stored as Postgres
+ * jsonb, which returns the keys sorted by length and then by bytes, not as they were written.
+ */
+function orderedFactors(meta: ContrastMeta, factorOrder: string[] | undefined): string[] {
+  const keys = [...new Set([...Object.keys(meta.test), ...Object.keys(meta.reference)])];
+  const rank = (key: string) => {
+    const index = factorOrder ? factorOrder.indexOf(key) : -1;
+    return index === -1 ? Infinity : index;
+  };
+  return keys.sort((a, b) => {
+    const [rankA, rankB] = [rank(a), rank(b)];
+    if (rankA !== rankB) return rankA < rankB ? -1 : 1;
+    return a < b ? -1 : a > b ? 1 : 0;
+  });
+}
+
+/**
  * A contrast as the sentence the reading pages print: "expo vs ctrl at T6, adjusted for donor".
  * The pieces come back apart so each page lays them out its own way.
  *
- * The factors in `test` and `reference` are compared one by one, in the order the design declared
- * them: the ones that differ make the two sides, the ones that agree make the stratum. When none
- * differs (a metadata the builder never writes) the side labels stand in, so a side is never blank.
+ * The factors in `test` and `reference` are compared one by one: the ones that differ make the two
+ * sides, the ones that agree make the stratum. Both are listed in the order of `factorOrder` (the
+ * studied columns of `analysis.params.design_spec.factors`; callers pass it when they have it),
+ * then alphabetically for the factors it does not name. Without `factorOrder` the order is
+ * alphabetical, which is deterministic where the stored key order is not (see `orderedFactors`).
+ * When no factor differs (a metadata the builder never writes) the side labels stand in, so a side
+ * is never blank.
  */
-export function contrastSentence(meta: ContrastMeta): ContrastSentence {
-  const keys = [...Object.keys(meta.test), ...Object.keys(meta.reference).filter((k) => !(k in meta.test))];
+export function contrastSentence(meta: ContrastMeta, factorOrder?: string[]): ContrastSentence {
   const left: string[] = [];
   const right: string[] = [];
   const shared: string[] = [];
-  for (const key of keys) {
+  for (const key of orderedFactors(meta, factorOrder)) {
     const test = meta.test[key];
     const reference = meta.reference[key];
     if (test === reference) {

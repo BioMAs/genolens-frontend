@@ -14,11 +14,15 @@
  *   request is in flight, the query still holds the previous spec's answer (`keepPreviousData`,
  *   so there is no flash of an empty panel) but the hook does not hand it out: showing it would
  *   let a stale "ok" enable the launch button for a design nobody checked;
- * - a failure is a sentence (`refusalText`), with no retry: a 404 or a 422 does not get better
- *   on a second try, and the builder should say so now, not after three.
+ * - a failure is a sentence (`refusalText`), with no automatic retry: a 404 or a 422 does not get
+ *   better on a second try, and the builder should say so now, not after three. `refetch` is the
+ *   user's own retry ("Try again" after a network error).
+ *
+ * `error` takes precedence over `check`: when `error` is set, `check` is `undefined`, and a reader
+ * shows the error and keeps the launch blocked.
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { refusalText } from '@/components/new-analysis/refusalText';
 import api from '@/utils/api';
@@ -34,11 +38,17 @@ export interface UseDesignCheckInput {
 }
 
 export interface UseDesignCheckResult {
-  /** The check of the current spec, `undefined` until it has come back (never a previous one's). */
+  /**
+   * The check of the current spec, `undefined` until it has come back (never a previous one's),
+   * and `undefined` whenever `error` is set.
+   */
   check: DesignCheck | undefined;
   /** A check is due or in flight for the current spec. */
   isChecking: boolean;
+  /** Why the current spec could not be checked. Wins over `check`. */
   error: string | null;
+  /** Asks again for the current spec (a no-op until both datasets are set and the spec settled). */
+  refetch: () => void;
 }
 
 /** `value` once it has stopped changing for `delay` ms; the first value goes through at once. */
@@ -63,7 +73,10 @@ export function useDesignCheck({
   const specJson = JSON.stringify(spec);
   const settledJson = useDebounced(specJson, DEBOUNCE_MS);
   const settled = settledJson === specJson;
-  const enabled = Boolean(matrixDatasetId) && Boolean(samplesDatasetId);
+  const hasDatasets = Boolean(matrixDatasetId) && Boolean(samplesDatasetId);
+  // Not while the spec is still being edited: a change of datasets and of spec in the same render
+  // must not post the old spec to the new datasets.
+  const enabled = hasDatasets && settled;
 
   const query = useQuery({
     queryKey: ['design-check', projectId, matrixDatasetId, samplesDatasetId, settledJson],
@@ -83,14 +96,21 @@ export function useDesignCheck({
     refetchOnWindowFocus: false,
   });
 
+  const { refetch: refetchQuery } = query;
+  const refetch = useCallback(() => {
+    if (enabled) void refetchQuery();
+  }, [enabled, refetchQuery]);
+
   // `isPlaceholderData`: the data on the query belongs to an earlier key.
-  const current = enabled && settled && !query.isPlaceholderData;
+  const current = enabled && !query.isPlaceholderData;
+  const error =
+    current && query.error
+      ? refusalText(query.error, 'Could not check the design. Please try again.')
+      : null;
   return {
-    check: current ? query.data : undefined,
-    isChecking: enabled && (!settled || query.isFetching),
-    error:
-      current && query.error
-        ? refusalText(query.error, 'Could not check the design. Please try again.')
-        : null,
+    check: current && !error ? query.data : undefined,
+    isChecking: hasDatasets && (!settled || query.isFetching),
+    error,
+    refetch,
   };
 }

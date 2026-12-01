@@ -118,6 +118,41 @@ describe('useDesignCheck', () => {
     await waitFor(() => expect(result.current.error).toBe('Could not check the design. Please try again.'));
   });
 
+  describe('refetch', () => {
+    it('asks again after a failure, and the retry replaces the error', async () => {
+      mockedApi.post.mockRejectedValueOnce(new Error('Network Error'));
+      mockedApi.post.mockResolvedValueOnce({ data: check('~ donor + treatment') });
+      const { result } = setup(READY);
+      await waitFor(() => expect(result.current.error).not.toBeNull());
+      expect(mockedApi.post).toHaveBeenCalledTimes(1);
+
+      act(() => result.current.refetch());
+      await waitFor(() => expect(result.current.check?.formula).toBe('~ donor + treatment'));
+      expect(mockedApi.post).toHaveBeenCalledTimes(2);
+      expect(result.current.error).toBeNull();
+    });
+
+    it('lets the error win over a check of the same spec that a refetch could not renew', async () => {
+      mockedApi.post.mockResolvedValueOnce({ data: check('~ donor + treatment') });
+      const { result } = setup(READY);
+      await waitFor(() => expect(result.current.check).toBeDefined());
+
+      mockedApi.post.mockRejectedValueOnce(new Error('Network Error'));
+      act(() => result.current.refetch());
+      await waitFor(() => expect(result.current.error).not.toBeNull());
+      expect(result.current.check).toBeUndefined();
+    });
+
+    it('does nothing until both datasets are set', async () => {
+      const { result } = setup({ ...READY, samplesDatasetId: null });
+      act(() => result.current.refetch());
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(mockedApi.post).not.toHaveBeenCalled();
+    });
+  });
+
   describe('when the spec changes', () => {
     beforeEach(() => {
       jest.useFakeTimers();
@@ -225,6 +260,58 @@ describe('useDesignCheck', () => {
       await flush(400);
       expect(result.current.check?.formula).toBe('~ treatment');
       expect(result.current.error).toBeNull();
+    });
+
+    it('shows the error and no check when a spec fails after the previous one succeeded', async () => {
+      mockedApi.post.mockResolvedValueOnce({ data: check('~ donor + treatment') });
+      const { result, rerender } = setup(READY);
+      await flush(0);
+      expect(result.current.check?.formula).toBe('~ donor + treatment');
+      expect(result.current.error).toBeNull();
+
+      mockedApi.post.mockRejectedValueOnce({
+        response: { status: 422, data: { detail: [{ loc: [], msg: 'Too many contrasts.', type: 'value_error' }] } },
+      });
+      rerender({ ...READY, spec: OTHER_SPEC });
+      await flush(400);
+
+      expect(mockedApi.post).toHaveBeenCalledTimes(2);
+      expect(result.current.check).toBeUndefined();
+      expect(result.current.error).toBe('Too many contrasts.');
+      expect(result.current.isChecking).toBe(false);
+    });
+
+    it('does not post the old spec when the datasets and the spec change in the same render', async () => {
+      mockedApi.post.mockResolvedValue({ data: check('~ donor + treatment') });
+      const { result, rerender } = setup(READY);
+      await flush(0);
+      mockedApi.post.mockClear();
+
+      rerender({ matrixDatasetId: 'm2', samplesDatasetId: 's2', spec: OTHER_SPEC });
+      expect(result.current.check).toBeUndefined();
+      expect(result.current.isChecking).toBe(true);
+      await flush(399);
+      expect(mockedApi.post).not.toHaveBeenCalled();
+
+      await flush(1);
+      expect(mockedApi.post).toHaveBeenCalledTimes(1);
+      expect(mockedApi.post).toHaveBeenCalledWith('/analyses/design-check', {
+        project_id: 'p1',
+        matrix_dataset_id: 'm2',
+        samples_dataset_id: 's2',
+        design_spec: OTHER_SPEC,
+      });
+    });
+
+    it('asks at once for new datasets when the spec has not changed', async () => {
+      mockedApi.post.mockResolvedValue({ data: check('~ donor + treatment') });
+      const { rerender } = setup(READY);
+      await flush(0);
+      mockedApi.post.mockClear();
+
+      rerender({ ...READY, samplesDatasetId: 's2' });
+      await flush(0);
+      expect(mockedApi.post).toHaveBeenCalledTimes(1);
     });
   });
 });
