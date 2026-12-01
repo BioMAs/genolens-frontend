@@ -14,6 +14,10 @@ import {
   emptySpec,
   manualContrast,
   needsOneFactorBuilder,
+  newContrastCount,
+  renameContrast,
+  setCovariateType,
+  setReference,
   setRole,
 } from '@/components/new-analysis/design/designSpec';
 import type { DesignContrast, DesignSpec } from '@/types';
@@ -487,5 +491,99 @@ describe('addContrasts', () => {
     const before = JSON.parse(JSON.stringify(spec));
     addContrasts(spec, eachVsReferenceWithin(spec, LEVELS, 'treatment', 'time'));
     expect(spec).toEqual(before);
+  });
+});
+
+describe('setReference', () => {
+  it('changes the reference without moving the column or touching the contrasts', () => {
+    const base = twoFactorSpec();
+    const spec = addContrasts(base, eachVsReferenceWithin(base, LEVELS, 'treatment', 'time'));
+    const next = setReference(spec, 'treatment', 'expo');
+
+    expect(next.factors).toEqual([
+      { column: 'treatment', role: 'studied', reference: 'expo' },
+      { column: 'time', role: 'studied', reference: 'T0' },
+    ]);
+    expect(next.contrasts).toEqual(spec.contrasts);
+  });
+
+  it('leaves a column that is not studied alone', () => {
+    const spec = setRole(setRole(emptySpec(), 'treatment', 'studied', LEVELS.treatment), 'site', 'covariate', LEVELS.site);
+    expect(setReference(spec, 'site', 'arm').factors).toEqual(spec.factors);
+    expect(setReference(spec, 'unknown', 'arm').factors).toEqual(spec.factors);
+  });
+
+  it('does not mutate the spec it is given', () => {
+    const spec = twoFactorSpec();
+    const snapshot = JSON.parse(JSON.stringify(spec));
+    setReference(spec, 'time', 'T6');
+    expect(spec).toEqual(snapshot);
+  });
+});
+
+describe('setCovariateType', () => {
+  it('switches a covariate between categorical and numeric', () => {
+    const spec = setRole(emptySpec(), 'rin', 'covariate', LEVELS.rin);
+    expect(setCovariateType(spec, 'rin', 'numeric').factors).toEqual([
+      { column: 'rin', role: 'covariate', type: 'numeric' },
+    ]);
+  });
+
+  it('leaves a studied or pairing column alone', () => {
+    let spec = setRole(emptySpec(), 'treatment', 'studied', LEVELS.treatment);
+    spec = setRole(spec, 'donor', 'pairing', LEVELS.donor);
+    expect(setCovariateType(spec, 'treatment', 'numeric').factors).toEqual(spec.factors);
+    expect(setCovariateType(spec, 'donor', 'numeric').factors).toEqual(spec.factors);
+  });
+});
+
+describe('renameContrast', () => {
+  const spec = (): DesignSpec =>
+    addContrasts(twoFactorSpec(), eachVsReferenceWithin(twoFactorSpec(), LEVELS, 'treatment', 'time'));
+
+  it('renames one contrast and keeps its cells', () => {
+    const next = renameContrast(spec(), 1, 'mine');
+    expect(next.contrasts.map((c) => c.name)).toEqual(['expo_vs_ctrl_at_T0', 'mine', 'expo_vs_ctrl_at_T24']);
+    expect(next.contrasts[1].test).toEqual({ treatment: 'expo', time: 'T6' });
+  });
+
+  it('sanitises what was typed', () => {
+    expect(renameContrast(spec(), 0, ' T6 / 10 µM ').contrasts[0].name).toBe('T6-10-M');
+    expect(renameContrast(spec(), 0, '-_start').contrasts[0].name).toBe('start');
+    expect(renameContrast(spec(), 0, 'logo.png').contrasts[0].name).toBe('logo.png-x');
+    expect(renameContrast(spec(), 0, 'a'.repeat(150)).contrasts[0].name).toHaveLength(100);
+  });
+
+  it('keeps the old name when nothing usable was typed', () => {
+    expect(renameContrast(spec(), 0, '   ')).toEqual(spec());
+    expect(renameContrast(spec(), 0, '')).toEqual(spec());
+  });
+
+  it('never reuses the name of another contrast', () => {
+    const next = renameContrast(spec(), 0, 'expo_vs_ctrl_at_T24');
+    const names = next.contrasts.map((c) => c.name);
+    expect(names[0]).toBe('expo_vs_ctrl_at_T24-2');
+    expect(names[2]).toBe('expo_vs_ctrl_at_T24');
+    expect(new Set(names).size).toBe(3);
+  });
+
+  it('keeps the contrast own name when it is retyped as is', () => {
+    expect(renameContrast(spec(), 1, 'expo_vs_ctrl_at_T6')).toEqual(spec());
+  });
+
+  it('ignores an index that does not exist', () => {
+    expect(renameContrast(spec(), 9, 'x')).toEqual(spec());
+  });
+});
+
+describe('newContrastCount', () => {
+  it('counts the contrasts that are neither present nor repeated', () => {
+    const base = twoFactorSpec();
+    const list = eachVsReferenceWithin(base, LEVELS, 'treatment', 'time');
+    const spec = addContrasts(base, list.slice(0, 1));
+
+    expect(newContrastCount(spec, list)).toBe(2);
+    expect(newContrastCount(spec, [...list, ...list])).toBe(2);
+    expect(newContrastCount(addContrasts(base, list), list)).toBe(0);
   });
 });

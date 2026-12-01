@@ -64,6 +64,34 @@ export function setRole(
   return { ...spec, factors, contrasts };
 }
 
+/**
+ * Moves a studied factor's reference to `level`, keeping its place among the factors. `setRole`
+ * cannot do it: it resets the reference to the first level and sends the column last. The contrasts
+ * stay as they are, since each one names its own cells.
+ */
+export function setReference(spec: DesignSpec, column: string, level: string): DesignSpec {
+  return {
+    ...spec,
+    factors: spec.factors.map((f) =>
+      f.column === column && f.role === 'studied' ? { ...f, reference: level } : f,
+    ),
+  };
+}
+
+/** Reads an "Adjust for" column as categorical or as a number. Any other role is left alone. */
+export function setCovariateType(
+  spec: DesignSpec,
+  column: string,
+  type: NonNullable<DesignFactor['type']>,
+): DesignSpec {
+  return {
+    ...spec,
+    factors: spec.factors.map((f) =>
+      f.column === column && f.role === 'covariate' ? { ...f, type } : f,
+    ),
+  };
+}
+
 /** One studied factor plus a covariate or a pairing column: only "level vs reference" makes sense. */
 export function canAdjustOnly(spec: DesignSpec): boolean {
   return studiedColumns(spec.factors).length === 1 && spec.factors.some((f) => f.role !== 'studied');
@@ -217,4 +245,41 @@ export function addContrasts(spec: DesignSpec, list: DesignContrast[]): DesignSp
     merged.push(contrast);
   }
   return { ...spec, contrasts: dedupeNames(merged) };
+}
+
+/** How many of `list` addContrasts would take, were there no cap: not yet present, not repeated. */
+export function newContrastCount(spec: DesignSpec, list: DesignContrast[]): number {
+  const seen = new Set(spec.contrasts.map(cellsKey));
+  let count = 0;
+  for (const contrast of list) {
+    const key = cellsKey(contrast);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    count += 1;
+  }
+  return count;
+}
+
+/**
+ * Gives the contrast at `index` the name the user typed, cleaned to the backend pattern. Nothing
+ * usable typed (blank) keeps the old name. A name another contrast already carries gets `-2`,
+ * `-3`... so the pair stays unique without the other contrast changing.
+ */
+export function renameContrast(spec: DesignSpec, index: number, typed: string): DesignSpec {
+  const current = spec.contrasts[index];
+  const trimmed = typed.trim();
+  if (!current || trimmed === '') return spec;
+
+  const others = new Set(spec.contrasts.filter((_, i) => i !== index).map((c) => c.name));
+  const base = fitName(sanitizeValue(trimmed));
+  let name = base;
+  for (let n = 2; others.has(name); n += 1) {
+    const suffix = `-${n}`;
+    name = `${base.slice(0, MAX_NAME_LENGTH - suffix.length)}${suffix}`;
+  }
+  if (name === current.name) return spec;
+  return {
+    ...spec,
+    contrasts: spec.contrasts.map((c, i) => (i === index ? { ...c, name } : c)),
+  };
 }
