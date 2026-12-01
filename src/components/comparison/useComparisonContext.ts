@@ -22,7 +22,14 @@
  */
 
 import { useMemo } from 'react';
-import { Dataset, DatasetStatus, DatasetType, Project } from '@/types';
+import {
+  Dataset,
+  DatasetStatus,
+  DatasetType,
+  Project,
+  type ContrastMeta,
+  type SelfServiceAnalysis,
+} from '@/types';
 import { analysisIdOfDataset } from '@/components/study/analysisLabels';
 import { useAnalysis } from '@/hooks/useAnalyses';
 import { useProject, useProjectDatasets } from '@/hooks/useProjectData';
@@ -41,6 +48,18 @@ export interface ComparisonContext {
    */
   actualComparisonName: string;
   degDataset: Dataset | undefined;
+  /**
+   * The contrast the DEG dataset records (`contrastOf`), or `null` for an old analysis. Resolved
+   * here once, and stable between renders: the samples below are read from it, and the reading
+   * page prints it ("expo against ctrl, at T6").
+   */
+  contrast: ContrastMeta | null;
+  /**
+   * The analysis the DEG dataset comes from, once its record is read: `undefined` while it is on
+   * its way, when the dataset names none, and when it cannot be read. Its `params.design_spec`
+   * gives the order the factors of a multi-factor contrast are read in.
+   */
+  analysis: SelfServiceAnalysis | undefined;
   enrichmentDataset: Dataset | undefined;
   matrixDataset: Dataset | undefined;
   samples: ComparisonSamples;
@@ -192,6 +211,8 @@ export function useComparisonContext({
     decodedName,
     actualComparisonName,
     degDataset,
+    contrast,
+    analysis: analysisQuery.data,
     enrichmentDataset,
     matrixDataset,
     samples: samplesQuery.data,

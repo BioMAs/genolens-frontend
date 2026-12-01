@@ -141,6 +141,54 @@ describe('useComparisonContext — samples', () => {
   });
 });
 
+describe('useComparisonContext — what the reading page prints about the contrast', () => {
+  it('exposes the contrast of the DEG dataset, read once', () => {
+    const { result, rerender } = render({ contrast: contrast({ test: ['s1', 's2'], reference: ['s3'] }) });
+
+    expect(result.current.contrast).toMatchObject({
+      label: 'KO vs WT at T6',
+      test: { treatment: 'KO', time: 'T6' },
+      n_test: 2,
+      n_ref: 1,
+    });
+    const first = result.current.contrast;
+    rerender();
+    expect(result.current.contrast).toBe(first);
+  });
+
+  it('exposes no contrast for an analysis that wrote none, nor for one it cannot read', () => {
+    expect(render({}).result.current.contrast).toBeNull();
+    expect(render({ contrast: { label: 'KO vs WT' } }).result.current.contrast).toBeNull();
+  });
+
+  it('exposes the analysis record once it is read, none before', async () => {
+    mockApi.get.mockImplementation(async (url: string) => {
+      if (url === '/analyses/a1') {
+        return {
+          data: {
+            id: 'a1',
+            project_id: 'p1',
+            name: 'Run',
+            samples_dataset_id: null,
+            params: { design_spec: { version: 1, factors: [], contrasts: [] } },
+            intermediate_dataset_ids: {},
+          },
+        };
+      }
+      throw new Error(`unexpected GET ${url}`);
+    });
+    const { result } = render({ analysis_id: 'a1' });
+
+    expect(result.current.analysis).toBeUndefined();
+    await waitFor(() => expect(result.current.analysis?.id).toBe('a1'));
+    expect(result.current.analysis?.params.design_spec).toEqual({
+      version: 1,
+      factors: [],
+      contrasts: [],
+    });
+  });
+});
+
 describe('useComparisonContext — the sheet of the analysis', () => {
   /** The first sheet of the study knows no genotype; the one of the analysis does. */
   const OWN_SHEET_ROWS = [

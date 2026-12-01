@@ -317,6 +317,15 @@ export interface ProgressLogEntry {
   timestamp: string;
 }
 
+/** A contrast of a multi-factor design the pipeline did not run (`intermediate_dataset_ids`). */
+export interface SkippedContrast {
+  name: string;
+  label: string;
+  skip_reason: 'not_estimable' | 'empty_cell';
+  /** An English sentence naming the contrast and what made it impossible. */
+  skip_message: string;
+}
+
 export interface SelfServiceAnalysis {
   id: string;
   project_id: string;
@@ -328,7 +337,13 @@ export interface SelfServiceAnalysis {
   comparisons_dataset_id: string | null;
   params: AnalysisParams;
   result_dataset_ids: string[];
-  intermediate_dataset_ids: { vst?: string; normalized?: string; umap?: string };
+  intermediate_dataset_ids: {
+    vst?: string;
+    normalized?: string;
+    umap?: string;
+    /** Several factors mode: the contrasts of the design that were not run, and why. */
+    skipped_contrasts?: SkippedContrast[];
+  };
   celery_task_id: string | null;
   current_step: string | null;
   progress_log: ProgressLogEntry[];

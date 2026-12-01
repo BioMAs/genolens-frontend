@@ -40,7 +40,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
-import type { Dataset, Project } from '@/types';
+import type { ContrastMeta, Dataset, Project, SelfServiceAnalysis } from '@/types';
 import {
   ComparisonSelectionProvider,
   useComparisonActions,
@@ -57,6 +57,7 @@ import type { ComparisonSamples } from '@/hooks/useComparisonSamples';
 import { useLocationHash } from '@/hooks/useLocationHash';
 import { useModuleAccess } from '@/hooks/useModuleAccess';
 import { useStudyThresholds } from '@/hooks/useStudyThresholds';
+import { contrastSentence } from '@/lib/contrastMeta';
 import { normalizeGeneKey } from '@/utils/geneKeys';
 import FocusDialog, { type FocusContext } from './FocusDialog';
 import GeneSheet from './GeneSheet';
@@ -114,11 +115,36 @@ function replaceLocation(search: string, hash: string) {
 }
 
 /**
- * Les deux conditions et leurs effectifs, comme `ComparisonSynthesis` les comptait : les deux
- * moitiés du nom (`KO_vs_WT`) et les échantillons de chacune. Rien quand un côté n'en a aucun :
- * « KO (3 samples) against WT (0) » ne décrirait pas ce qui a été comparé.
+ * Les colonnes étudiées du plan de l'analyse, dans l'ordre du tableau `factors` : c'est l'ordre dans
+ * lequel la phrase lit les facteurs d'un contraste. Les clés de `test` et `reference` ne le donnent
+ * pas (jsonb les range par longueur puis par octets). `undefined` sans plan : la phrase s'écrit alors
+ * sans ordre, ce que fait une analyse à un facteur.
  */
-function conditionsOf({ conditions, conditionMap }: ComparisonSamples): ReadingConditions | null {
+function studiedColumnsOf(analysis: SelfServiceAnalysis | undefined): string[] | undefined {
+  const factors = analysis?.params?.design_spec?.factors;
+  return factors?.filter((f) => f.role === 'studied').map((f) => f.column);
+}
+
+/**
+ * Les deux conditions et leurs effectifs.
+ *
+ * Quand l'analyse a écrit son contraste (toute analyse récente, à un facteur comme à plusieurs),
+ * c'est lui qui parle : les deux côtés, leurs effectifs `n_test` et `n_ref`, la strate partagée et
+ * ce que le modèle corrige (`contrastSentence`). Un côté vide ne s'affiche pas : « KO (3 samples)
+ * against WT (0) » ne décrirait pas ce qui a été comparé, et on lit alors les échantillons.
+ *
+ * Sans contraste (analyse ancienne), comme `ComparisonSynthesis` les comptait : les deux moitiés du
+ * nom (`KO_vs_WT`) et les échantillons de chacune. Rien quand un côté n'en a aucun.
+ */
+function conditionsOf(
+  { conditions, conditionMap }: ComparisonSamples,
+  contrast: ContrastMeta | null | undefined,
+  analysis: SelfServiceAnalysis | undefined
+): ReadingConditions | null {
+  if (contrast && contrast.n_test > 0 && contrast.n_ref > 0) {
+    const { left, right, stratum, adjusted } = contrastSentence(contrast, studiedColumnsOf(analysis));
+    return { a: left, na: contrast.n_test, b: right, nb: contrast.n_ref, stratum, adjusted };
+  }
   if (!conditions) return null;
   const values = Object.values(conditionMap);
   const count = (condition: string) => values.filter((value) => value === condition).length;
@@ -239,8 +265,16 @@ interface ReadingProps {
 }
 
 function Reading({ projectId, analysisId, globalDatasetId, context, project, degDataset }: ReadingProps) {
-  const { decodedName, actualComparisonName, enrichmentDataset, matrixDataset, samples, geneMap } =
-    context;
+  const {
+    decodedName,
+    actualComparisonName,
+    enrichmentDataset,
+    matrixDataset,
+    samples,
+    geneMap,
+    contrast,
+    analysis,
+  } = context;
   const access = useModuleAccess();
   const { summary, countsFailed, tested, answers } = useReadingData({
     degDataset,
@@ -396,7 +430,7 @@ function Reading({ projectId, analysisId, globalDatasetId, context, project, deg
           project={project}
           decodedName={decodedName}
           actualComparisonName={actualComparisonName}
-          conditions={conditionsOf(samples)}
+          conditions={conditionsOf(samples, contrast, analysis)}
           access={access}
           degDatasetId={degDataset.id}
           onOpenReportLayout={openReportLayout}

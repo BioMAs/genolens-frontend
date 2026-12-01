@@ -5,7 +5,8 @@
  *
  * Quatre éléments, pas un de plus :
  *   - le titre, qui est le nom de la comparaison (le seul `h1` de la page) ;
- *   - une phrase qui dit CE QUI est comparé — les deux conditions et leurs effectifs ;
+ *   - une phrase qui dit CE QUI est comparé — les deux conditions et leurs effectifs, la strate où
+ *     la comparaison est faite et ce que le modèle corrige quand le plan a plusieurs facteurs ;
  *   - la pastille des seuils, qui dit à quelles valeurs tout ce qui suit est compté et ouvre le
  *     dialogue qui les change ;
  *   - le rapport, seule action marquée : c'est ce que l'on emporte de cette page. À côté, un
@@ -36,6 +37,23 @@ export interface ReadingConditions {
   na: number;
   b: string;
   nb: number;
+  /** Les valeurs que les deux côtés partagent (« T6 ») : une comparaison multi-facteurs la dit. */
+  stratum?: string | null;
+  /** « adjusted for donor » : ce que le modèle corrige, quand il corrige quelque chose. */
+  adjusted?: string | null;
+}
+
+/**
+ * « KO (3 samples) against WT (3) », puis « , at T6 » quand les deux côtés partagent des valeurs,
+ * puis « · adjusted for donor » quand le modèle corrige quelque chose. Sans strate ni ajustement,
+ * c'est la phrase d'une comparaison à un facteur, mot pour mot.
+ */
+function conditionsSentence({ a, na, b, nb, stratum, adjusted }: ReadingConditions): string {
+  return [
+    `${a} (${na} samples) against ${b} (${nb})`,
+    stratum ? `, at ${stratum}` : '',
+    adjusted ? ` · ${adjusted}` : '',
+  ].join('');
 }
 
 interface Props {
@@ -86,11 +104,7 @@ export default function ReadingHeader({
           { label: project.name, href: `/projects/${projectId}` },
           { label: decodedName },
         ]}
-        description={
-          conditions
-            ? `${conditions.a} (${conditions.na} samples) against ${conditions.b} (${conditions.nb})`
-            : undefined
-        }
+        description={conditions ? conditionsSentence(conditions) : undefined}
         meta={
           <Button
             variant="outline"
