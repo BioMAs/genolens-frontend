@@ -281,9 +281,10 @@ function ComparisonRow({
   // Les échantillons de la ligne se lisent dans la feuille de SON analyse, par sa colonne (ou ses
   // cellules) : deux lignes de deux analyses n'ont pas la même feuille. Une feuille lue une seule
   // fois par analyse : la clé du cache est la feuille et la colonne.
+  // Un contraste qui compte ses deux côtés se passe de la feuille : rien n'est lu pour la ligne.
   const grouping = useMemo(() => sampleGroupingOf(analysis, datasets), [analysis, datasets]);
   const { data: conditionMap } = useSampleConditionMap(
-    analysisPending ? undefined : grouping.samplesDataset,
+    analysisPending || countsSides(contrast) ? undefined : grouping.samplesDataset,
     grouping.options
   );
   const replicates = useMemo(
@@ -396,6 +397,11 @@ function useRowCounts(comparison: ComparisonSummary, thresholds: VolcanoThreshol
   return { counts, failed: isError };
 }
 
+/** Le contraste de l'analyse compte-t-il des échantillons des deux côtés (`n_test`, `n_ref`) ? */
+function countsSides(contrast: ContrastMeta | null): contrast is ContrastMeta {
+  return contrast !== null && contrast.n_test > 0 && contrast.n_ref > 0;
+}
+
 /**
  * « 3 vs 2 » : les échantillons de chaque côté. Ceux que le contraste de l'analyse compte
  * (`n_test` contre `n_ref`) quand les deux côtés en ont ; sinon, quand le nom se lit `A_vs_B` et
@@ -406,9 +412,7 @@ function replicatesOf(
   encodedName: string,
   contrast: ContrastMeta | null
 ): string | null {
-  if (contrast && contrast.n_test > 0 && contrast.n_ref > 0) {
-    return `${contrast.n_test} vs ${contrast.n_ref}`;
-  }
+  if (countsSides(contrast)) return `${contrast.n_test} vs ${contrast.n_ref}`;
   const { conditions, conditionMap: kept } = selectComparisonSamples(conditionMap, encodedName);
   if (!conditions) return null;
   const values = Object.values(kept);

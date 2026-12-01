@@ -57,7 +57,6 @@ import type { ComparisonSamples } from '@/hooks/useComparisonSamples';
 import { useLocationHash } from '@/hooks/useLocationHash';
 import { useModuleAccess } from '@/hooks/useModuleAccess';
 import { useStudyThresholds } from '@/hooks/useStudyThresholds';
-import { contrastOf } from '@/lib/contrastMeta';
 import { normalizeGeneKey } from '@/utils/geneKeys';
 import FocusDialog, { type FocusContext } from './FocusDialog';
 import GeneSheet from './GeneSheet';
@@ -461,7 +460,6 @@ function Reading({ projectId, analysisId, globalDatasetId, context, project, deg
         <ApplicationsChapter
           degDatasetId={degDataset.id}
           comparisonName={actualComparisonName}
-          testLabel={contrastOf(degDataset)?.test_label}
           access={access}
           onOpenFocus={openFocus}
           className="lg:col-span-12"

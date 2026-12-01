@@ -310,6 +310,71 @@ describe("StudyComparisonsTable — the sheet and the column of each row's analy
     expect(mockApi.post).toHaveBeenCalledWith('/datasets/samples-2/query', { limit: 5000 });
   });
 
+  describe('how often the sheet is read', () => {
+    const NAMES = ['KO_vs_WT', 'A_vs_B', 'C_vs_D'];
+    const rows = NAMES.map((name, i) => ({ ...ROW, name, dataset_id: `deg-own-${i}` }));
+    const sizes = { n_test: 2, n_ref: 3 };
+    const contrastWith = (name: string) => ({
+      kind: 'pairwise',
+      test: { treatment: name },
+      reference: { treatment: 'ctrl' },
+      label: `${name} vs ctrl`,
+      test_label: name,
+      reference_label: 'ctrl',
+      test_samples: ['g1', 'g2'],
+      reference_samples: ['g3', 'g4', 'g5'],
+      ...sizes,
+    });
+    const datasetsOf = (withContrast: boolean) => [
+      dataset({ id: 'samples-1', type: DatasetType.METADATA_SAMPLE }),
+      dataset({ id: 'samples-2', type: DatasetType.METADATA_SAMPLE }),
+      ...NAMES.map((name, i) =>
+        dataset({
+          id: `deg-own-${i}`,
+          type: DatasetType.DEG,
+          dataset_metadata: {
+            analysis_id: 'a-own',
+            comparison_name: name,
+            ...(withContrast ? { contrast: contrastWith(name) } : {}),
+          },
+        })
+      ),
+    ];
+    const sheetReads = () => mockApi.post.mock.calls.filter(([url]) => /\/query$/.test(url));
+
+    it('reads the sheet once for any number of rows of one analysis', async () => {
+      analyses = [ownAnalysis({})];
+      routeApi(datasetsOf(false));
+      renderTable(DEFAULT_THRESHOLDS, rows);
+
+      // `A_vs_B` and `C_vs_D` name no condition of the sheet: only `KO_vs_WT` has replicates.
+      await waitFor(() => expect(cellsOf('KO_vs_WT')).toContain('2 vs 1'));
+      expect(sheetReads()).toHaveLength(1);
+      expect(sheetReads()[0][0]).toBe('/datasets/samples-2/query');
+    });
+
+    it('reads no sheet when every row has a contrast that counts both sides', async () => {
+      analyses = [ownAnalysis({})];
+      routeApi(datasetsOf(true));
+      renderTable(DEFAULT_THRESHOLDS, rows);
+
+      for (const name of NAMES) await waitFor(() => expect(cellsOf(name)).toContain('2 vs 3'));
+      expect(sheetReads()).toEqual([]);
+    });
+
+    it('reads the sheet for the rows that have no contrast, and only once', async () => {
+      analyses = [ownAnalysis({})];
+      // Two rows have a contrast, the third (an older run) does not.
+      routeApi(datasetsOf(true).map((d) =>
+        d.id === 'deg-own-2' ? { ...d, dataset_metadata: { analysis_id: 'a-own', comparison_name: 'C_vs_D' } } : d
+      ));
+      renderTable(DEFAULT_THRESHOLDS, rows);
+
+      await waitFor(() => expect(cellsOf('KO_vs_WT')).toContain('2 vs 3'));
+      await waitFor(() => expect(sheetReads()).toHaveLength(1));
+    });
+  });
+
   it("keeps the study's first sheet for a row whose analysis is unknown", async () => {
     analyses = [];
     routeApi(studyDatasets({}));

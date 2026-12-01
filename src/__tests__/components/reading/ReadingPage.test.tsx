@@ -1304,34 +1304,6 @@ describe('ReadingPage — the answers', () => {
     expect(new Set(novaCalls)).toEqual(new Set([JSON.stringify(['deg-1', 'KO_vs_WT', true])]));
   });
 
-  it('gives the nova the test side the analysis recorded, as the name of its centre', () => {
-    const claim = { name: 'Barrier', importance: 1, s_pro: 2, s_anti: 0.5, coherence: 0.8, n_for: 3, n_against: 1, subgroups: [] };
-    jest.mocked(useCosmOmicsNova).mockReturnValue({
-      data: { claims: [claim], status: 'ok' } as unknown as CosmOmicsNovaData,
-      isLoading: false,
-      error: null,
-    } as unknown as ReturnType<typeof useCosmOmicsNova>);
-    const contrast = {
-      kind: 'pairwise',
-      test: { treatment: 'expo', time: 'T6' },
-      reference: { treatment: 'ctrl', time: 'T6' },
-      label: 'expo vs ctrl at T6',
-      test_label: 'expo · T6',
-      reference_label: 'ctrl · T6',
-      test_samples: ['s1'],
-      reference_samples: ['s2'],
-      n_test: 1,
-      n_ref: 1,
-    };
-    renderReading({
-      access: allAccess,
-      context: { degDataset: dataset('deg-1', DatasetType.DEG, { deg_tested: TESTED, contrast }) },
-    });
-
-    const props = JSON.parse(screen.getByTestId('cosmomics-nova').getAttribute('data-props') ?? '{}');
-    expect(props.testLabel).toBe('expo · T6');
-  });
-
   it('asks for no saved reading without the AI, and says it is not in the plan', () => {
     renderReading({ access: { ...allAccess, ai: false } });
     for (const call of jest.mocked(useSavedInterpretation).mock.calls) expect(call[2]).toBe(false);

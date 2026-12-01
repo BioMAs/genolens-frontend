@@ -62,7 +62,9 @@ const contrast = (samples: { test: string[]; reference: string[] }) => ({
 function render(
   degMetadata: Record<string, unknown>,
   comparisonName = 'KO_vs_WT',
-  extraDatasets: Dataset[] = []
+  extraDatasets: Dataset[] = [],
+  /** The client's own retry rule: the default one retries a failed read after a second. */
+  retry: boolean | number = false
 ) {
   const datasets = [
     dataset('samples-1', DatasetType.METADATA_SAMPLE),
@@ -76,7 +78,7 @@ function render(
     isError: false,
   } as unknown as ReturnType<typeof useProjectDatasets>);
 
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry } } });
   const wrapper = ({ children }: { children: React.ReactNode }) =>
     React.createElement(QueryClientProvider, { client }, children);
   return renderHook(
@@ -213,6 +215,17 @@ describe('useComparisonContext — the sheet of the analysis', () => {
 
     await waitFor(() => expect(result.current.samples.sampleIds).toEqual(['s1', 's2', 's3', 's4']));
     expect(mockApi.post).toHaveBeenCalledWith('/datasets/samples-1/query', { limit: 5000 });
+  });
+
+  it('falls back at once, without a retry, when the analysis is gone (404)', async () => {
+    mockApi.get.mockRejectedValue(new Error('404'));
+    // A client that retries by default (3 times, the first after a second).
+    const { result } = render({ analysis_id: 'a1' }, 'KO_vs_WT', ownSheet(), 3);
+
+    await waitFor(() => expect(result.current.samples.sampleIds).toEqual(['s1', 's2', 's3', 's4']), {
+      timeout: 400,
+    });
+    expect(mockApi.get.mock.calls.filter(([url]) => url === '/analyses/a1')).toHaveLength(1);
   });
 
   it("keeps the study's first sheet, and asks for no analysis, when the dataset names none", async () => {

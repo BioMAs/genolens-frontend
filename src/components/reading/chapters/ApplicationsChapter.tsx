@@ -17,8 +17,6 @@ import { partDomId, READING_PARTS, type FocusKind, type ReadingPart } from '../r
 interface ApplicationsChapterProps {
   degDatasetId: string;
   comparisonName: string;
-  /** `contrastOf(degDataset)?.test_label` : le nom au centre de la nova d'un contraste à plusieurs facteurs. */
-  testLabel?: string | null;
   access: ModuleAccess;
   onOpenFocus: (kind: FocusKind) => void;
   /** La largeur que la grille du tableau de bord donne à la carte. */
@@ -121,15 +119,7 @@ function openAction(unlocked: boolean, label: string, onClick: () => void): Reac
  * autre, comme dans `CosmOmicsNovaView` ; un nom choisi qui a disparu des données retombe sur la
  * première. La nova garde la charte CosmOmics sur son propre papier clair (`nova-paper`).
  */
-function SkinNova({
-  data,
-  seed,
-  testLabel,
-}: {
-  data: CosmOmicsNovaData;
-  seed: string;
-  testLabel?: string | null;
-}) {
+function SkinNova({ data, seed }: { data: CosmOmicsNovaData; seed: string }) {
   const [picked, setPicked] = useState<string | null>(null);
   const hatchId = `nova-legend-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const selected = data.claims.find((claim) => claim.name === picked) ?? data.claims[0];
@@ -148,7 +138,6 @@ function SkinNova({
           <CosmOmicsNova
             data={data}
             seed={seed}
-            testLabel={testLabel}
             selectedClaim={selected.name}
             onSelectClaim={setPicked}
           />
@@ -190,10 +179,9 @@ function TargetsPart({ access, onOpenFocus }: { access: ModuleAccess; onOpenFocu
 function SkinPart({
   degDatasetId,
   comparisonName,
-  testLabel,
   access,
   onOpenFocus,
-}: Pick<ApplicationsChapterProps, 'degDatasetId' | 'comparisonName' | 'testLabel' | 'access' | 'onOpenFocus'>) {
+}: Pick<ApplicationsChapterProps, 'degDatasetId' | 'comparisonName' | 'access' | 'onOpenFocus'>) {
   // `enabled` suit le verrou : sans le module, rien n'est demandé au serveur.
   const { data, isLoading, error } = useCosmOmicsNova(degDatasetId, comparisonName, access.skin);
 
@@ -222,7 +210,7 @@ function SkinPart({
       </Note>
     );
   } else {
-    body = <SkinNova data={data} seed={`${degDatasetId}|${comparisonName}`} testLabel={testLabel} />;
+    body = <SkinNova data={data} seed={`${degDatasetId}|${comparisonName}`} />;
   }
 
   return (
@@ -265,7 +253,6 @@ function SignaturePart({ access, onOpenFocus }: { access: ModuleAccess; onOpenFo
 export default function ApplicationsChapter({
   degDatasetId,
   comparisonName,
-  testLabel,
   access,
   onOpenFocus,
   className,
@@ -277,7 +264,6 @@ export default function ApplicationsChapter({
         <SkinPart
           degDatasetId={degDatasetId}
           comparisonName={comparisonName}
-          testLabel={testLabel}
           access={access}
           onOpenFocus={onOpenFocus}
         />

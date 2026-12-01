@@ -15,7 +15,6 @@ import mock from '@/components/cosmomics/cosmomicsNovaMock.json';
 import {
   NOVA,
   centreLabel,
-  conditionOf,
   formatP,
   layoutNova,
   polar,
@@ -350,29 +349,6 @@ describe('what the nova draws says what the payload says', () => {
     expect(layoutNova({ ...honestData, condition: undefined }, { seed: 'x' }).condition).toBe('Group X');
     expect(layoutNova({ ...honestData, condition: undefined, contrast: '' }, { seed: 'x' }).condition).toBe('');
     expect(layoutNova(honestData, { seed: 'x' }).condition).toBe('Group X');
-  });
-
-  it('writes the test side the analysis recorded in the centre, before reading the name', () => {
-    // A multi-factor contrast is not `A_vs_B`: its name cannot say what its test side is.
-    const multi = { ...honestData, condition: undefined, contrast: 'expo_vs_ctrl_at_T6' };
-
-    expect(layoutNova(multi, { seed: 'x', testLabel: 'expo · T6' }).condition).toBe('expo · T6');
-    expect(conditionOf('expo_vs_ctrl_at_T6', 'expo · T6')).toBe('expo · T6');
-    // The payload's own condition is still the first word.
-    expect(layoutNova({ ...multi, condition: 'Mock active' }, { seed: 'x', testLabel: 'expo · T6' }).condition).toBe(
-      'Mock active',
-    );
-  });
-
-  it('reads the numerator of the name when the analysis recorded no test side', () => {
-    const named = { ...honestData, condition: undefined, contrast: 'Group X_vs_Y' };
-
-    expect(layoutNova(named, { seed: 'x' }).condition).toBe('Group X');
-    expect(layoutNova(named, { seed: 'x', testLabel: null }).condition).toBe('Group X');
-    expect(layoutNova(named, { seed: 'x', testLabel: '' }).condition).toBe('Group X');
-    expect(conditionOf('Group X_vs_Y')).toBe('Group X');
-    expect(conditionOf('KO vs WT', null)).toBe('KO');
-    expect(conditionOf(undefined)).toBe('');
   });
 
   it('derives the side of a sub-group from its delta, balanced within the backend tolerance', () => {

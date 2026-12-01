@@ -239,18 +239,10 @@ export interface NovaLayoutOptions {
   showDust?: boolean;
   /** Significance threshold: the ring is drawn there. Defaults to the payload's own. */
   alpha?: number;
-  /** `contrastOf(degDataset)?.test_label`: names the centre when the payload names none. */
-  testLabel?: string | null;
 }
 
-/**
- * The name in the central disc: the test side the analysis recorded for the contrast
- * (`contrastOf(dataset)?.test_label`: "expo · T6"), which a multi-factor name such as
- * `expo_vs_ctrl_at_T6` cannot give; else the numerator of "A_vs_B", like the backend's
- * `condition_label`.
- */
-export function conditionOf(contrast: string | undefined, testLabel?: string | null): string {
-  if (testLabel) return testLabel;
+/** The numerator of "A_vs_B", like the backend's `condition_label` — the name in the central disc. */
+export function conditionOf(contrast: string | undefined): string {
   return (contrast ?? '').split(/[_\s]+vs[_\s]+/i)[0].trim();
 }
 
@@ -558,7 +550,7 @@ export function layoutNova(data: CosmOmicsNovaData, options: NovaLayoutOptions):
     bubbles,
     labels,
     bounds,
-    condition: data.condition || conditionOf(data.contrast, options.testLabel),
+    condition: data.condition || conditionOf(data.contrast),
     unlinked: { total: unlinkedTotal, drawn: unlinkedDrawn, termsCapped },
   };
 }

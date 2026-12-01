@@ -9,8 +9,6 @@ import CosmOmicsNovaView from './CosmOmicsNovaView';
 interface Props {
   datasetId?: string;
   comparisonName: string;
-  /** `contrastOf(degDataset)?.test_label`: the centre name of a contrast the payload names no side of. */
-  testLabel?: string | null;
 }
 
 /** Same rule as every add-on surface: the per-user Skin claims flag, or an admin role. */
@@ -34,7 +32,7 @@ function Message({ icon, title, children }: { icon: React.ReactNode; title: stri
 }
 
 /** CosmOmics module of a comparison: the pathway nova, then its AI reading. */
-export default function CosmOmicsPanel({ datasetId, comparisonName, testLabel }: Props) {
+export default function CosmOmicsPanel({ datasetId, comparisonName }: Props) {
   const { data: profile, isLoading: profileLoading } = useUserProfile();
   const unlocked = hasCosmeticsAccess(profile);
   const { data, isLoading, error } = useCosmOmicsNova(datasetId, comparisonName, unlocked);
@@ -96,7 +94,6 @@ export default function CosmOmicsPanel({ datasetId, comparisonName, testLabel }:
         data={data}
         seed={`${datasetId}|${comparisonName}`}
         filename={`CosmOmics_nova_${comparisonName}`}
-        testLabel={testLabel}
       />
       <CosmOmicsAIPanel datasetId={datasetId} comparisonName={comparisonName} alpha={data.alpha} />
     </div>

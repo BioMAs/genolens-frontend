@@ -5,7 +5,6 @@ import { Download } from 'lucide-react';
 import { buttonClasses } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import type { Dataset, Project } from '@/types';
-import { contrastOf } from '@/lib/contrastMeta';
 import type { ComparisonContext } from '@/components/comparison/useComparisonContext';
 import type { ModuleAccess } from '@/hooks/useModuleAccess';
 import type { ModuleId } from '@/components/modules/ModuleSelector';
@@ -286,11 +285,7 @@ export const FOCUS_VIEWS: Record<FocusKind, FocusView> = {
   claims: {
     lock: { flag: 'skin', module: 'claim', copy: 'claims' },
     render: ({ degDataset, actualComparisonName }) => (
-      <CosmOmicsPanel
-        datasetId={degDataset.id}
-        comparisonName={actualComparisonName}
-        testLabel={contrastOf(degDataset)?.test_label}
-      />
+      <CosmOmicsPanel datasetId={degDataset.id} comparisonName={actualComparisonName} />
     ),
   },
   signature: {

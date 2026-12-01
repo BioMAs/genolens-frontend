@@ -176,9 +176,10 @@ export function useComparisonContext({
   // The conditions of an analysis' samples are read in the sheet of THAT analysis, by its column
   // (or, in a multi-factor one, from the cells of its VST): the study's first sheet and a column
   // called `condition` are only what a dataset that names no analysis, or an analysis that cannot
-  // be read, leaves. While the record is on its way nothing is read, not even the wrong sheet.
+  // be read, leaves. While the record is on its way nothing is read, not even the wrong sheet: so
+  // no retry, or an analysis that was deleted would hold the samples back for the retry delay.
   const degAnalysisId = analysisIdOfDataset(degDataset);
-  const analysisQuery = useAnalysis(degAnalysisId ?? '', !!degAnalysisId);
+  const analysisQuery = useAnalysis(degAnalysisId ?? '', !!degAnalysisId, { retry: false });
   const samplesQuery = useComparisonSamples(datasets, comparisonName, contrast, {
     analysis: analysisQuery.data,
     pending: !!degAnalysisId && analysisQuery.isPending,
