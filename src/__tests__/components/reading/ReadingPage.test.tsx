@@ -1405,6 +1405,113 @@ describe('ReadingPage — header and deep links', () => {
     expect(propsOf('reading-header').conditions).toBeNull();
   });
 
+  /** The contrast metadata a DEG dataset carries, as `contrastOf` returns it. */
+  const contrastMeta = (overrides: Record<string, unknown> = {}) => ({
+    kind: 'pairwise',
+    test: { treatment: 'expo', time: 'T6' },
+    reference: { treatment: 'ctrl', time: 'T6' },
+    label: 'expo vs ctrl at T6',
+    test_label: 'expo · T6',
+    reference_label: 'ctrl · T6',
+    test_samples: ['c1', 'c2', 'c3'],
+    reference_samples: ['c4', 'c5', 'c6'],
+    n_test: 3,
+    n_ref: 3,
+    adjusted_for: ['donor'],
+    ...overrides,
+  });
+
+  /** The analysis record, with the studied columns of its design (the order the sentence reads). */
+  const designAnalysis = (columns: string[]) => ({
+    id: 'a1',
+    params: {
+      design_spec: {
+        version: 1,
+        factors: [
+          ...columns.map((column) => ({ column, role: 'studied' })),
+          { column: 'donor', role: 'pairing' },
+        ],
+        contrasts: [],
+      },
+    },
+  });
+
+  it('tells the stratum and the adjustment of a multi-factor comparison, with the metadata counts', () => {
+    renderReading({
+      context: {
+        contrast: contrastMeta(),
+        analysis: designAnalysis(['treatment', 'time']),
+      },
+    });
+    expect(propsOf('reading-header').conditions).toEqual({
+      a: 'expo',
+      na: 3,
+      b: 'ctrl',
+      nb: 3,
+      stratum: 'T6',
+      adjusted: 'adjusted for donor',
+    });
+  });
+
+  it('reads the factors in the order of the design, not the order the metadata stores them in', () => {
+    const differing = {
+      test: { time: 'T6', treatment: 'expo' },
+      reference: { time: 'T0', treatment: 'ctrl' },
+      adjusted_for: [],
+    };
+    renderReading({
+      context: {
+        contrast: contrastMeta(differing),
+        analysis: designAnalysis(['treatment', 'time']),
+      },
+    });
+    expect(propsOf('reading-header').conditions).toMatchObject({
+      a: 'expo · T6',
+      b: 'ctrl · T0',
+      stratum: null,
+    });
+  });
+
+  it('reads a single-factor comparison naturally: no stratum, nothing adjusted for', () => {
+    renderReading({
+      context: {
+        contrast: contrastMeta({
+          test: { condition: 'KO' },
+          reference: { condition: 'WT' },
+          test_label: 'KO',
+          reference_label: 'WT',
+          adjusted_for: [],
+        }),
+        // No design: the sentence is called without a factor order.
+        analysis: { id: 'a1', params: { condition_column: 'condition' } },
+      },
+    });
+    // The 3 and 3 of the metadata, not the 2 and 1 the sheet counts in the test's samples.
+    expect(propsOf('reading-header').conditions).toEqual({
+      a: 'KO',
+      na: 3,
+      b: 'WT',
+      nb: 3,
+      stratum: null,
+      adjusted: null,
+    });
+  });
+
+  it('keeps the plain sentence while the analysis record is not there yet', () => {
+    renderReading({ context: { contrast: contrastMeta({ adjusted_for: [] }), analysis: undefined } });
+    expect(propsOf('reading-header').conditions).toMatchObject({ a: 'expo', b: 'ctrl', stratum: 'T6' });
+  });
+
+  it('falls back to the sample counts when the metadata counts a side as empty', () => {
+    renderReading({ context: { contrast: contrastMeta({ n_test: 0 }) } });
+    expect(propsOf('reading-header').conditions).toEqual({ a: 'KO', na: 2, b: 'WT', nb: 1 });
+  });
+
+  it('keeps the current sentence without contrast metadata', () => {
+    renderReading({ context: { contrast: null, analysis: undefined } });
+    expect(propsOf('reading-header').conditions).toEqual({ a: 'KO', na: 2, b: 'WT', nb: 1 });
+  });
+
   it('mounts the gene-list deep link, so ?geneList= keeps selecting genes', () => {
     renderReading();
     expect(propsOf('gene-list-deep-link')).toEqual({ projectId: 'p1' });

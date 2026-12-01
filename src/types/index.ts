@@ -227,6 +227,67 @@ export enum SelfServiceAnalysisStatus {
 
 export type OmicsDataType = 'transcriptomics' | 'proteomics' | 'lipidomics';
 
+/** Multi-factor design (module science): the plan the user builds and the server checks. */
+export type DesignRole = 'studied' | 'covariate' | 'pairing';
+
+export interface DesignFactor {
+  column: string;
+  role: DesignRole;
+  reference?: string;
+  type?: 'categorical' | 'numeric';
+}
+
+export interface DesignContrast {
+  name: string;
+  kind: 'pairwise';
+  test: Record<string, string>;
+  reference: Record<string, string>;
+}
+
+export interface DesignSpec {
+  version: 1;
+  factors: DesignFactor[];
+  contrasts: DesignContrast[];
+}
+
+export interface DesignProblem {
+  code: string;
+  msg: string;
+  blocking: boolean;
+  column: string | null;
+  contrast: string | null;
+}
+
+/** The server's reading of a `DesignSpec` against the sample sheet (`POST /analyses/design-check`). */
+export interface DesignCheck {
+  sample_id_column: string;
+  columns: { column: string; levels: string[]; n_missing: number; numeric: boolean }[];
+  cells: { id: string; label: string; levels: Record<string, string>; n: number }[];
+  formula: string;
+  adjusted_for: string[];
+  n_samples: number;
+  residual_df: number | null;
+  excluded_samples: string[];
+  contrasts: { name: string; label: string; estimable: boolean; n_test: number; n_ref: number }[];
+  problems: DesignProblem[];
+  ok: boolean;
+}
+
+/** `dataset_metadata.contrast` of a DEG dataset: what was compared, written by the pipeline. */
+export interface ContrastMeta {
+  kind: 'pairwise';
+  test: Record<string, string>;
+  reference: Record<string, string>;
+  label: string;
+  test_label: string;
+  reference_label: string;
+  test_samples: string[];
+  reference_samples: string[];
+  n_test: number;
+  n_ref: number;
+  adjusted_for?: string[];
+}
+
 export interface AnalysisParams {
   design: 'auto' | 'condition' | 'batch_condition';
   fdr: number;
@@ -246,12 +307,23 @@ export interface AnalysisParams {
   /** Sample-sheet column the comparisons were built on (wizard contrast builder).
    *  Omitted/null → the R pipeline auto-detects condition/group/groupe/treatment/genotype. */
   condition_column?: string | null;
+  /** Multi-factor design (several factors mode). Sent instead of `comparisons_dataset_id`. */
+  design_spec?: DesignSpec | null;
 }
 
 export interface ProgressLogEntry {
   step: string;
   message?: string;
   timestamp: string;
+}
+
+/** A contrast of a multi-factor design the pipeline did not run (`intermediate_dataset_ids`). */
+export interface SkippedContrast {
+  name: string;
+  label: string;
+  skip_reason: 'not_estimable' | 'empty_cell';
+  /** An English sentence naming the contrast and what made it impossible. */
+  skip_message: string;
 }
 
 export interface SelfServiceAnalysis {
@@ -265,7 +337,13 @@ export interface SelfServiceAnalysis {
   comparisons_dataset_id: string | null;
   params: AnalysisParams;
   result_dataset_ids: string[];
-  intermediate_dataset_ids: { vst?: string; normalized?: string; umap?: string };
+  intermediate_dataset_ids: {
+    vst?: string;
+    normalized?: string;
+    umap?: string;
+    /** Several factors mode: the contrasts of the design that were not run, and why. */
+    skipped_contrasts?: SkippedContrast[];
+  };
   celery_task_id: string | null;
   current_step: string | null;
   progress_log: ProgressLogEntry[];
@@ -281,7 +359,8 @@ export interface SelfServiceAnalysisCreate {
   data_type: OmicsDataType;
   matrix_dataset_id: string;
   samples_dataset_id: string;
-  comparisons_dataset_id: string;
+  /** Absent in several factors mode: the contrasts come from `params.design_spec`. */
+  comparisons_dataset_id?: string;
   params: AnalysisParams;
 }
 

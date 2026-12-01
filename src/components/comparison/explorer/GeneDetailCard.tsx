@@ -52,6 +52,8 @@ interface Props {
   enrichmentDataset?: Dataset;
   sampleIds?: string[];
   conditionBySample?: Record<string, string>;
+  /** The two groups, `[test, reference]`, when the comparison states them; else read from its name. */
+  conditions?: [string, string];
   /** Symbol to query STRING with, when the gene key is an accession. */
   symbol?: string;
 }
@@ -64,6 +66,7 @@ export default function GeneDetailCard({
   enrichmentDataset,
   sampleIds,
   conditionBySample,
+  conditions,
   symbol,
 }: Props) {
   const selection = useSelection();
@@ -84,6 +87,7 @@ export default function GeneDetailCard({
     comparisonName,
     sampleIds,
     conditionBySample,
+    conditions,
   });
 
   const { index: pathwayIndex, isLoading: pathwaysLoading } = useGeneToPathways({

@@ -40,7 +40,7 @@ In the **Comparisons** block:
 
 1. Define your comparisons:
    - With the builder: choose the **Grouping (condition) column** of your sample sheet. Then, for each comparison, pick a **Test condition** and a **Reference condition**. The name fills in automatically as `test_vs_reference`. Click **Add a comparison** for more, then **Use these comparisons**.
-   - Or click **Upload a contrast file instead** and drop your comparison list.
+   - Or switch to **Upload a file** and drop your comparison list.
 2. Type an **Analysis name**, for example *First pass, default settings*.
 3. Check the **Species**. It is needed for the functional enrichment.
 4. Leave **Method settings** folded. It keeps sensible defaults: adjusted p-value below 0.05, fold change of at least 1.5×, and all three statistical methods, with DESeq2 deciding.

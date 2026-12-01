@@ -19,23 +19,28 @@ import type { EnrichmentConfig } from './methodDefaults';
 export function Deseq2Fields({
   params,
   onChange,
+  hideDesign = false,
 }: {
   params: AnalysisParams;
   onChange: (params: AnalysisParams) => void;
+  /** Several factors mode: the design is the user's own, so the formula choice is not offered. */
+  hideDesign?: boolean;
 }) {
   return (
     <div className="p-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      <SelectField
-        label="Design formula"
-        value={params.design}
-        options={[
-          { value: 'auto',            label: 'Auto-detect' },
-          { value: 'condition',       label: '~ condition' },
-          { value: 'batch_condition', label: '~ batch + condition' },
-        ]}
-        onChange={v => onChange({ ...params, design: v as AnalysisParams['design'] })}
-        hint="Auto-detect works in most cases."
-      />
+      {!hideDesign && (
+        <SelectField
+          label="Design formula"
+          value={params.design}
+          options={[
+            { value: 'auto',            label: 'Auto-detect' },
+            { value: 'condition',       label: '~ condition' },
+            { value: 'batch_condition', label: '~ batch + condition' },
+          ]}
+          onChange={v => onChange({ ...params, design: v as AnalysisParams['design'] })}
+          hint="Auto-detect works in most cases."
+        />
+      )}
       <NumberField
         label="FDR threshold (p-adj)"
         value={params.fdr}

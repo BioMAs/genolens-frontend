@@ -48,6 +48,26 @@ export function samplesDatasetOf(
   return id ? datasets.find((d) => d.id === id) : undefined;
 }
 
+/**
+ * Dans un plan à plusieurs facteurs, la cellule de chaque échantillon (`échantillon -> cellule`,
+ * « ctrl · T0 ») : le serveur l'écrit dans les métadonnées (`sample_cells`) de la matrice VST de
+ * l'analyse. Elle remplace la colonne de condition de la feuille, qu'un tel plan n'a pas.
+ *
+ * `null` pour une analyse sans `design_spec` (une VST qui porterait des cellules ne change pas
+ * ses groupes), et quand la VST n'en porte pas d'exploitables.
+ */
+export function sampleCellsOf(
+  analysis: SelfServiceAnalysis,
+  datasets: Dataset[]
+): Record<string, string> | null {
+  if (!analysis.params?.design_spec) return null;
+  const cells = vstDatasetOf(analysis, datasets)?.dataset_metadata?.sample_cells;
+  if (typeof cells !== 'object' || cells === null || Array.isArray(cells)) return null;
+  const values = Object.values(cells);
+  if (values.length === 0 || !values.every((cell) => typeof cell === 'string')) return null;
+  return cells as Record<string, string>;
+}
+
 /** Le rapport de qualité, rangé dans les métadonnées de la VST, sinon de la matrice normalisée. */
 export function qcReportOf(analysis: SelfServiceAnalysis, datasets: Dataset[]): QCReport | null {
   const vstReport = vstDatasetOf(analysis, datasets)?.dataset_metadata?.qc_report;

@@ -35,6 +35,7 @@ export function useDataCheck({
   matrixDatasetId,
   samplesDatasetId,
   conditionColumn = null,
+  designMode = false,
 }: {
   /** Les jeux de l'étude (`useProjectDatasets`). */
   datasets: Dataset[];
@@ -42,6 +43,8 @@ export function useDataCheck({
   samplesDatasetId: string | null;
   /** Grouping column picked in the contrast builder; null for an uploaded contrast file. */
   conditionColumn?: string | null;
+  /** Several factors mode: no condition column is expected in the sample sheet. */
+  designMode?: boolean;
 }): DataCheck {
   const matrixDs = matrixDatasetId ? datasets.find(d => d.id === matrixDatasetId) : undefined;
   const samplesDs = samplesDatasetId ? datasets.find(d => d.id === samplesDatasetId) : undefined;
@@ -59,8 +62,9 @@ export function useDataCheck({
       sampleRows: sampleSheet?.data,
       sampleColumns: sampleSheet?.columns,
       conditionColumn,
+      designMode,
     }),
-    [matrixDs?.dataset_metadata, sampleSheet, conditionColumn],
+    [matrixDs?.dataset_metadata, sampleSheet, conditionColumn, designMode],
   );
 
   const bothReady = isMatrixReady && isSamplesReady;

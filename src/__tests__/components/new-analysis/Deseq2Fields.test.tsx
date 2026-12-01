@@ -35,6 +35,18 @@ describe('DESeq2 settings', () => {
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ min_reps: 'auto' }));
   });
 
+  it('offers the design formula, and hides it when the design is the user\'s own', () => {
+    const { unmount } = render(<Deseq2Fields params={DEFAULT_DESEQ2_PARAMS} onChange={jest.fn()} />);
+    expect(screen.getByText('Design formula')).toBeInTheDocument();
+    unmount();
+
+    render(<Deseq2Fields params={DEFAULT_DESEQ2_PARAMS} onChange={jest.fn()} hideDesign />);
+    expect(screen.queryByText('Design formula')).not.toBeInTheDocument();
+    // The other settings stay.
+    expect(screen.getByText('FDR threshold (p-adj)')).toBeInTheDocument();
+    expect(screen.getByText('DEA method')).toBeInTheDocument();
+  });
+
   it('presents DESeq2 as the method that decides', () => {
     renderFields();
     expect(screen.getByDisplayValue(/DESeq2 decides/)).toBeInTheDocument();
