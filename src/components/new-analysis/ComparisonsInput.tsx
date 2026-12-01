@@ -10,10 +10,11 @@
  * quelle colonne il porte : `onUploaded` n'en donne pas, et le pipeline retombe sur ses alias.
  *
  * Un seul mode porte les comparaisons à la fois. Changer de mode le dit à la page
- * (`onModeChange`, qui efface ce que l'ancien mode avait produit) et, en quittant « Several
- * factors », retire le plan que le constructeur avait signalé (`onDesign(null)`). Le constructeur
- * de plans n'est monté qu'avec le module : sans lui, le bloc verrouillé le remplace et rien n'est
- * demandé au serveur.
+ * (`onModeChange`) et, en quittant « Several factors », retire le plan que le constructeur avait
+ * signalé (`onDesign(null)`, `onDesignChecking(false)`). Le constructeur de plans n'est monté
+ * qu'avec le module : sans lui, le bloc verrouillé le remplace et rien n'est demandé au serveur ; et
+ * tant que le profil n'est pas arrivé (`designAccessLoaded`), ni l'un ni l'autre : on ne montre pas
+ * un verrou à qui a le module.
  *
  * `title` occupe la ligne du sélecteur de mode (l'assistant y met son intertitre) ; `bodyRef`
  * désigne le constructeur ou la carte, pour qu'une page puisse y porter le focus.
@@ -46,11 +47,15 @@ interface ComparisonsInputProps {
   contrastsDataset: Dataset | undefined;
   /** The module that unlocks "Several factors" (`useModuleAccess().science`). */
   canUseDesign: boolean;
+  /** The profile that says whether the module is there has arrived (`useModuleAccess().loaded`). */
+  designAccessLoaded: boolean;
   onUploaded: (datasetId: string, projectId: string) => void;
   onBuilt: (datasetId: string, conditionColumn: string) => void;
   /** A design the server accepts and that holds a contrast, or `null` (none, or withdrawn). */
   onDesign: (spec: DesignSpec | null) => void;
-  /** The mode changed: what the previous one produced is no longer the user's choice. */
+  /** The design builder waits for the server's answer: `null` from `onDesign` then means "not yet". */
+  onDesignChecking?: (checking: boolean) => void;
+  /** The mode changed: the page decides what it keeps of what the previous one produced. */
   onModeChange: (mode: ComparisonsMode) => void;
   resolveProjectId?: () => Promise<string | null>;
   title?: React.ReactNode;
@@ -65,9 +70,11 @@ export default function ComparisonsInput({
   contrastsDatasetId,
   contrastsDataset,
   canUseDesign,
+  designAccessLoaded,
   onUploaded,
   onBuilt,
   onDesign,
+  onDesignChecking,
   onModeChange,
   resolveProjectId,
   title,
@@ -81,7 +88,10 @@ export default function ComparisonsInput({
     if (next === mode) return;
     // The design builder reports a spec while it is mounted and says nothing when it goes: the
     // spec it last reported is withdrawn here.
-    if (mode === 'design') onDesign(null);
+    if (mode === 'design') {
+      onDesign(null);
+      onDesignChecking?.(false);
+    }
     setMode(next);
     onModeChange(next);
   };
@@ -123,13 +133,20 @@ export default function ComparisonsInput({
               // A sheet still being read cannot be checked: the builder waits for it.
               samplesDatasetId={samplesReady ? samplesDatasetId : null}
               onChange={onDesign}
+              onCheckingChange={onDesignChecking}
+              // One factor with no adjustment is the Build mode's job.
+              onUseBuilder={() => switchMode('builder')}
             />
-          ) : (
+          ) : designAccessLoaded ? (
             <LockedPart
               module="science"
               title="Multi-factor designs"
               body="Compare several factors at once, such as treatment and time, and adjust for pairing or covariates, in a single analysis. Your plan does not include it."
             />
+          ) : (
+            <p role="status" className="rounded-control bg-surface-2 px-4 py-6 text-center text-body-sm text-secondary">
+              Checking your plan…
+            </p>
           )
         ) : contrastsDatasetId || mode === 'upload' ? (
           <DatasetUploadCard

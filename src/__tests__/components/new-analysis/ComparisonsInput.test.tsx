@@ -5,7 +5,8 @@
  * garde qu'il est branché sur la carte, et qu'il se tait pour le format que le constructeur écrit.
  *
  * Et le troisième mode, « Several factors » : le constructeur de plans (sans le module, le bloc
- * verrouillé), et un changement de mode qui efface ce que l'autre mode avait produit.
+ * verrouillé, et rien tant que le profil n'est pas arrivé), et un changement de mode qui retire le
+ * plan signalé sans que la page oublie ce que les autres modes avaient produit.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
@@ -31,10 +32,18 @@ jest.mock('@/components/new-analysis/design/DesignBuilder', () => ({
     matrixDatasetId: string | null;
     samplesDatasetId: string | null;
     onChange: (spec: unknown) => void;
+    onCheckingChange?: (checking: boolean) => void;
+    onUseBuilder?: () => void;
   }) => (
     <div data-testid="design-builder" data-matrix={props.matrixDatasetId} data-samples={props.samplesDatasetId}>
       <button type="button" onClick={() => props.onChange({ version: 1, factors: [], contrasts: [] })}>
         emit design
+      </button>
+      <button type="button" onClick={() => props.onCheckingChange?.(true)}>
+        emit checking
+      </button>
+      <button type="button" onClick={() => props.onUseBuilder?.()}>
+        use build
       </button>
     </div>
   ),
@@ -55,6 +64,7 @@ const mockedPost = api.post as jest.Mock;
 
 interface InputOverrides {
   canUseDesign?: boolean;
+  designAccessLoaded?: boolean;
   samplesReady?: boolean;
   contrastsDatasetId?: string | null;
 }
@@ -64,6 +74,7 @@ function renderInput(overrides: InputOverrides = {}) {
     onUploaded: jest.fn(),
     onBuilt: jest.fn(),
     onDesign: jest.fn(),
+    onDesignChecking: jest.fn(),
     onModeChange: jest.fn(),
   };
   const utils = render(
@@ -75,6 +86,7 @@ function renderInput(overrides: InputOverrides = {}) {
       contrastsDatasetId={overrides.contrastsDatasetId ?? null}
       contrastsDataset={undefined}
       canUseDesign={overrides.canUseDesign ?? true}
+      designAccessLoaded={overrides.designAccessLoaded ?? true}
       {...callbacks}
     />,
   );
@@ -148,6 +160,66 @@ describe('ComparisonsInput — the three modes', () => {
     expect(screen.queryByTestId('design-builder')).not.toBeInTheDocument();
     expect(mockedPost).not.toHaveBeenCalled();
     expect(onDesign).not.toHaveBeenCalled();
+  });
+
+  // The profile that says whether the module is there may still be on its way: no lock to show yet.
+  it('shows no lock, and mounts nothing, until the plan is known', () => {
+    renderInput({ canUseDesign: false, designAccessLoaded: false });
+    fireEvent.click(mode('Several factors'));
+
+    expect(screen.queryByRole('heading', { name: 'Multi-factor designs' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ask for access' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('design-builder')).not.toBeInTheDocument();
+    expect(screen.getByText('Checking your plan…')).toBeInTheDocument();
+  });
+
+  it('mounts the builder as soon as the plan is known and has the module', () => {
+    const { rerender, onDesign, onDesignChecking, onModeChange, onBuilt, onUploaded } = renderInput({
+      canUseDesign: false,
+      designAccessLoaded: false,
+    });
+    fireEvent.click(mode('Several factors'));
+    rerender(
+      <ComparisonsInput
+        projectId="p1"
+        matrixDatasetId="m1"
+        samplesDatasetId="s1"
+        samplesReady
+        contrastsDatasetId={null}
+        contrastsDataset={undefined}
+        canUseDesign
+        designAccessLoaded
+        onUploaded={onUploaded}
+        onBuilt={onBuilt}
+        onDesign={onDesign}
+        onDesignChecking={onDesignChecking}
+        onModeChange={onModeChange}
+      />,
+    );
+    expect(screen.getByTestId('design-builder')).toBeInTheDocument();
+    expect(screen.queryByText('Checking your plan…')).not.toBeInTheDocument();
+  });
+
+  it('hands the builder\'s checking flag to the page, and withdraws it when the mode goes', () => {
+    const { onDesignChecking } = renderInput();
+    fireEvent.click(mode('Several factors'));
+    fireEvent.click(screen.getByRole('button', { name: 'emit checking' }));
+    expect(onDesignChecking).toHaveBeenLastCalledWith(true);
+
+    fireEvent.click(mode('Build'));
+    expect(onDesignChecking).toHaveBeenLastCalledWith(false);
+  });
+
+  it('switches to Build when the builder says one factor needs no design', () => {
+    const { onDesign, onModeChange } = renderInput();
+    fireEvent.click(mode('Several factors'));
+    fireEvent.click(screen.getByRole('button', { name: 'use build' }));
+
+    expect(onModeChange).toHaveBeenLastCalledWith('builder');
+    expect(onDesign).toHaveBeenLastCalledWith(null);
+    expect(mode('Build')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('contrast builder')).toBeInTheDocument();
+    expect(screen.queryByTestId('design-builder')).not.toBeInTheDocument();
   });
 
   it('does not lock the single-factor modes', () => {

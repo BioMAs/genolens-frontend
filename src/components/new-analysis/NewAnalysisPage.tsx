@@ -121,6 +121,8 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
   const [comparisonsMode, setComparisonsMode] = useState<ComparisonsMode>('builder');
   /** The design the builder last reported as launchable; only read in the Several factors mode. */
   const [designSpec, setDesignSpec] = useState<DesignSpec | null>(null);
+  /** The design builder is waiting for the server: no design yet, but one may be on its way. */
+  const [designChecking, setDesignChecking] = useState(false);
   const [analysisName, setAnalysisName] = useState('');
   const [species, setSpecies] = useState('human');
   const [deseq2Params, setDeseq2Params] = useState<AnalysisParams>({ ...DEFAULT_DESEQ2_PARAMS });
@@ -142,7 +144,10 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
   const createAnalysis = useCreateAnalysis();
   const quotaBlocked = useAnalysisQuotaBlocked();
   const anno = useAnnoDbCategories(species || 'human', settingsOpen);
-  const canUseDesign = useModuleAccess().science;
+  const moduleAccess = useModuleAccess();
+  const canUseDesign = moduleAccess.science;
+  // Until the profile is in, `science` is false for everyone: that is "not known", not "locked".
+  const designAccessLoaded = moduleAccess.loaded;
   const designMode = comparisonsMode === 'design';
   // The request carries one mode's data. Whatever the page still holds from another mode is not
   // read: the design only in its own mode (and with the module), the contrasts only outside it.
@@ -193,13 +198,19 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
     setConditionColumn(column);
     refreshDatasets(studyId);
   };
-  // Another way of setting the comparisons: what the previous one produced is not the user's
-  // choice any more, and the comparisons start over.
+  // Another way of setting the comparisons. Build and Upload a file make the same thing (a
+  // contrast file): going from one to the other starts that file over. "Several factors" is a side
+  // trip: entering it, even locked, or coming back from it leaves the single-factor work as it was
+  // (the request ignores it meanwhile: `activeContrastsId`), and what the design builder had
+  // reported goes.
   const handleComparisonsMode = (next: ComparisonsMode) => {
+    const sideTrip = next === 'design' || comparisonsMode === 'design';
     setComparisonsMode(next);
+    setDesignSpec(null);
+    setDesignChecking(false);
+    if (sideTrip) return;
     setContrastsId(null);
     setConditionColumn(null);
-    setDesignSpec(null);
   };
   // `useImportFromGeo` redemande déjà les jeux de l'étude importée. L'organisme de la série
   // pré-remplit l'espèce quand il correspond à une espèce proposée ; sinon elle ne change pas.
@@ -216,6 +227,17 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
   };
 
   // ── Ce qui manque encore, dans l'ordre de la page ──────────────────────────
+  /** Pourquoi il n'y a pas de plan à lancer : le module, ou le plan lui-même, ou sa vérification. */
+  const designProblem = (): string => {
+    if (!canUseDesign) {
+      return designAccessLoaded
+        ? 'Multi-factor designs need the scientific module'
+        : 'Your access to multi-factor designs is still being checked';
+    }
+    return designChecking
+      ? 'The design is being checked…'
+      : 'Set up a valid design with at least one contrast first';
+  };
   const missing = (): Problem | null => {
     if (!matrixId) return { field: 'counts', message: 'Add a count table first' };
     const counts = fileProblem(
@@ -235,14 +257,7 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
     if (samples) return samples;
     if (check.report.blocking) return { field: 'samples', message: 'Fix the sample sheet first' };
     if (designMode) {
-      if (!activeDesign) {
-        return {
-          field: 'comparisons',
-          message: canUseDesign
-            ? 'Set up a valid design with at least one contrast first'
-            : 'Multi-factor designs need the scientific module',
-        };
-      }
+      if (!activeDesign) return { field: 'comparisons', message: designProblem() };
     } else {
       if (!contrastsId) return { field: 'comparisons', message: 'Choose the comparisons first' };
       const comparisons = fileProblem(
@@ -439,9 +454,11 @@ export default function NewAnalysisPage({ projectId }: { projectId?: string }) {
               contrastsDatasetId={contrastsId}
               contrastsDataset={contrastsDs}
               canUseDesign={canUseDesign}
+              designAccessLoaded={designAccessLoaded}
               onUploaded={handleContrastsUploaded}
               onBuilt={handleContrastsBuilt}
               onDesign={setDesignSpec}
+              onDesignChecking={setDesignChecking}
               onModeChange={handleComparisonsMode}
               resolveProjectId={study.ensureStudy}
               bodyRef={comparisonsRef}
