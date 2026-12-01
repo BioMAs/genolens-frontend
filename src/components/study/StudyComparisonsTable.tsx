@@ -11,8 +11,9 @@
  * n'a ni cases ni barre : il n'y aurait rien à comparer.
  *
  * **Les comptes sont ceux de la lecture.** Chaque ligne recompte son nuage de volcano
- * (`deriveSignificance`) aux seuils de l'étude, seuils par défaut compris : la même requête que la
- * lecture, la même clé de cache, si bien qu'ouvrir la comparaison ensuite ne refait rien. Jamais
+ * (`deriveSignificance`) aux seuils propres de son analyse (`analysisThresholdsOf`) que ceux de
+ * l'étude resserrent : la même règle, la même requête que la lecture, la même clé de cache, si bien
+ * qu'ouvrir la comparaison ensuite ne refait rien. Jamais
  * les comptes de l'ingestion (`deg_up` / `deg_down`), qui peuvent n'avoir appliqué ni padj ni
  * log2FC : la table contredirait la lecture sous une légende qui dit le contraire. Tant que le
  * nuage n'est pas là, la ligne affiche « … » et une barre vide.
@@ -58,7 +59,13 @@ import { useSampleConditionMap } from '@/hooks/useSampleConditionMap';
 import { useTopPathways } from '@/hooks/useTopPathways';
 import { useVolcanoPoints } from '@/hooks/useVisualizations';
 import { contrastOf } from '@/lib/contrastMeta';
-import { deriveSignificance, type VolcanoThresholds } from '@/utils/volcano';
+import {
+  analysisThresholdsOf,
+  deriveSignificance,
+  studyThresholdsText,
+  type AnalysisThresholds,
+  type VolcanoThresholds,
+} from '@/utils/volcano';
 import type { ContrastMeta, Dataset, SelfServiceAnalysis } from '@/types';
 import { analysisIdOfDataset, analysisLabel } from './analysisLabels';
 import { studyComparisonHref, type ComparePick } from './studyRoutes';
@@ -146,7 +153,7 @@ export default function StudyComparisonsTable({
         <table className="w-full border-collapse text-body-sm">
           {/* Le nom de la table, et les seuils auxquels ses comptes sont pris. */}
           <caption className="sr-only">
-            {`Comparisons of this study, counted at padj < ${thresholds.padj}, |log2FC| > ${thresholds.logfc}`}
+            {`Comparisons of this study, counted at ${studyThresholdsText(thresholds)}`}
           </caption>
           <thead>
             <tr className="border-b border-line text-left text-caption font-medium text-muted">
@@ -275,7 +282,12 @@ function ComparisonRow({
 }: ComparisonRowProps) {
   const rowRef = useRef<HTMLTableRowElement>(null);
   const near = useNearViewport(rowRef);
-  const { counts, failed: countsFailed } = useRowCounts(comparison, thresholds, near);
+  // La règle de l'analyse de la ligne, comme la lecture la prend (`useReadingData`).
+  const own = useMemo(
+    () => analysisThresholdsOf(datasets.find((d) => d.id === comparison.dataset_id), analysis),
+    [datasets, comparison.dataset_id, analysis]
+  );
+  const { counts, failed: countsFailed } = useRowCounts(comparison, thresholds, near, own);
   // Pas d'identifiant tant que la ligne est loin : la requête n'est pas lancée.
   const process = useTopPathways(near ? enrichmentDatasetId : undefined, comparison.name, 1);
   // Les échantillons de la ligne se lisent dans la feuille de SON analyse, par sa colonne (ou ses
@@ -383,16 +395,22 @@ function Pending({ failed = false }: { failed?: boolean }) {
 }
 
 /**
- * Up et down de la ligne, recomptés dans son nuage aux seuils de l'étude, comme la lecture — le
- * nuage n'est demandé que quand la ligne est près de l'écran (`near`). `counts` vaut `null` tant
- * qu'il n'est pas là, et `failed` dit qu'il ne viendra pas.
+ * Up et down de la ligne, recomptés dans son nuage aux seuils propres de son analyse resserrés par
+ * ceux de l'étude, comme la lecture — le nuage n'est demandé que quand la ligne est près de
+ * l'écran (`near`). `counts` vaut `null` tant qu'il n'est pas là, et `failed` dit qu'il ne viendra
+ * pas.
  */
-function useRowCounts(comparison: ComparisonSummary, thresholds: VolcanoThresholds, near: boolean) {
+function useRowCounts(
+  comparison: ComparisonSummary,
+  thresholds: VolcanoThresholds,
+  near: boolean,
+  own: AnalysisThresholds | null
+) {
   const { data, isError } = useVolcanoPoints(comparison.dataset_id, comparison.name, near);
   const points = data?.points;
   const counts = useMemo(
-    () => (points ? deriveSignificance(points, thresholds) : null),
-    [points, thresholds]
+    () => (points ? deriveSignificance(points, thresholds, own) : null),
+    [points, thresholds, own]
   );
   return { counts, failed: isError };
 }

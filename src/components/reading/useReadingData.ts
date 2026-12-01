@@ -15,7 +15,7 @@
  */
 
 import { useMemo } from 'react';
-import type { Dataset } from '@/types';
+import type { Dataset, SelfServiceAnalysis } from '@/types';
 import { useDatasetStats } from '@/hooks/useDatasets';
 import { useSignificanceSummary } from '@/hooks/useSignificanceSummary';
 import { useTopGenes } from '@/hooks/useTopGenes';
@@ -23,7 +23,11 @@ import { useTopPathways } from '@/hooks/useTopPathways';
 import { useSavedInterpretation } from '@/hooks/useSavedInterpretation';
 import { useCosmOmicsNova } from '@/hooks/useCosmOmicsNova';
 import type { ModuleAccess } from '@/hooks/useModuleAccess';
-import type { SignificanceSummary } from '@/utils/volcano';
+import {
+  analysisThresholdsOf,
+  type AnalysisThresholds,
+  type SignificanceSummary,
+} from '@/utils/volcano';
 import { buildAnswers, type Answer, type AnswerKey } from './answers';
 
 /** Les symboles que la réponse 2 nomme, de chaque côté. */
@@ -32,6 +36,8 @@ const TOP_DOWN_NAMED = 2;
 
 interface ReadingDataInput {
   degDataset: Dataset;
+  /** L'analyse du jeu DEG, une fois lue : son `fdr` est le seuil de padj de ses propres DEG. */
+  analysis: SelfServiceAnalysis | undefined;
   enrichmentDataset: Dataset | undefined;
   /** Le nom de l'URL, décodé : c'est sous lui que la métadonnée range une comparaison épinglée. */
   decodedName: string;
@@ -43,8 +49,13 @@ interface ReadingDataInput {
 }
 
 export interface ReadingData {
-  /** Up / down aux seuils de la page ; `null` tant que le nuage n'est pas là. */
+  /**
+   * Up / down aux seuils propres de l'analyse (les étiquettes UP/DOWN du pipeline), que les seuils
+   * de la page ne peuvent que resserrer ; `null` tant que le nuage n'est pas là.
+   */
   summary: SignificanceSummary | null;
+  /** Ces seuils propres (`analysisThresholdsOf`) ; `null` pour une table importée. */
+  analysisThresholds: AnalysisThresholds | null;
   /** Le nuage du volcano n'a pas pu être lu (et aucun décompte n'est là) : réponses 1, 2 et chapitre 1. */
   countsFailed: boolean;
   /** Gènes testés ; `null` quand on ne le sait pas. */
@@ -78,6 +89,7 @@ function testedFromMetadata(
 
 export function useReadingData({
   degDataset,
+  analysis,
   enrichmentDataset,
   decodedName,
   actualComparisonName,
@@ -86,8 +98,17 @@ export function useReadingData({
 }: ReadingDataInput): ReadingData {
   const pinned = !!globalDatasetId;
 
-  // Le décompte unique de la page, aux seuils du contexte (ceux de l'URL, bornés).
-  const { summary } = useSignificanceSummary(degDataset.id, actualComparisonName);
+  // Le décompte unique de la page : la règle de l'analyse, resserrée par les seuils du contexte.
+  const analysisThresholds = useMemo(
+    () => analysisThresholdsOf(degDataset, analysis),
+    [degDataset, analysis]
+  );
+  const { summary } = useSignificanceSummary(
+    degDataset.id,
+    actualComparisonName,
+    true,
+    analysisThresholds
+  );
 
   // Le dénominateur : la métadonnée d'abord, `/stats` seulement quand elle ne l'a pas.
   const fromMetadata = testedFromMetadata(degDataset, decodedName, pinned);
@@ -154,5 +175,5 @@ export function useReadingData({
     ]
   );
 
-  return { summary, countsFailed, tested, answers };
+  return { summary, analysisThresholds, countsFailed, tested, answers };
 }

@@ -14,6 +14,10 @@ import ThresholdControl from '@/components/comparison/explorer/ThresholdControl'
  *
  * Ce réglage est celui de l'étude : le fournisseur de la page l'enregistre à chaque changement
  * (`onThresholdsEdited`), d'ici comme de la vue agrandie, et la boîte n'a rien à câbler.
+ *
+ * Au réglage le plus large, les comptes suivent les seuils propres de chaque analyse
+ * (`countingRule`) : la boîte le dit, sinon « 0.58 » sélectionné contredirait la pastille
+ * « |log2FC| ≥ 0.585 ».
  */
 export default function ThresholdsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
@@ -24,6 +28,10 @@ export default function ThresholdsDialog({ open, onClose }: { open: boolean; onC
       description="One setting for every count and chart of this study, kept in this browser."
     >
       <ThresholdControl />
+      <p className="mt-3 text-caption text-muted">
+        At the widest setting, genes are counted at their analysis&apos;s own thresholds; any
+        tighter setting narrows that list.
+      </p>
     </Dialog>
   );
 }

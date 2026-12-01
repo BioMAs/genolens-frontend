@@ -170,3 +170,74 @@ describe('two callers', () => {
     expect(mockApi.get).toHaveBeenCalledTimes(1);
   });
 });
+
+/**
+ * The count the R pipeline wrote into `contrast:`: padj < fdr and |log2FC| >= min_log2fc. The
+ * page used to recount at padj < 0.05, |log2FC| > 0.58 and took the genes between 0.58 and
+ * log2(1.5) the pipeline had not labelled.
+ */
+describe("at the analysis's own thresholds", () => {
+  const OWN = { padj: 0.05, logfc: Math.log2(1.5) };
+  const LABELLED = [
+    point('UP', 2, 1e-6),
+    point('ON_FLOOR', Math.log2(1.5), 0.01),
+    point('BETWEEN', 0.582, 1e-6),
+    point('DOWN', -2, 1e-4),
+    point('NS', 0.1, 0.5),
+  ];
+
+  beforeEach(() => {
+    mockApi.get.mockResolvedValue({
+      data: { dataset_id: 'ds-1', comparison_name: 'KO_vs_WT', points: LABELLED, cached: true },
+    });
+  });
+
+  it('counts the pipeline labels at the default page thresholds', async () => {
+    const { wrapper } = makeWrapper();
+    const { result } = renderHook(() => useSignificanceSummary('ds-1', 'KO_vs_WT', true, OWN), {
+      wrapper,
+    });
+
+    await waitFor(() => expect(result.current.summary).not.toBeNull());
+    expect(result.current.summary).toMatchObject({ up: 2, down: 1, ns: 2 });
+  });
+
+  it('counts at the page thresholds without them, as before', async () => {
+    const { wrapper } = makeWrapper();
+    const { result } = renderHook(() => useSignificanceSummary('ds-1', 'KO_vs_WT'), { wrapper });
+
+    await waitFor(() => expect(result.current.summary).not.toBeNull());
+    expect(result.current.summary).toMatchObject({ up: 3, down: 1, ns: 1 });
+  });
+
+  it("lets the study's override narrow the analysis's list, never widen it", async () => {
+    const { wrapper } = makeWrapper();
+    const { result } = renderHook(
+      () => ({
+        counts: useSignificanceSummary('ds-1', 'KO_vs_WT', true, OWN),
+        actions: useComparisonActions(),
+      }),
+      { wrapper }
+    );
+    await waitFor(() => expect(result.current.counts.summary).not.toBeNull());
+
+    // padj tightened, log2FC left on 0.58: BETWEEN stays out, the analysis's floor holds.
+    act(() => {
+      result.current.actions.setThresholds({ padj: 0.001, logfc: 0.58 });
+    });
+    await waitFor(() => expect(result.current.counts.summary).toMatchObject({ up: 1, down: 1 }));
+    expect(mockApi.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not recount for the same thresholds rebuilt by the caller', async () => {
+    const { wrapper } = makeWrapper();
+    const { result, rerender } = renderHook(
+      () => useSignificanceSummary('ds-1', 'KO_vs_WT', true, { ...OWN }),
+      { wrapper }
+    );
+    await waitFor(() => expect(result.current.summary).not.toBeNull());
+    const first = result.current.summary;
+    rerender();
+    expect(result.current.summary).toBe(first);
+  });
+});

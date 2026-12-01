@@ -20,12 +20,22 @@
  * Costs nothing extra to call more than once — `useVolcanoPoints` is keyed without thresholds
  * (`['visualization','volcano-cloud', …]`), so every caller shares one React Query entry and a
  * threshold change recounts in memory without a request.
+ *
+ * **At the analysis's own thresholds.** Given them (`own`, from `analysisThresholdsOf`), the count
+ * follows `countingRule`: at the default page thresholds it is the R pipeline's `contrast:` UP/DOWN
+ * labels (`padj < fdr`, `|log2FC| >= min_log2fc`), not a recount at 0.05 / 0.58 that let in the
+ * genes between 0.58 and log2(1.5) the pipeline had not labelled; tightened page thresholds narrow
+ * it. Without them (an imported table), the page thresholds, as before.
  */
 
 import { useMemo } from 'react';
 import { useThresholds } from '@/contexts/ComparisonSelectionContext';
 import { useVolcanoPoints } from '@/hooks/useVisualizations';
-import { deriveSignificance, type SignificanceSummary } from '@/utils/volcano';
+import {
+  deriveSignificance,
+  type AnalysisThresholds,
+  type SignificanceSummary,
+} from '@/utils/volcano';
 
 export interface SignificanceSummaryResult {
   /** Up / down / not-significant at the live thresholds. `null` until the cloud has loaded. */
@@ -37,16 +47,29 @@ export interface SignificanceSummaryResult {
 export function useSignificanceSummary(
   datasetId: string,
   comparisonName: string,
-  enabled: boolean = true
+  enabled: boolean = true,
+  own: AnalysisThresholds | null = null
 ): SignificanceSummaryResult {
   const thresholds = useThresholds();
   const { data, isLoading, isError } = useVolcanoPoints(datasetId, comparisonName, enabled);
 
   const points = data?.points;
+  // By value: a caller that rebuilds the same thresholds each render does not recount.
+  const ownPadj = own?.padj;
+  const ownLogfc = own?.logfc;
 
   const summary = useMemo(
-    () => (points ? deriveSignificance(points, thresholds) : null),
-    [points, thresholds]
+    () =>
+      points
+        ? deriveSignificance(
+            points,
+            thresholds,
+            ownPadj === undefined || ownLogfc === undefined
+              ? null
+              : { padj: ownPadj, logfc: ownLogfc }
+          )
+        : null,
+    [points, thresholds, ownPadj, ownLogfc]
   );
 
   return { summary, isLoading, isError };
