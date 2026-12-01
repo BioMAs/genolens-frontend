@@ -171,6 +171,7 @@ export type DdSignatureDirection = 'both' | 'up' | 'down';
  */
 export type DdReplicatesSource =
   | 'analysis_samplesheet'
+  | 'analysis_contrast'
   | 'project_samplesheet'
   | 'user'
   | 'unknown';
