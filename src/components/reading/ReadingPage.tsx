@@ -274,6 +274,8 @@ function Reading({ projectId, analysisId, globalDatasetId, context, project, deg
     geneMap,
     contrast,
     analysis,
+    analysisPending,
+    datasets,
   } = context;
   const access = useModuleAccess();
   const { summary, countsFailed, tested, answers } = useReadingData({
@@ -409,6 +411,10 @@ function Reading({ projectId, analysisId, globalDatasetId, context, project, deg
       samples,
       geneMap,
       sampleConditionMap: samples.conditionMap,
+      analysis,
+      analysisPending,
+      contrast,
+      datasets,
     }),
     [
       projectId,
@@ -419,6 +425,10 @@ function Reading({ projectId, analysisId, globalDatasetId, context, project, deg
       actualComparisonName,
       samples,
       geneMap,
+      analysis,
+      analysisPending,
+      contrast,
+      datasets,
     ]
   );
 

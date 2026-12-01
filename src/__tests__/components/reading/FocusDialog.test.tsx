@@ -14,11 +14,18 @@ import FocusDialog, {
   type FocusContext,
 } from '@/components/reading/FocusDialog';
 import { LOCKED_COPY } from '@/components/reading/LockedPart';
+import { MATRIX_SELECTION } from '@/components/heatmap/degHeatmapPlan';
 import { FOCUS_KINDS, type FocusKind } from '@/components/reading/readingRoutes';
 import type { ModuleAccess } from '@/hooks/useModuleAccess';
 import { ComparisonSelectionProvider } from '@/contexts/ComparisonSelectionContext';
 import { DEFAULT_THRESHOLDS } from '@/utils/volcano';
-import { DatasetStatus, DatasetType, type Dataset, type Project } from '@/types';
+import {
+  DatasetStatus,
+  DatasetType,
+  type Dataset,
+  type Project,
+  type SelfServiceAnalysis,
+} from '@/types';
 import { DEG_EXPORT_COLUMNS } from '@/hooks/useDegGenes';
 
 const mockRendered: string[] = [];
@@ -503,7 +510,69 @@ describe('FocusDialog — the props each module gets', () => {
       comparisonName: 'KO_vs_WT',
       sampleIds: ['s1', 's2', 's3', 's4'],
       sampleConditionMap: { s1: 'KO', s2: 'KO', s3: 'WT', s4: 'WT' },
+      topDegs: MATRIX_SELECTION,
     });
+  });
+
+  it("draws the heatmap on the analysis' VST: its top 50, at its thresholds, on the contrast's samples", () => {
+    const vst = { ...dataset('vst-1', DatasetType.MATRIX, 'VST'), dataset_metadata: { source: 'vst' } };
+    renderFocus({
+      kind: 'heatmap',
+      context: {
+        ...withMatrix,
+        degDataset: { ...degDataset, dataset_metadata: { min_log2fc: 0.58 } },
+        analysis: {
+          id: 'a1',
+          params: { fdr: 0.01 },
+          intermediate_dataset_ids: { vst: 'vst-1' },
+        } as unknown as SelfServiceAnalysis,
+        datasets: [matrixDataset, vst],
+        contrast: {
+          kind: 'pairwise',
+          test: {},
+          reference: {},
+          label: 'KO vs WT',
+          test_label: 'KO',
+          reference_label: 'WT',
+          test_samples: ['s1', 's2'],
+          reference_samples: ['s4'],
+          n_test: 2,
+          n_ref: 1,
+        },
+      },
+    });
+    expect(propsOf('heatmap-section')).toEqual({
+      degDataset: { ...degDataset, dataset_metadata: { min_log2fc: 0.58 } },
+      matrixDataset: vst,
+      comparisonName: 'KO_vs_WT',
+      sampleIds: ['s1', 's2', 's4'],
+      sampleConditionMap: { s1: 'KO', s2: 'KO', s4: 'WT' },
+      topDegs: {
+        source: 'vst',
+        thresholds: { padj: 0.01, logfc: 0.58 },
+        topN: 50,
+        clusterTogether: true,
+      },
+    });
+  });
+
+  it('waits for the analysis before choosing the matrix of the heatmap', () => {
+    renderFocus({ kind: 'heatmap', context: { ...withMatrix, analysisPending: true } });
+    expect(screen.queryByTestId('heatmap-section')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Loading…');
+  });
+
+  it("draws the heatmap of a matrix-less study on the analysis' VST", () => {
+    const vst = { ...dataset('vst-1', DatasetType.MATRIX, 'VST'), dataset_metadata: { source: 'vst' } };
+    renderFocus({
+      kind: 'heatmap',
+      context: {
+        ...withoutMatrix,
+        analysis: { id: 'a1', params: {}, intermediate_dataset_ids: { vst: 'vst-1' } } as never,
+        datasets: [vst],
+      },
+    });
+    expect(propsOf('heatmap-section').matrixDataset).toEqual(vst);
   });
 
   it('leaves the samples out when the comparison has none, rather than passing empty ones', () => {

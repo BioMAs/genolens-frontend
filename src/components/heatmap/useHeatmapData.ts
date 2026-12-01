@@ -2,8 +2,12 @@ import { useState, useEffect, useCallback } from 'react';
 import api from '@/utils/api';
 import { Dataset } from '@/types';
 import { ClusteringParams, HeatmapData } from './types';
+import { DEFAULT_HEATMAP_THRESHOLDS, type HeatmapThresholds } from './degHeatmapPlan';
 
 const PREVIEW_GENES = 25; // genes per group (UP + DOWN) for instant preview
+
+/** What `/deg-genes` serves in one page at most (`page_size` is capped at 1000 server-side). */
+const DEG_GENES_PAGE_MAX = 1000;
 
 /** A gene the caller already knows about, standing in for one the hook would have discovered. */
 export interface HeatmapGeneRow {
@@ -12,12 +16,44 @@ export interface HeatmapGeneRow {
   padj: number;
 }
 
+/**
+ * The genes sent to `/cluster-heatmap`, as its two lists. The endpoint clusters each list on its
+ * own and stacks them, `up` first.
+ *
+ * `clusterTogether` puts every gene in the one list, so they share a single clustering: the
+ * pipeline's way, whose 50 genes are ranked by adjusted p-value whatever their direction (a sort
+ * that keeps the order of ties). Otherwise UP and DOWN are split, at most half of `topN` each,
+ * and every one of them when `topN` is 0 — the "0 = all" this view always announced, which a
+ * slice at half the DEG count had been cutting short for a comparison with more UP than DOWN.
+ */
+export function pickHeatmapGenes(
+  rows: HeatmapGeneRow[],
+  { topN, clusterTogether }: { topN: number; clusterTogether: boolean }
+): { up: string[]; down: string[] } {
+  const ids = (list: HeatmapGeneRow[]) => list.map((row) => row.gene_id);
+  if (clusterTogether) {
+    const ranked = [...rows].sort((a, b) => a.padj - b.padj);
+    return { up: ids(topN > 0 ? ranked.slice(0, topN) : ranked), down: [] };
+  }
+  const up = rows.filter((row) => row.logFC > 0);
+  const down = rows.filter((row) => row.logFC < 0);
+  if (topN <= 0) return { up: ids(up), down: ids(down) };
+  return {
+    up: ids(up.slice(0, Math.ceil(topN / 2))),
+    down: ids(down.slice(0, Math.floor(topN / 2))),
+  };
+}
+
 interface UseHeatmapDataProps {
   degDataset: Dataset;
   matrixDataset: Dataset;
   sampleIds?: string[];
   comparisonName: string;
   params: ClusteringParams;
+  /** What makes a gene a DEG; the fixed 0.05 and 1.0 when the caller knows no better. */
+  thresholds?: HeatmapThresholds;
+  /** One clustering for every gene rather than UP and DOWN apart (`pickHeatmapGenes`). */
+  clusterTogether?: boolean;
   /**
    * Genes to plot instead of discovering them.
    *
@@ -68,8 +104,11 @@ export function useHeatmapData({
   sampleIds,
   comparisonName,
   params,
+  thresholds = DEFAULT_HEATMAP_THRESHOLDS,
+  clusterTogether = false,
   genesOverride,
 }: UseHeatmapDataProps): UseHeatmapDataReturn {
+  const { padj: padjMax, logfc: logfcMin } = thresholds;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [plotData, setPlotData] = useState<HeatmapData | null>(null);
@@ -97,18 +136,24 @@ export function useHeatmapData({
       }
 
       // --- Strategy A: DB deg-genes endpoint ---
+      // The top genes by padj fit in one page, which the endpoint serves. The 5000 asked
+      // otherwise is over its cap: it answers 422 and Strategy B runs, as it always has.
+      const pageSize =
+        clusterTogether && params.top_n_genes > 0 && params.top_n_genes <= DEG_GENES_PAGE_MAX
+          ? params.top_n_genes
+          : 5000;
       if (degRows.length === 0) {
         try {
           const dbResp = await api.get(
             `/datasets/${degDataset.id}/deg-genes/${encodeURIComponent(comparisonName)}`,
             {
               params: {
-                padj_max: 0.05,
-                logfc_min: 1.0,
+                padj_max: padjMax,
+                logfc_min: logfcMin,
                 sort_by: 'padj',
                 sort_order: 'asc',
                 page: 1,
-                page_size: 5000,
+                page_size: pageSize,
               },
             }
           );
@@ -161,8 +206,8 @@ export function useHeatmapData({
         const safeLogFCCol = /^[a-zA-Z0-9_.:/\-]+$/.test(logFCCol) ? logFCCol : undefined;
         const queryResp = await api.post(`/datasets/${degDataset.id}/query`, {
           limit: 5000,
-          padj_max: 0.05,
-          logfc_min: 1.0,
+          padj_max: padjMax,
+          logfc_min: logfcMin,
           ...(safeLogFCCol ? { sort_by: safeLogFCCol, sort_desc: true } : {}),
         });
 
@@ -214,13 +259,10 @@ export function useHeatmapData({
       });
       setGeneMetadata(metadata);
 
-      // Split into UP / DOWN
-      const limit = params.top_n_genes > 0 ? params.top_n_genes : degRows.length;
-      const upAll = degRows.filter(r => r.logFC > 0);
-      const downAll = degRows.filter(r => r.logFC < 0);
-
-      const upFull = upAll.slice(0, Math.ceil(limit / 2)).map(r => r.gene_id);
-      const downFull = downAll.slice(0, Math.floor(limit / 2)).map(r => r.gene_id);
+      const { up: upFull, down: downFull } = pickHeatmapGenes(degRows, {
+        topN: params.top_n_genes,
+        clusterTogether,
+      });
 
       if (upFull.length === 0 && downFull.length === 0) {
         setError('No significant DEGs found (could not detect logFC column in response).');
@@ -264,6 +306,14 @@ export function useHeatmapData({
         return { z: finalZ, x, y: finalY, logFCs, type: 'clustering' };
       };
 
+      // A single clustering of at most a few dozen genes: one pass, no preview to replace.
+      if (clusterTogether) {
+        setPlotData(await callClusterHeatmap(upFull, downFull));
+        setIsPreview(false);
+        setLoading(false);
+        return;
+      }
+
       // --- 2. Preview pass: first 25 UP + 25 DOWN for instant display ---
       const upPreview = upFull.slice(0, PREVIEW_GENES);
       const downPreview = downFull.slice(0, PREVIEW_GENES);
@@ -297,7 +347,17 @@ export function useHeatmapData({
       setError(detail || typedErr.message || 'Failed to load heatmap');
       setLoading(false);
     }
-  }, [degDataset, matrixDataset, sampleIds, comparisonName, params, genesOverride]);
+  }, [
+    degDataset,
+    matrixDataset,
+    sampleIds,
+    comparisonName,
+    params,
+    padjMax,
+    logfcMin,
+    clusterTogether,
+    genesOverride,
+  ]);
 
   useEffect(() => {
     fetchHeatmapData();

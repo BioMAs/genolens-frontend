@@ -18,6 +18,7 @@ import { useEffect, useState } from 'react';
 import ReadingPage, { LAST_READING_KEY } from '@/components/reading/ReadingPage';
 import { formatCount } from '@/components/reading/answers';
 import { FOCUS_TITLES } from '@/components/reading/FocusDialog';
+import { MATRIX_SELECTION } from '@/components/heatmap/degHeatmapPlan';
 import ThresholdsDialog from '@/components/reading/ThresholdsDialog';
 import { FOCUS_KINDS, partDomId, READING_PARTS, type FocusKind } from '@/components/reading/readingRoutes';
 import {
@@ -1144,6 +1145,7 @@ describe('ReadingPage — focus views', () => {
       comparisonName: 'KO_vs_WT',
       sampleIds: ['s1', 's2', 's3'],
       sampleConditionMap: CONDITION_MAP,
+      topDegs: MATRIX_SELECTION,
     });
   });
 
