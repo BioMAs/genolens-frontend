@@ -324,10 +324,14 @@ function groupBlocks(analyses: SelfServiceAnalysis[], datasets: Dataset[]): Grou
   for (const analysis of analyses) {
     const grouping = sampleGroupingOf(analysis, datasets);
     const { conditionColumn, sampleCells } = grouping.options;
-    // Les cellules sont celles d'une analyse : jamais partagées.
+    // Les cellules sont celles d'une analyse : jamais partagées. Une analyse qui ne nomme pas sa
+    // colonne lit celle que la feuille désigne (`column_mapping.condition`, sinon `condition`) : la
+    // même que celle qui la nomme, d'où la clé sur la colonne lue, pas sur ce qui est enregistré.
     const key = sampleCells
       ? `cells:${analysis.id}`
-      : `${grouping.samplesDataset?.id ?? ''}|${conditionColumn?.toLowerCase() ?? ''}`;
+      : `${grouping.samplesDataset?.id ?? ''}|${(
+          conditionColumn || grouping.samplesDataset?.column_mapping?.condition || 'condition'
+        ).toLowerCase()}`;
     const block = blocks.get(key);
     if (block) block.names.push(analysis.name);
     else blocks.set(key, { key, names: [analysis.name], grouping });
@@ -521,7 +525,11 @@ function AnalysisMethod({
       </p>
       <div className="space-y-2">
         <h4 className="text-caption font-semibold uppercase tracking-[0.06em] text-muted">Parameters</h4>
-        <AnalysisParameters analysis={analysis} />
+        <AnalysisParameters
+          analysis={analysis}
+          // Les jeux DEG de l'analyse, lus dans la liste de l'étude (déjà là) : ils disent le modèle.
+          degDatasets={datasets.filter((d) => d.type === DatasetType.DEG && belongsToAnalysis(d, analysis))}
+        />
       </div>
       <div className="space-y-2">
         <h4 className="text-caption font-semibold uppercase tracking-[0.06em] text-muted">Quality</h4>

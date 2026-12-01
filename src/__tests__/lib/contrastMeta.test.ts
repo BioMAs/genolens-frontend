@@ -1,5 +1,5 @@
-import { contrastOf, contrastSentence } from '@/lib/contrastMeta';
-import { DatasetStatus, DatasetType, type ContrastMeta, type Dataset } from '@/types';
+import { contrastOf, contrastSentence, modelFormulaOf, modelOf } from '@/lib/contrastMeta';
+import { DatasetStatus, DatasetType, type ContrastMeta, type Dataset, type DesignSpec } from '@/types';
 
 const META: ContrastMeta = {
   kind: 'pairwise',
@@ -186,5 +186,91 @@ describe('contrastSentence', () => {
         reference_label: 'ctrl',
       }),
     ).toEqual({ left: 'expo', right: 'ctrl', stratum: null, adjusted: 'adjusted for donor' });
+  });
+});
+
+const SPEC: DesignSpec = {
+  version: 1,
+  factors: [
+    { column: 'treatment', role: 'studied', reference: 'ctrl' },
+    { column: 'time', role: 'studied', reference: 'T0' },
+    { column: 'donor', role: 'pairing' },
+    { column: 'rin', role: 'covariate', type: 'numeric' },
+  ],
+  contrasts: [],
+};
+
+describe('modelFormulaOf', () => {
+  it('writes the adjustments in factor order, then the studied factors crossed', () => {
+    expect(modelFormulaOf(SPEC)).toBe('~ donor + rin + treatment × time');
+  });
+
+  it('follows the order of the factors, not the roles', () => {
+    const spec: DesignSpec = {
+      ...SPEC,
+      factors: [
+        { column: 'rin', role: 'covariate', type: 'numeric' },
+        { column: 'time', role: 'studied', reference: 'T0' },
+        { column: 'donor', role: 'pairing' },
+        { column: 'treatment', role: 'studied', reference: 'ctrl' },
+      ],
+    };
+    expect(modelFormulaOf(spec)).toBe('~ rin + donor + time × treatment');
+  });
+
+  it('has no adjusted part when nothing is adjusted for', () => {
+    const spec: DesignSpec = { ...SPEC, factors: SPEC.factors.slice(0, 2) };
+    expect(modelFormulaOf(spec)).toBe('~ treatment × time');
+  });
+
+  it('writes a single studied factor on its own', () => {
+    const spec: DesignSpec = { ...SPEC, factors: [SPEC.factors[0], SPEC.factors[2]] };
+    expect(modelFormulaOf(spec)).toBe('~ donor + treatment');
+  });
+
+  it('has no formula without a studied factor', () => {
+    expect(modelFormulaOf({ ...SPEC, factors: [SPEC.factors[2]] })).toBeNull();
+    expect(modelFormulaOf({ ...SPEC, factors: [] })).toBeNull();
+  });
+});
+
+describe('modelOf', () => {
+  const deg = (metadata: Record<string, unknown> | undefined): Dataset => dataset(metadata);
+
+  it('reads the formula and the residual degrees of freedom the run recorded', () => {
+    const model = modelOf(SPEC, [deg({ design_used: '~ donor + treatment × time', residual_df: 11 })]);
+    expect(model).toEqual({ formula: '~ donor + treatment × time', residualDf: 11 });
+  });
+
+  it('takes the first dataset that recorded a formula, with its own residual df', () => {
+    const model = modelOf(SPEC, [
+      deg(undefined),
+      deg({ design_used: '~ a + b', residual_df: 4 }),
+      deg({ design_used: '~ c', residual_df: 9 }),
+    ]);
+    expect(model).toEqual({ formula: '~ a + b', residualDf: 4 });
+  });
+
+  it('keeps the recorded formula without a residual df the run did not record', () => {
+    expect(modelOf(SPEC, [deg({ design_used: '~ donor + treatment × time' })])).toEqual({
+      formula: '~ donor + treatment × time',
+      residualDf: null,
+    });
+    expect(modelOf(SPEC, [deg({ design_used: '~ x', residual_df: 'many' })])).toEqual({
+      formula: '~ x',
+      residualDf: null,
+    });
+  });
+
+  it('builds the formula from the design when no dataset recorded one, and says no residual df', () => {
+    const expected = { formula: '~ donor + rin + treatment × time', residualDf: null };
+    expect(modelOf(SPEC, [])).toEqual(expected);
+    expect(modelOf(SPEC, undefined)).toEqual(expected);
+    expect(modelOf(SPEC, [deg({ comparison_name: 'a_vs_b' }), deg({ design_used: '' })])).toEqual(expected);
+    expect(modelOf(SPEC, [deg({ design_used: 12 })])).toEqual(expected);
+  });
+
+  it('has nothing to say for a design with no studied factor and no recorded formula', () => {
+    expect(modelOf({ ...SPEC, factors: [] }, [])).toBeNull();
   });
 });

@@ -9,7 +9,8 @@
  * l'étude, et c'est le volet « Method and quality » qui les montre désormais, un bloc par analyse.
  *
  * Une analyse à plusieurs facteurs (`params.design_spec`) ajoute un bloc « Design » : ses facteurs
- * et leur rôle, le nombre de contrastes, ceux qui n'ont pas été calculés.
+ * et leur rôle, le modèle ajusté (la formule et les degrés de liberté résiduels que ses jeux DEG ont
+ * enregistrés, sinon la formule du plan), le nombre de contrastes, ceux qui n'ont pas été calculés.
  */
 
 import { useId } from 'react';
@@ -17,28 +18,40 @@ import Link from 'next/link';
 import { RotateCcw } from 'lucide-react';
 import { buttonClasses } from '@/components/ui/button';
 import { formatMinReps } from '@/utils/formatters';
+import { modelOf } from '@/lib/contrastMeta';
 import { newAnalysisHref } from '@/lib/navigation/newAnalysisRoute';
-import type { DesignFactor, SelfServiceAnalysis } from '@/types';
+import type { Dataset, DesignFactor, SelfServiceAnalysis } from '@/types';
 
-/** Le rôle d'un facteur du plan : « Studied (ref: ctrl) », « Adjusted » ou « Pairing ». */
-function roleText({ role, reference }: DesignFactor): string {
+/**
+ * Le rôle d'un facteur du plan : « Studied (ref: ctrl) », « Adjusted », « Adjusted (numeric) » ou
+ * « Pairing ».
+ */
+function roleText({ role, reference, type }: DesignFactor): string {
   if (role === 'studied') return reference ? `Studied (ref: ${reference})` : 'Studied';
-  return role === 'pairing' ? 'Pairing' : 'Adjusted';
+  if (role === 'pairing') return 'Pairing';
+  return type === 'numeric' ? 'Adjusted (numeric)' : 'Adjusted';
 }
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
 /**
- * Le plan d'une analyse à plusieurs facteurs : chaque facteur et son rôle, le nombre de contrastes,
- * et ceux que le pipeline n'a pas calculés avec la raison que le serveur en donne (discrets : ce
- * sont des absents, pas des résultats).
+ * Le plan d'une analyse à plusieurs facteurs : chaque facteur et son rôle, le modèle, le nombre de
+ * contrastes, et ceux que le pipeline n'a pas calculés avec la raison que le serveur en donne
+ * (discrets : ce sont des absents, pas des résultats). La raison nomme déjà le contraste.
  */
-function DesignBlock({ analysis }: { analysis: SelfServiceAnalysis }) {
+function DesignBlock({
+  analysis,
+  degDatasets,
+}: {
+  analysis: SelfServiceAnalysis;
+  degDatasets: Dataset[] | undefined;
+}) {
   const headingId = useId();
   const skippedId = useId();
   const spec = analysis.params?.design_spec;
   const skipped = analysis.intermediate_dataset_ids?.skipped_contrasts ?? [];
   if (!spec) return null;
+  const model = modelOf(spec, degDatasets);
 
   return (
     <section aria-labelledby={headingId} className="space-y-2">
@@ -55,15 +68,22 @@ function DesignBlock({ analysis }: { analysis: SelfServiceAnalysis }) {
           </li>
         ))}
       </ul>
-      <p className="text-caption text-muted">{plural(spec.contrasts.length, 'contrast')}</p>
+      {model && (
+        <p className="text-caption text-muted">
+          {`Model: ${model.formula}`}
+          {model.residualDf !== null && ` · ${model.residualDf} residual df`}
+        </p>
+      )}
+      <p className="text-caption text-muted">
+        {plural(spec.contrasts.length, 'contrast')}
+        {skipped.length > 0 && `, ${skipped.length} not run`}
+      </p>
       {skipped.length > 0 && (
         <div className="space-y-1 text-caption text-muted">
           <p id={skippedId}>Skipped contrasts</p>
           <ul aria-labelledby={skippedId} className="space-y-1">
             {skipped.map((contrast) => (
-              <li key={contrast.name}>
-                {`${contrast.label || contrast.name} — ${contrast.skip_message}`}
-              </li>
+              <li key={contrast.name}>{contrast.skip_message || contrast.label || contrast.name}</li>
             ))}
           </ul>
         </div>
@@ -72,7 +92,14 @@ function DesignBlock({ analysis }: { analysis: SelfServiceAnalysis }) {
   );
 }
 
-export default function AnalysisParameters({ analysis }: { analysis: SelfServiceAnalysis }) {
+export default function AnalysisParameters({
+  analysis,
+  degDatasets,
+}: {
+  analysis: SelfServiceAnalysis;
+  /** Les jeux DEG de l'analyse : ils disent le modèle qu'elle a ajusté. */
+  degDatasets?: Dataset[];
+}) {
   // Une analyse ancienne peut n'avoir rien enregistré : chaque ligne a son défaut.
   const params: Partial<SelfServiceAnalysis['params']> = analysis.params ?? {};
   // Un plan à plusieurs facteurs a son propre bloc : la ligne « Design formula » n'y dirait que le
@@ -107,7 +134,7 @@ export default function AnalysisParameters({ analysis }: { analysis: SelfService
           </div>
         ))}
       </dl>
-      {hasDesign && <DesignBlock analysis={analysis} />}
+      {hasDesign && <DesignBlock analysis={analysis} degDatasets={degDatasets} />}
       <Link
         href={newAnalysisHref(analysis.project_id, analysis.id)}
         className={buttonClasses({ variant: 'outline', size: 'sm' })}

@@ -479,6 +479,58 @@ describe('StudyPanels — the groups come from the sheet and the column of the a
     expect(panel.getByRole('heading', { name: 'Second run' })).toBeInTheDocument();
   });
 
+  // `condition_column` is `null` when the run left the column to the sheet, and the sheet's own
+  // `condition` when it named it: both read the same column, so they are one table.
+  it('gives one table to an analysis that names the condition column and one that leaves it out', async () => {
+    analysisOverridesById = {
+      a1: { params: { ...BASE_PARAMS, condition_column: null } },
+      a2: {
+        status: SelfServiceAnalysisStatus.DONE,
+        params: { ...BASE_PARAMS, condition_column: 'condition' },
+      },
+    };
+    renderPanels();
+    const panel = await open('Samples and design');
+    const table = await panel.findByRole('table', { name: 'Sample groups' });
+    await waitFor(() => expect(groupRows(table)).toHaveLength(2));
+    expect(panel.getAllByRole('table', { name: /^Sample groups/ })).toHaveLength(1);
+    expect(
+      mockApi.post.mock.calls.filter(([url]) => url === '/datasets/samples-1/query')
+    ).toHaveLength(1);
+  });
+
+  it('reads the mapped condition column of the sheet as the one a run that names none uses', async () => {
+    datasets = DATASETS.map((d) =>
+      d.id === 'samples-1' ? { ...d, column_mapping: { condition: 'Genotype' } } : d
+    );
+    analysisOverridesById = {
+      a1: { params: { ...BASE_PARAMS, condition_column: null } },
+      a2: {
+        status: SelfServiceAnalysisStatus.DONE,
+        params: { ...BASE_PARAMS, condition_column: 'genotype' },
+      },
+    };
+    renderPanels();
+    const panel = await open('Samples and design');
+    await panel.findByRole('table', { name: 'Sample groups' });
+    expect(panel.getAllByRole('table', { name: /^Sample groups/ })).toHaveLength(1);
+  });
+
+  it('still gives two tables to two analyses that name different condition columns', async () => {
+    sheetRows['samples-1'] = SAMPLE_ROWS.map((row, i) => ({ ...row, genotype: i < 2 ? 'a' : 'b' }));
+    analysisOverridesById = {
+      a1: { params: { ...BASE_PARAMS, condition_column: null } },
+      a2: {
+        status: SelfServiceAnalysisStatus.DONE,
+        params: { ...BASE_PARAMS, condition_column: 'genotype' },
+      },
+    };
+    renderPanels();
+    const panel = await open('Samples and design');
+    await panel.findByRole('table', { name: 'Sample groups, First run' });
+    expect(panel.getByRole('table', { name: 'Sample groups, Second run' })).toBeInTheDocument();
+  });
+
   it('gives one table to analyses that group the study the same way', async () => {
     analysisOverridesById = { a2: { status: SelfServiceAnalysisStatus.DONE } };
     renderPanels();
@@ -812,6 +864,36 @@ describe('StudyPanels — DEG patterns (R69)', () => {
 
     await waitFor(() => expect(propsOf('deg-patterns').sampleConditionMap).toEqual(CELLS));
     expect(mockApi.post).not.toHaveBeenCalledWith('/datasets/samples-1/query', expect.anything());
+  });
+
+  it('prints the model the run recorded in the Design block of a multi-factor analysis', async () => {
+    datasets = DATASETS.map((d) =>
+      d.id === 'deg-1'
+        ? {
+            ...d,
+            dataset_metadata: {
+              ...d.dataset_metadata,
+              design_used: '~ batch + genotype × time',
+              residual_df: 6,
+            },
+          }
+        : d
+    );
+    analysisOverrides = { params: { ...ANALYSES[0].params, design_spec: DESIGN_SPEC } };
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    const design = within(block).getByRole('region', { name: 'Design' });
+    expect(within(design).getByText('Model: ~ batch + genotype × time · 6 residual df')).toBeInTheDocument();
+  });
+
+  it('builds the model from the design when its datasets recorded none', async () => {
+    analysisOverrides = { params: { ...ANALYSES[0].params, design_spec: DESIGN_SPEC } };
+    renderPanels();
+    const panel = await open('Method and quality');
+    const block = await panel.findByRole('region', { name: 'First run' });
+    const design = within(block).getByRole('region', { name: 'Design' });
+    expect(within(design).getByText('Model: ~ genotype × time')).toBeInTheDocument();
   });
 
   it('locks DEG patterns without the scientific module, mounting and fetching nothing', async () => {

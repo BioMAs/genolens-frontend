@@ -6,7 +6,7 @@
  * metadata comes off the wire untyped: the reader trusts nothing it does not need and returns
  * `null`, never throws, when the four fields the readers cannot do without are not there.
  */
-import type { ContrastMeta, Dataset } from '@/types';
+import type { ContrastMeta, Dataset, DesignSpec } from '@/types';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -120,4 +120,45 @@ export function contrastSentence(meta: ContrastMeta, factorOrder?: string[]): Co
         ? `adjusted for ${meta.adjusted_for.join(', ')}`
         : null,
   };
+}
+
+/** What the server writes between the studied factors of a model (`INTERACTION_SIGN`). */
+const CROSSED = ' × ';
+
+/**
+ * The model of a design as the server writes it: the adjustments (pairing and covariates, in the
+ * order of the factors), then the studied factors crossed. `null` with no studied factor.
+ *
+ * The server leaves out an adjustment that adds nothing to the model once the cells are in it; the
+ * design alone cannot know, so this is the formula of what was asked, used only when the run did
+ * not record its own (`modelOf`).
+ */
+export function modelFormulaOf(spec: DesignSpec): string | null {
+  const studied = spec.factors.filter((f) => f.role === 'studied').map((f) => f.column);
+  if (studied.length === 0) return null;
+  const adjusted = spec.factors.filter((f) => f.role !== 'studied').map((f) => f.column);
+  return `~ ${[...adjusted, studied.join(CROSSED)].join(' + ')}`;
+}
+
+export interface DesignModel {
+  formula: string;
+  /** `null` when the run did not record it: there is no way to work it out from the design. */
+  residualDf: number | null;
+}
+
+/**
+ * The model an analysis was fitted with. The DEG datasets of a run record `design_used` and
+ * `residual_df` (the first dataset that has a formula speaks for the run: one model serves all its
+ * contrasts); without them (an older run, or datasets not loaded yet) the formula is built from
+ * the design and the residual degrees of freedom are left out.
+ */
+export function modelOf(spec: DesignSpec, degDatasets: Dataset[] | undefined): DesignModel | null {
+  for (const dataset of degDatasets ?? []) {
+    const used = dataset.dataset_metadata?.design_used;
+    if (typeof used !== 'string' || used === '') continue;
+    const df = dataset.dataset_metadata?.residual_df;
+    return { formula: used, residualDf: typeof df === 'number' && Number.isFinite(df) ? df : null };
+  }
+  const formula = modelFormulaOf(spec);
+  return formula === null ? null : { formula, residualDf: null };
 }
