@@ -19,6 +19,11 @@ import AIInterpretationPanel from '@/components/AIInterpretationPanel';
 import EnrichmentRadarPlot from '@/components/EnrichmentRadarPlot';
 
 jest.mock('@/utils/api');
+// The panel reads the page's thresholds for its question box; the reading page provides them.
+jest.mock('@/contexts/ComparisonSelectionContext', () => ({
+  ...jest.requireActual('@/contexts/ComparisonSelectionContext'),
+  useThresholds: () => ({ padj: 0.05, logfc: 1 }),
+}));
 
 const mockApi = api as jest.Mocked<typeof api>;
 
