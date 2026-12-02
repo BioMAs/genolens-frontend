@@ -12,6 +12,7 @@
  * Vrai composant, vrai QueryClient ; seuls HTTP (axios simulé, `fetch` remplacé) et les seuils de
  * la page sont simulés.
  */
+import { TextEncoder } from 'util';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -56,10 +57,13 @@ function serve({
   postFails = false,
   interpretation = null,
   conversations = [],
+  history,
 }: {
   postFails?: boolean;
   interpretation?: typeof WRITTEN | null;
   conversations?: Conversation[];
+  /** The answer of `GET …/conversations`, when a test decides when it arrives. */
+  history?: Promise<unknown>;
 } = {}) {
   mockApi.get.mockImplementation((url: string) => {
     if (url === '/users/me') {
@@ -70,7 +74,7 @@ function serve({
     if (url === '/datasets/ai/status') {
       return Promise.resolve({ data: { available: true, current_model: 'gemma' } });
     }
-    if (url.endsWith('/conversations')) return Promise.resolve({ data: { conversations } });
+    if (url.endsWith('/conversations')) return history ?? Promise.resolve({ data: { conversations } });
     if (url.endsWith('/interpretation')) return Promise.resolve({ data: interpretation });
     return Promise.reject(new Error(`unexpected GET ${url}`));
   });
@@ -103,9 +107,28 @@ function frame(type: string, payload: Record<string, unknown> = {}): string {
 const DONE = frame('done', { tool_count: 0, figure_count: 0 });
 const findGene = (gene: string) => frame('tool_call', { tool: 'find_gene', args: { gene } });
 
+/**
+ * A stream that delivers `chunk`, then fails as a dropped connection does: `read()` rejects.
+ */
+function cutResponse(chunk: string): Response {
+  let sent = false;
+  const reader = {
+    read: () => {
+      if (sent) return Promise.reject(new TypeError('network error'));
+      sent = true;
+      return Promise.resolve({ done: false, value: new TextEncoder().encode(chunk) });
+    },
+    cancel: jest.fn(() => Promise.resolve()),
+  };
+  return { ok: true, status: 200, body: { getReader: () => reader } } as unknown as Response;
+}
+
 /** The panel with a reading loaded and the Q&A box open. */
-async function openQuestionBox(conversations: Conversation[] = []) {
-  serve({ interpretation: WRITTEN, conversations });
+async function openQuestionBox(
+  conversations: Conversation[] = [],
+  history?: Promise<unknown>
+) {
+  serve({ interpretation: WRITTEN, conversations, history });
   const rendered = renderPanel();
   await userEvent.click(await screen.findByRole('button', { name: 'Ask a Question' }));
   return rendered;
@@ -182,6 +205,7 @@ describe('AIInterpretationPanel — the question box asks the reading agent', ()
 
     expect(await screen.findByText('Hello world')).toBeInTheDocument();
     expect(screen.queryByText(/STAT1/)).not.toBeInTheDocument();
+    expect(screen.queryByText('(incomplete)')).not.toBeInTheDocument();
     // The answer used one AI request: the counters are refreshed.
     await waitFor(() => expect(invalidatedKeys(invalidate)).toContainEqual(['userProfile']));
     // Nothing went through the plain route.
@@ -296,6 +320,33 @@ describe('AIInterpretationPanel — the question box asks the reading agent', ()
     expect(screen.queryByText('No sources')).not.toBeInTheDocument();
   });
 
+  it('shows the generic copy, never a gateway page or a server text', async () => {
+    await openQuestionBox();
+    fetchMock.mockResolvedValueOnce(refusal(502, 'Bad Gateway'));
+
+    await ask('Which genes go up?');
+
+    expect(await screen.findByText(GENERIC_ANSWER_ERROR)).toBeInTheDocument();
+    expect(screen.queryByText(/Bad Gateway/)).not.toBeInTheDocument();
+    await waitFor(() => expect(questionInput()).toBeEnabled());
+
+    fetchMock.mockResolvedValueOnce(refusal(500, 'Internal Server Error'));
+    await ask('And now?');
+
+    await waitFor(() => expect(screen.getAllByText(GENERIC_ANSWER_ERROR)).toHaveLength(2));
+    expect(screen.queryByText(/Internal Server Error/)).not.toBeInTheDocument();
+    expect(mockApi.post).not.toHaveBeenCalled();
+  });
+
+  it("shows the API's own message for a refused question", async () => {
+    await openQuestionBox();
+    fetchMock.mockResolvedValueOnce(refusal(400, '{"detail":"Question too long"}'));
+
+    await ask('Which genes go up?');
+
+    expect(await screen.findByText('Question too long')).toBeInTheDocument();
+  });
+
   it('shows the plan message on 403', async () => {
     await openQuestionBox();
     fetchMock.mockResolvedValueOnce(refusal(403, '{"detail":"AI requires a paid plan"}'));
@@ -330,6 +381,37 @@ describe('AIInterpretationPanel — the question box asks the reading agent', ()
     expect(toggles[0]).toHaveAccessibleName('Sources (1)');
   });
 
+  it('keeps a question asked before the history arrived', async () => {
+    let releaseHistory: (value: unknown) => void = () => {};
+    const history = new Promise((resolve) => {
+      releaseHistory = resolve;
+    });
+    await openQuestionBox([], history);
+    fetchMock.mockResolvedValueOnce(sseResponse([frame('token', { text: 'Fresh answer.' }), DONE]));
+
+    await ask('A new question?');
+    await screen.findByText('Fresh answer.');
+
+    releaseHistory({
+      data: {
+        conversations: [
+          {
+            question: 'An old question?',
+            answer: 'An old answer.',
+            created_at: '2026-12-01T10:00:00Z',
+            sources: [],
+          },
+        ],
+      },
+    });
+
+    const old = await screen.findByText('An old answer.');
+    const fresh = screen.getByText('Fresh answer.');
+    expect(screen.getByText('A new question?')).toBeInTheDocument();
+    // The history first, then what was asked here.
+    expect(old.compareDocumentPosition(fresh) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('freezes the answer when the stream ends without done', async () => {
     await openQuestionBox();
     fetchMock.mockResolvedValueOnce(
@@ -342,6 +424,8 @@ describe('AIInterpretationPanel — the question box asks the reading agent', ()
     await waitFor(() => expect(questionInput()).toBeEnabled());
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(document.querySelector('.animate-spin')).toBeNull();
+    // Cut before it was checked: the reader is told.
+    expect(screen.getByText('(incomplete)')).toBeInTheDocument();
 
     // A stream that ends before any text: an error, never an empty bubble.
     fetchMock.mockResolvedValueOnce(sseResponse([]));
@@ -349,6 +433,37 @@ describe('AIInterpretationPanel — the question box asks the reading agent', ()
 
     expect(await screen.findByText(GENERIC_ANSWER_ERROR)).toBeInTheDocument();
     await waitFor(() => expect(questionInput()).toBeEnabled());
+    expect(document.querySelector('.animate-spin')).toBeNull();
+    // An error is not an answer cut short.
+    expect(screen.getAllByText('(incomplete)')).toHaveLength(1);
+  });
+
+  it('does not mark a checked answer incomplete when only done is missing', async () => {
+    await openQuestionBox();
+    fetchMock.mockResolvedValueOnce(
+      sseResponse([
+        frame('token', { text: 'Draft' }),
+        frame('grounded', { text: 'Checked answer.', sentences_removed: 0 }),
+      ])
+    );
+
+    await ask('Which genes go up?');
+
+    expect(await screen.findByText('Checked answer.')).toBeInTheDocument();
+    await waitFor(() => expect(questionInput()).toBeEnabled());
+    expect(screen.queryByText('(incomplete)')).not.toBeInTheDocument();
+  });
+
+  it('keeps the text of an answer cut by a dropped connection, marked incomplete', async () => {
+    await openQuestionBox();
+    fetchMock.mockResolvedValueOnce(cutResponse(frame('token', { text: 'Half an answer' })));
+
+    await ask('Which genes go up?');
+
+    expect(await screen.findByText('Half an answer')).toBeInTheDocument();
+    await waitFor(() => expect(questionInput()).toBeEnabled());
+    expect(screen.getByText('(incomplete)')).toBeInTheDocument();
+    expect(screen.queryByText(GENERIC_ANSWER_ERROR)).not.toBeInTheDocument();
     expect(document.querySelector('.animate-spin')).toBeNull();
   });
 

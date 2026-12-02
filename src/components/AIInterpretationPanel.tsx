@@ -51,7 +51,18 @@ interface ChatMessage {
     streaming?: boolean;
     /** Answered by the plain `/ask` route, which calls no tool: the answer has no sources. */
     basic?: boolean;
+    /** The stream was cut before the answer was finished and checked: the text shown is partial. */
+    incomplete?: boolean;
+    /**
+     * Set on a question asked in this panel, and on its answer: the dataset and the comparison it
+     * is about (`chatScope`). History that arrives late keeps them, after itself.
+     */
+    askedAbout?: string;
 }
+
+/** Which dataset and comparison a question is about, unambiguously. */
+const chatScope = (datasetId: string, comparisonName: string): string =>
+    JSON.stringify([datasetId, comparisonName]);
 
 interface InterpretationData {
     interpretation: string;
@@ -203,10 +214,15 @@ function answerErrorText(err: unknown): string {
 /**
  * An answer whose stream is over: no step line, no spinner, and never an empty bubble. Without
  * any text, `emptyText` stands in for it, and the sources go with the answer they would back.
+ * With text, `cut` says it stopped short: the text is kept, marked incomplete.
  */
-function settled(message: ChatMessage, emptyText: string = ANSWER_ERROR): ChatMessage {
+function settled(
+    message: ChatMessage,
+    { emptyText = ANSWER_ERROR, cut = false }: { emptyText?: string; cut?: boolean } = {}
+): ChatMessage {
     const done = { ...message, streaming: false, step: undefined };
-    return message.content.trim() ? done : { ...done, content: emptyText, sources: [] };
+    if (!message.content.trim()) return { ...done, content: emptyText, sources: [] };
+    return cut ? { ...done, incomplete: true } : done;
 }
 
 /**
@@ -318,13 +334,17 @@ export default function AIInterpretationPanel({ datasetId, comparisonName }: AII
 
     // Load conversation history on mount
     useEffect(() => {
+        // A history that arrives after the comparison changed, or after unmount, is not this one.
+        let cancelled = false;
+        const scope = chatScope(datasetId, comparisonName);
         const loadHistory = async () => {
             try {
                 const response = await api.get(
                     `/datasets/${datasetId}/comparisons/${encodeURIComponent(comparisonName)}/conversations`
                 );
+                if (cancelled) return;
 
-                if (response.data.conversations && response.data.conversations.length > 0) {
+                if (Array.isArray(response.data?.conversations)) {
                     const conversations = response.data.conversations as ConversationItem[];
                     const loadedMessages: ChatMessage[] = conversations.map((conv) => [
                         {
@@ -342,7 +362,12 @@ export default function AIInterpretationPanel({ datasetId, comparisonName }: AII
                         }
                     ]).flat();
 
-                    setChatMessages(loadedMessages);
+                    // A question asked here before the history arrived stays, after it; what was
+                    // asked about another comparison goes.
+                    setChatMessages(prev => [
+                        ...loadedMessages,
+                        ...prev.filter((m) => m.askedAbout === scope),
+                    ]);
                 }
             } catch (err) {
                 console.error('Failed to load conversation history:', err);
@@ -352,6 +377,9 @@ export default function AIInterpretationPanel({ datasetId, comparisonName }: AII
         if (datasetId && comparisonName) {
             loadHistory();
         }
+        return () => {
+            cancelled = true;
+        };
     }, [datasetId, comparisonName]);
 
     // Load existing interpretation on mount — READ-ONLY (never triggers generation).
@@ -442,11 +470,20 @@ export default function AIInterpretationPanel({ datasetId, comparisonName }: AII
         answerAbort.current = controller;
         const questionId = ++messageIds.current;
         const answerId = ++messageIds.current;
+        const askedAbout = chatScope(datasetId, comparisonName);
 
         setChatMessages(prev => [
-            ...prev.map((m) => (m.streaming ? settled(m) : m)),
-            { id: questionId, role: 'user', content: question, timestamp: new Date() },
-            { id: answerId, role: 'assistant', content: '', timestamp: new Date(), sources: [], streaming: true },
+            ...prev.map((m) => (m.streaming ? settled(m, { cut: true }) : m)),
+            { id: questionId, role: 'user', content: question, timestamp: new Date(), askedAbout },
+            {
+                id: answerId,
+                role: 'assistant',
+                content: '',
+                timestamp: new Date(),
+                sources: [],
+                streaming: true,
+                askedAbout,
+            },
         ]);
         setUserQuestion('');
         setChatLoading(true);
@@ -457,8 +494,11 @@ export default function AIInterpretationPanel({ datasetId, comparisonName }: AII
             setChatMessages(prev => prev.map((m) => (m.id === answerId ? change(m) : m)));
         };
 
+        // Whether the checked text arrived: an answer without `done` but checked is whole.
+        let checked = false;
+
         try {
-            await streamAgentAnswer(
+            const { completed } = await streamAgentAnswer(
                 datasetId,
                 comparisonName,
                 {
@@ -477,12 +517,16 @@ export default function AIInterpretationPanel({ datasetId, comparisonName }: AII
                             step: describeStep(call),
                         })),
                     onToken: (text) => updateAnswer((m) => ({ ...m, content: m.content + text })),
-                    onGrounded: (text) => updateAnswer((m) => ({ ...m, content: text })),
+                    onGrounded: (text) => {
+                        checked = true;
+                        updateAnswer((m) => ({ ...m, content: text }));
+                    },
                 },
                 controller.signal
             );
-            // With or without `done`: what came is kept, and no text at all is an error.
-            updateAnswer((m) => settled(m));
+            // With or without `done`, what came is kept; cut before `done` and before the check,
+            // it is marked incomplete. No text at all is an error.
+            updateAnswer((m) => settled(m, { cut: !completed && !checked }));
         } catch (err: unknown) {
             if (controller.signal.aborted) return; // our own cancel
             if (errorStatus(err) === 404) {
@@ -502,12 +546,14 @@ export default function AIInterpretationPanel({ datasetId, comparisonName }: AII
                 } catch (fallbackErr: unknown) {
                     if (controller.signal.aborted) return;
                     console.error('AI chat error:', fallbackErr);
-                    updateAnswer((m) => settled({ ...m, content: '' }, answerErrorText(fallbackErr)));
+                    updateAnswer((m) =>
+                        settled({ ...m, content: '' }, { emptyText: answerErrorText(fallbackErr) })
+                    );
                 }
             } else {
                 console.error('AI chat error:', err);
-                // A stream cut after some text keeps it; a refused question says why.
-                updateAnswer((m) => settled(m, answerErrorText(err)));
+                // A stream cut after some text keeps it, marked incomplete; a refused question says why.
+                updateAnswer((m) => settled(m, { emptyText: answerErrorText(err), cut: true }));
             }
         } finally {
             if (!controller.signal.aborted) {
@@ -792,6 +838,15 @@ export default function AIInterpretationPanel({ datasetId, comparisonName }: AII
                                                 {msg.content && <AIMarkdown text={msg.content} />}
                                                 {!msg.streaming && msg.sources && msg.sources.length > 0 && (
                                                     <AnswerSources sources={msg.sources} />
+                                                )}
+                                                {msg.incomplete && (
+                                                    <p
+                                                        className="mt-1 text-caption"
+                                                        style={{ color: 'var(--text-muted)' }}
+                                                        title="The answer was cut off before it was finished."
+                                                    >
+                                                        (incomplete)
+                                                    </p>
                                                 )}
                                                 {msg.basic && (
                                                     <p className="mt-1 text-caption" style={{ color: 'var(--text-muted)' }}>

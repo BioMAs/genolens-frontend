@@ -41,12 +41,16 @@ export interface AgentStreamHandlers {
 /**
  * What `streamAgentAnswer` rejects with when the API refuses the call. A plain
  * `{ status, detail }`, the shape `src/utils/plan.ts` reads (`isAiQuotaExhausted`,
- * `apiErrorMessage`): `detail` is the body's `detail` when it is JSON, its text
- * otherwise. An unreachable API or an aborted call rejects as `fetch` does.
+ * `apiErrorMessage`): `detail` is the `detail` of the API's JSON body. As with
+ * axios, a body that is not the API's JSON (a gateway page, a server's plain
+ * text) has no `detail`, so it is never shown as the API's own words; its text
+ * is kept apart, in `text`. An unreachable API or an aborted call rejects as `fetch` does.
  */
 export interface AgentStreamFailure {
   status: number;
   detail: unknown;
+  /** The body as received, when it carried no JSON `detail`. */
+  text?: string;
 }
 
 type AgentEvent = Record<string, unknown>;
@@ -148,9 +152,9 @@ async function failureOf(
       return { status: response.status, detail: parsed.detail };
     }
   } catch {
-    // Not JSON (a gateway page, say): the text is the detail.
+    // Not JSON (a gateway page, say): no detail, as axios would read it.
   }
-  return { status: response.status, detail: raw };
+  return { status: response.status, detail: undefined, text: raw };
 }
 
 /**

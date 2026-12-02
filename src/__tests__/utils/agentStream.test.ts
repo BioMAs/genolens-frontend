@@ -12,7 +12,7 @@ import { TextEncoder } from 'util';
 import { parseSseChunk, streamAgentAnswer } from '@/utils/agentStream';
 import type { AgentAskBody, AgentStreamHandlers } from '@/utils/agentStream';
 import { redirectToSignIn, refreshSession } from '@/utils/auth/client';
-import { isAiQuotaExhausted } from '@/utils/plan';
+import { apiErrorMessage, isAiQuotaExhausted } from '@/utils/plan';
 import { installFakeFetch, refusal, sseResponse } from '@/test-utils/fetchDoubles';
 
 jest.mock('@/utils/auth/client', () => ({
@@ -448,21 +448,36 @@ describe('streamAgentAnswer: a refusal', () => {
     expect(signIn).not.toHaveBeenCalled();
   });
 
-  it('keeps the text of a body that is not JSON', async () => {
+  // As axios does: a body that is not the API's JSON has no `detail`, so `apiErrorMessage` never
+  // shows a gateway page or a server's plain text as the API's own words.
+  it('keeps the text of a body that is not JSON apart from the detail', async () => {
     fetchMock.mockResolvedValueOnce(refusal(502, '<html>Bad gateway</html>'));
 
-    await expect(streamAgentAnswer('d1', 'c1', BODY, {})).rejects.toEqual({
+    const failure = await streamAgentAnswer('d1', 'c1', BODY, {}).catch((err: unknown) => err);
+
+    expect(failure).toStrictEqual({
       status: 502,
-      detail: '<html>Bad gateway</html>',
+      detail: undefined,
+      text: '<html>Bad gateway</html>',
     });
+    expect(apiErrorMessage(failure)).toBeUndefined();
   });
 
-  it('keeps the text of a JSON body that has no detail', async () => {
+  it('keeps the text of a JSON body that has no detail apart from the detail', async () => {
     fetchMock.mockResolvedValueOnce(refusal(500, '{"error":"boom"}'));
 
-    await expect(streamAgentAnswer('d1', 'c1', BODY, {})).rejects.toEqual({
-      status: 500,
-      detail: '{"error":"boom"}',
-    });
+    const failure = await streamAgentAnswer('d1', 'c1', BODY, {}).catch((err: unknown) => err);
+
+    expect(failure).toStrictEqual({ status: 500, detail: undefined, text: '{"error":"boom"}' });
+    expect(apiErrorMessage(failure)).toBeUndefined();
+  });
+
+  it("passes the API's own message through", async () => {
+    fetchMock.mockResolvedValueOnce(refusal(400, '{"detail":"Question too long"}'));
+
+    const failure = await streamAgentAnswer('d1', 'c1', BODY, {}).catch((err: unknown) => err);
+
+    expect(failure).toStrictEqual({ status: 400, detail: 'Question too long' });
+    expect(apiErrorMessage(failure)).toBe('Question too long');
   });
 });
