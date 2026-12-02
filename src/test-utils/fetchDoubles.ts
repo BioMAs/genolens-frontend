@@ -1,6 +1,6 @@
 /**
- * Test double for code that talks to the API over a global `fetch` (the server
- * side of the auth flow).
+ * Test doubles for code that talks to the API over a global `fetch` (the server
+ * side of the auth flow, the reading-agent stream).
  *
  * jsdom has neither `fetch`, `Response` nor `TextDecoder`, so the global `fetch`
  * is replaced for the length of each test and the answers are plain objects
@@ -9,7 +9,43 @@
  * Not named `use*`: `installFakeFetch` registers Jest hooks, it is not a React
  * hook, and the hooks lint rule would otherwise reject it at module level.
  */
-import { TextDecoder as NodeTextDecoder } from 'util';
+import { TextDecoder as NodeTextDecoder, TextEncoder as NodeTextEncoder } from 'util';
+
+/** A refused call: what the code reads is the status and the body text. */
+export function refusal(status: number, body: string): Response {
+  return {
+    ok: false,
+    status,
+    body: null,
+    text: () => Promise.resolve(body),
+    json: () => Promise.resolve(JSON.parse(body)),
+    clone() {
+      return this;
+    },
+  } as unknown as Response;
+}
+
+/**
+ * A 200 answer streaming the given chunks, one `read()` each. A string is
+ * encoded as UTF-8; raw bytes pass through, so a test can cut a multi-byte
+ * character between two reads.
+ */
+export function sseResponse(chunks: Array<string | Uint8Array>): Response {
+  const encoder = new NodeTextEncoder();
+  const queue = chunks.map((chunk) => (typeof chunk === 'string' ? encoder.encode(chunk) : chunk));
+  return {
+    ok: true,
+    status: 200,
+    body: {
+      getReader: () => ({
+        read: () =>
+          Promise.resolve(
+            queue.length ? { done: false, value: queue.shift() } : { done: true, value: undefined },
+          ),
+      }),
+    },
+  } as unknown as Response;
+}
 
 const globals = globalThis as unknown as Record<string, unknown>;
 
