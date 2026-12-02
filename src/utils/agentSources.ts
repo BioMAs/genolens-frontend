@@ -25,8 +25,8 @@ import type { AgentToolCall } from '@/utils/agentStream';
 const ELLIPSIS = '…';
 const MAX_NAME_LENGTH = 40;
 
-// Zero-width and bidirectional controls: invisible, and able to reorder the text around them.
-const INVISIBLE = /[​-‏‪-‮⁠-⁤⁦-⁩﻿]+/g;
+// Zero-width, bidirectional and Arabic-letter-mark controls: invisible, and able to reorder the text around them.
+const INVISIBLE = /[\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]+/g;
 // C0 and C1 controls, and any whitespace.
 const CONTROL_OR_SPACE = /[\u0000-\u001f\u007f-\u009f\s]+/g;
 

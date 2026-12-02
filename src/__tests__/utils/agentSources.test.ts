@@ -237,6 +237,12 @@ describe('describeStep', () => {
     expect(describeSource(call(invisible))).toBe('Data query');
   });
 
+  it('treats the Arabic letter mark as invisible', () => {
+    const alm = '\u061c\u061c';
+    expect(describeSource(call('find_gene', { gene: alm }))).toBe('Gene lookup');
+    expect(describeSource(call('find_gene', { gene: 'FKBP5\u061c' }))).toBe('Gene FKBP5');
+  });
+
   it('survives missing and wrong-typed arguments', () => {
     const calls: AgentToolCall[] = [
       call('find_gene'),
