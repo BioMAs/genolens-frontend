@@ -29,21 +29,43 @@ export function refusal(status: number, body: string): Response {
  * A 200 answer streaming the given chunks, one `read()` each. A string is
  * encoded as UTF-8; raw bytes pass through, so a test can cut a multi-byte
  * character between two reads.
+ *
+ * `getReader()` always returns the same reader, whose `cancel` is a `jest.fn`:
+ * a test reads it back with `response.body.getReader()` to see whether the code
+ * under test closed the stream. By default the stream ends after the last
+ * chunk; with `open` it stays open, as a proxy holding the socket would: the
+ * next `read()` waits until `cancel()` is called.
  */
-export function sseResponse(chunks: Array<string | Uint8Array>): Response {
+export function sseResponse(
+  chunks: Array<string | Uint8Array>,
+  options: { open?: boolean } = {},
+): Response {
   const encoder = new NodeTextEncoder();
   const queue = chunks.map((chunk) => (typeof chunk === 'string' ? encoder.encode(chunk) : chunk));
+  const ended = { done: true, value: undefined };
+  let cancelled = false;
+  let release: (() => void) | undefined;
+
+  const reader = {
+    read: (): Promise<{ done: boolean; value: Uint8Array | undefined }> => {
+      if (cancelled) return Promise.resolve(ended);
+      if (queue.length) return Promise.resolve({ done: false, value: queue.shift() });
+      if (!options.open) return Promise.resolve(ended);
+      return new Promise((resolve) => {
+        release = () => resolve(ended);
+      });
+    },
+    cancel: jest.fn(() => {
+      cancelled = true;
+      release?.();
+      return Promise.resolve();
+    }),
+  };
+
   return {
     ok: true,
     status: 200,
-    body: {
-      getReader: () => ({
-        read: () =>
-          Promise.resolve(
-            queue.length ? { done: false, value: queue.shift() } : { done: true, value: undefined },
-          ),
-      }),
-    },
+    body: { getReader: () => reader },
   } as unknown as Response;
 }
 

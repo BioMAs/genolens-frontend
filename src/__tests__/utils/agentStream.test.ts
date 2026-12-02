@@ -4,22 +4,25 @@
  * reaches the caller, and the SSE reader that turns frames into handler calls.
  *
  * `fetch` is the shared fake (`installFakeFetch`) and answers are the plain
- * objects of `fetchDoubles`; `refreshSession` is stubbed, the renewal itself
- * is covered with the auth client.
+ * objects of `fetchDoubles`; `refreshSession` and `redirectToSignIn` are
+ * stubbed, the renewal and the redirect themselves are covered with the auth
+ * client.
  */
 import { TextEncoder } from 'util';
 import { parseSseChunk, streamAgentAnswer } from '@/utils/agentStream';
 import type { AgentAskBody, AgentStreamHandlers } from '@/utils/agentStream';
-import { refreshSession } from '@/utils/auth/client';
+import { redirectToSignIn, refreshSession } from '@/utils/auth/client';
 import { isAiQuotaExhausted } from '@/utils/plan';
 import { installFakeFetch, refusal, sseResponse } from '@/test-utils/fetchDoubles';
 
 jest.mock('@/utils/auth/client', () => ({
   ...jest.requireActual('@/utils/auth/client'),
   refreshSession: jest.fn(),
+  redirectToSignIn: jest.fn(),
 }));
 
 const refresh = refreshSession as jest.MockedFunction<typeof refreshSession>;
+const signIn = redirectToSignIn as jest.MockedFunction<typeof redirectToSignIn>;
 const fetchMock = installFakeFetch('http://api.example.test/api/v1');
 
 const BODY: AgentAskBody = {
@@ -28,15 +31,25 @@ const BODY: AgentAskBody = {
   language: 'en',
 };
 
-/** One SSE frame as the backend writes it: the event name, then the JSON, which repeats the `type`. */
+/** One SSE frame as the backend writes it: the event name, then the JSON repeating the `type`. */
 function frame(type: string, payload: Record<string, unknown> = {}): string {
   return `event: ${type}\ndata: ${JSON.stringify({ type, ...payload })}\n\n`;
 }
 
 const DONE = frame('done', { tools_used: 0 });
 
+/** The reader the fake stream hands out, to see whether it was cancelled. */
+function readerOf(response: Response) {
+  return (response.body as ReadableStream<Uint8Array>).getReader();
+}
+
+function abortError(): Error {
+  return Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' });
+}
+
 beforeEach(() => {
   refresh.mockReset();
+  signIn.mockReset();
 });
 
 describe('parseSseChunk', () => {
@@ -190,6 +203,61 @@ describe('streamAgentAnswer: reading the stream', () => {
     );
     await expect(streamAgentAnswer('d1', 'c1', BODY, {})).resolves.toEqual({ completed: true });
   });
+
+  it('stops at done and closes a stream that stays open', async () => {
+    const response = sseResponse([frame('token', { text: 'a' }), DONE], { open: true });
+    fetchMock.mockResolvedValueOnce(response);
+
+    await expect(streamAgentAnswer('d1', 'c1', BODY, {})).resolves.toEqual({ completed: true });
+    expect(readerOf(response).cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops what comes after done', async () => {
+    fetchMock.mockResolvedValueOnce(
+      sseResponse([DONE + frame('token', { text: 'late' }), frame('token', { text: 'later' })]),
+    );
+    const onToken = jest.fn();
+
+    await expect(streamAgentAnswer('d1', 'c1', BODY, { onToken })).resolves.toEqual({
+      completed: true,
+    });
+    expect(onToken).not.toHaveBeenCalled();
+  });
+
+  it('cancels the reader when the stream ends without done', async () => {
+    const response = sseResponse([frame('token', { text: 'a' })]);
+    fetchMock.mockResolvedValueOnce(response);
+
+    await streamAgentAnswer('d1', 'c1', BODY, {});
+
+    expect(readerOf(response).cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels the reader when a handler throws', async () => {
+    const response = sseResponse([frame('token', { text: 'a' }), DONE], { open: true });
+    fetchMock.mockResolvedValueOnce(response);
+    const boom = new Error('boom');
+
+    await expect(
+      streamAgentAnswer('d1', 'c1', BODY, {
+        onToken: () => {
+          throw boom;
+        },
+      }),
+    ).rejects.toBe(boom);
+    expect(readerOf(response).cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels the reader when the read itself fails', async () => {
+    const response = sseResponse([]);
+    const reader = readerOf(response);
+    const cut = new Error('connection reset');
+    (reader as unknown as { read: () => Promise<never> }).read = () => Promise.reject(cut);
+    fetchMock.mockResolvedValueOnce(response);
+
+    await expect(streamAgentAnswer('d1', 'c1', BODY, {})).rejects.toBe(cut);
+    expect(reader.cancel).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('streamAgentAnswer: the request', () => {
@@ -223,6 +291,7 @@ describe('streamAgentAnswer: the request', () => {
 
     await expect(streamAgentAnswer('d1', 'c1', BODY, {})).rejects.toBe(aborted);
     expect(refresh).not.toHaveBeenCalled();
+    expect(signIn).not.toHaveBeenCalled();
   });
 });
 
@@ -262,6 +331,7 @@ describe('streamAgentAnswer: a session that has expired', () => {
     await expect(streamAgentAnswer('d1', 'c1', BODY, {})).rejects.toMatchObject({ status: 401 });
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(signIn).toHaveBeenCalledTimes(1);
   });
 
   it('does not replay when the renewal is refused', async () => {
@@ -273,6 +343,7 @@ describe('streamAgentAnswer: a session that has expired', () => {
       detail: 'Token expired',
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(signIn).toHaveBeenCalledTimes(1);
   });
 
   it('does not renew for a refusal that is not a sign-out', async () => {
@@ -284,6 +355,79 @@ describe('streamAgentAnswer: a session that has expired', () => {
     });
     expect(refresh).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(signIn).not.toHaveBeenCalled();
+  });
+
+  it('does not send the visitor away once the session is renewed', async () => {
+    refresh.mockResolvedValueOnce(true);
+    fetchMock
+      .mockResolvedValueOnce(refusal(401, '{"detail":"Token expired"}'))
+      .mockResolvedValueOnce(refusal(429, '{"detail":{"error":"ai_quota_exhausted"}}'));
+
+    await expect(streamAgentAnswer('d1', 'c1', BODY, {})).rejects.toMatchObject({ status: 429 });
+    expect(signIn).not.toHaveBeenCalled();
+  });
+
+  it('is not renewed nor redirected when abandoned while the refusal is read', async () => {
+    const controller = new AbortController();
+    const aborted = abortError();
+    const unreadable = {
+      ...refusal(401, ''),
+      text: () => {
+        controller.abort();
+        return Promise.reject(aborted);
+      },
+    } as unknown as Response;
+    fetchMock.mockResolvedValueOnce(unreadable);
+
+    await expect(streamAgentAnswer('d1', 'c1', BODY, {}, controller.signal)).rejects.toBe(aborted);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(signIn).not.toHaveBeenCalled();
+  });
+
+  it('is not renewed when abandoned after the refusal was read', async () => {
+    const controller = new AbortController();
+    const refused = refusal(401, '{"detail":"Token expired"}');
+    fetchMock.mockImplementationOnce(() => {
+      controller.abort();
+      return Promise.resolve(refused);
+    });
+
+    await expect(
+      streamAgentAnswer('d1', 'c1', BODY, {}, controller.signal),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(refresh).not.toHaveBeenCalled();
+    expect(signIn).not.toHaveBeenCalled();
+  });
+
+  it('is not replayed nor redirected when abandoned during the renewal', async () => {
+    const controller = new AbortController();
+    refresh.mockImplementationOnce(async () => {
+      controller.abort();
+      return true;
+    });
+    fetchMock.mockResolvedValueOnce(refusal(401, '{"detail":"Token expired"}'));
+
+    await expect(
+      streamAgentAnswer('d1', 'c1', BODY, {}, controller.signal),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(signIn).not.toHaveBeenCalled();
+  });
+
+  it('is not redirected when abandoned during a renewal that fails', async () => {
+    const controller = new AbortController();
+    refresh.mockImplementationOnce(async () => {
+      controller.abort();
+      return false;
+    });
+    fetchMock.mockResolvedValueOnce(refusal(401, '{"detail":"Token expired"}'));
+
+    await expect(
+      streamAgentAnswer('d1', 'c1', BODY, {}, controller.signal),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(signIn).not.toHaveBeenCalled();
   });
 });
 
@@ -301,6 +445,7 @@ describe('streamAgentAnswer: a refusal', () => {
     });
     expect(isAiQuotaExhausted(failure)).toBe(true);
     expect(refresh).not.toHaveBeenCalled();
+    expect(signIn).not.toHaveBeenCalled();
   });
 
   it('keeps the text of a body that is not JSON', async () => {

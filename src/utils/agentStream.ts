@@ -1,4 +1,4 @@
-import { apiBaseUrl, isSignedOut, refreshSession } from '@/utils/auth/client';
+import { apiBaseUrl, isSignedOut, redirectToSignIn, refreshSession } from '@/utils/auth/client';
 import { CLIENT_HEADER, CLIENT_NAME } from '@/utils/auth/constants';
 
 /**
@@ -10,7 +10,8 @@ import { CLIENT_HEADER, CLIENT_NAME } from '@/utils/auth/constants';
  * It is a `fetch`, not axios, because axios cannot hand over a body as it
  * arrives. The session travels in cookies, with the same header the axios
  * instance sends; a session that has just expired is renewed once and the call
- * replayed.
+ * replayed, and one that cannot be renewed sends the visitor to the sign-in
+ * page, as the axios instance does.
  */
 
 export interface AgentToolCall {
@@ -120,8 +121,27 @@ function dispatch(event: AgentEvent, handlers: AgentStreamHandlers): boolean {
   return false;
 }
 
-async function failureOf(response: Response): Promise<AgentStreamFailure> {
-  const raw = await response.text().catch(() => '');
+/** Rejects an abandoned call with the signal's own reason, as `fetch` does. */
+function throwIfAborted(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) {
+    throw signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
+  }
+}
+
+/**
+ * The refusal behind a non-2xx answer. A body that cannot be read counts as
+ * empty, unless the call was abandoned meanwhile: that is an abort, not a refusal.
+ */
+async function failureOf(
+  response: Response,
+  signal: AbortSignal | undefined,
+): Promise<AgentStreamFailure> {
+  let raw = '';
+  try {
+    raw = await response.text();
+  } catch (err) {
+    if (signal?.aborted) throw err;
+  }
   try {
     const parsed: unknown = JSON.parse(raw);
     if (isRecord(parsed) && parsed.detail !== undefined) {
@@ -134,8 +154,11 @@ async function failureOf(response: Response): Promise<AgentStreamFailure> {
 }
 
 /**
- * Sends the question; a signed-out answer renews the session and replays the
- * call once. A refusal that survives that rejects as an `AgentStreamFailure`.
+ * Sends the question. A signed-out answer renews the session and replays the
+ * call once; a session that stays signed out (renewal refused, or the replay
+ * refused again) sends the visitor to the sign-in page. Every refusal rejects
+ * as an `AgentStreamFailure`. A call abandoned through `signal` is never
+ * renewed, replayed nor redirected: it rejects as an abort.
  */
 async function openStream(
   url: string,
@@ -158,19 +181,34 @@ async function openStream(
   let response = await send();
   if (response.ok) return response;
 
-  const failure = await failureOf(response);
-  if (!isSignedOut(failure.status, failure.detail) || !(await refreshSession())) throw failure;
+  const failure = await failureOf(response, signal);
+  if (!isSignedOut(failure.status, failure.detail)) throw failure;
+
+  throwIfAborted(signal);
+  const renewed = await refreshSession();
+  throwIfAborted(signal);
+  if (!renewed) {
+    redirectToSignIn();
+    throw failure;
+  }
 
   response = await send();
   if (response.ok) return response;
-  throw await failureOf(response);
+  const replayed = await failureOf(response, signal);
+  if (isSignedOut(replayed.status, replayed.detail)) redirectToSignIn();
+  throw replayed;
 }
 
 /**
  * Asks the reading agent a question and feeds each event of its answer to the
- * handlers as it arrives. Resolves once the stream has ended: `completed` is
- * whether the closing `done` was received, so a connection cut short is a
- * `false`, not an exception. Rejects with an `AgentStreamFailure` when the API
+ * handlers as it arrives. Resolves as soon as the closing `done` is received
+ * (events behind it are dropped) or the stream ends: `completed` is whether
+ * `done` came, so a connection cut short is a `false`, not an exception. An
+ * `error` event does not end the read: the agent may still finish.
+ *
+ * The reader is cancelled however the call ends, a handler that throws
+ * included: an open connection would keep the agent running, and spending, for
+ * a reader that has left. Rejects with an `AgentStreamFailure` when the API
  * refuses the call (a 429 `ai_quota_exhausted` before any event, for instance).
  * `signal` abandons the call.
  */
@@ -192,16 +230,24 @@ export async function streamAgentAnswer(
   let buffer = '';
   let completed = false;
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    // `stream: true` keeps a multi-byte character cut between two reads whole.
-    buffer += decoder.decode(value, { stream: true });
-    const parsed = parseSseChunk(buffer);
-    buffer = parsed.rest;
-    for (const event of parsed.events) {
-      if (dispatch(event, handlers)) completed = true;
+  try {
+    while (!completed) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      // `stream: true` keeps a multi-byte character cut between two reads whole.
+      buffer += decoder.decode(value, { stream: true });
+      const parsed = parseSseChunk(buffer);
+      buffer = parsed.rest;
+      for (const event of parsed.events) {
+        if (dispatch(event, handlers)) {
+          completed = true;
+          break;
+        }
+      }
     }
+  } finally {
+    // Closes the connection when it is still open; a finished stream makes this a no-op.
+    reader.cancel().catch(() => {});
   }
   return { completed };
 }
