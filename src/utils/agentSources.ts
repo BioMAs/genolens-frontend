@@ -37,16 +37,16 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 /**
  * A name the model gave: invisible controls dropped, line breaks and runs of
- * spaces made one space, at most `MAX_NAME_LENGTH` characters (counted in code
+ * spaces made one space, at most `maxLength` characters (counted in code
  * points, so an emoji is never cut in two). Undefined when nothing visible is left.
  */
-function cleanName(value: unknown): string | undefined {
+function cleanName(value: unknown, maxLength: number = MAX_NAME_LENGTH): string | undefined {
   if (typeof value !== 'string') return undefined;
   const flat = value.replace(INVISIBLE, '').replace(CONTROL_OR_SPACE, ' ').trim();
   if (flat === '') return undefined;
   const chars = Array.from(flat);
-  return chars.length > MAX_NAME_LENGTH
-    ? `${chars.slice(0, MAX_NAME_LENGTH - 1).join('')}${ELLIPSIS}`
+  return chars.length > maxLength
+    ? `${chars.slice(0, maxLength - 1).join('')}${ELLIPSIS}`
     : flat;
 }
 
@@ -109,11 +109,11 @@ function degThresholds(args: Record<string, unknown>): string[] {
 }
 
 /** The direction and the category of an enrichment lookup. */
-function pathwayQualifiers(args: Record<string, unknown>): string[] {
+function pathwayQualifiers(args: Record<string, unknown>, maxLength?: number): string[] {
   const qualifiers: string[] = [];
   const direction = pathwayDirection(args.regulation);
   if (direction) qualifiers.push(`${direction}-regulated`);
-  const category = cleanName(args.category);
+  const category = cleanName(args.category, maxLength);
   if (category) qualifiers.push(category);
   return qualifiers;
 }
@@ -123,9 +123,12 @@ function degSubject(args: Record<string, unknown>): string {
   return direction ? `${direction}-regulated genes` : 'differentially expressed genes';
 }
 
-function readCall(call: AgentToolCall): { tool: string | undefined; args: Record<string, unknown> } {
+function readCall(
+  call: AgentToolCall,
+  maxLength?: number,
+): { tool: string | undefined; args: Record<string, unknown> } {
   if (!isRecord(call)) return { tool: undefined, args: {} };
-  return { tool: cleanName(call.tool), args: isRecord(call.args) ? call.args : {} };
+  return { tool: cleanName(call.tool, maxLength), args: isRecord(call.args) ? call.args : {} };
 }
 
 const FRENCH_ACCENTS = /[àâçéèêëîïôùûüÿœæ]/;
@@ -213,10 +216,16 @@ export function describeStep(call: AgentToolCall): string {
 
 /**
  * Short name of what an answer drew on, for the "Sources" list under it. It
- * carries no threshold: see the note at the top of the file.
+ * carries no threshold: see the note at the top of the file. With `fullNames`,
+ * the names it quotes are not cut short (they are still flattened to one line).
  */
-export function describeSource(call: AgentToolCall): string {
-  const { tool, args } = readCall(call);
+export function describeSource(
+  call: AgentToolCall,
+  { fullNames = false }: { fullNames?: boolean } = {},
+): string {
+  // Full names are for a tooltip, where a long name can be read whole.
+  const maxLength = fullNames ? Infinity : MAX_NAME_LENGTH;
+  const { tool, args } = readCall(call, maxLength);
 
   switch (tool) {
     case 'get_dataset_summary':
@@ -224,15 +233,15 @@ export function describeSource(call: AgentToolCall): string {
     case 'list_deg_genes':
       return capitalize(degSubject(args));
     case 'get_enrichment_pathways':
-      return `Enriched pathways${parenthesized(pathwayQualifiers(args))}`;
+      return `Enriched pathways${parenthesized(pathwayQualifiers(args, maxLength))}`;
     case 'list_project_comparisons':
       return 'Project comparisons';
     case 'find_gene': {
-      const gene = cleanName(args.gene);
+      const gene = cleanName(args.gene, maxLength);
       return gene ? `Gene ${gene}` : 'Gene lookup';
     }
     case 'compare_comparisons': {
-      const other = cleanName(args.other_comparison);
+      const other = cleanName(args.other_comparison, maxLength);
       return other ? `Comparison with ${other}` : 'Cross-comparison';
     }
     default:

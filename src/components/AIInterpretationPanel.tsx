@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useId, useLayoutEffect, useRef } from 'react';
+import React, { useState, useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -26,6 +26,9 @@ import {
 } from '@/utils/plan';
 import { invalidateUserProfile, useUserProfile } from '@/hooks/useUserProfile';
 import { savedInterpretationKey } from '@/hooks/useSavedInterpretation';
+import { useThresholds } from '@/contexts/ComparisonSelectionContext';
+import { streamAgentAnswer, type AgentToolCall } from '@/utils/agentStream';
+import { describeSource, describeStep, detectLanguage } from '@/utils/agentSources';
 import { cn } from '@/lib/cn';
 import { SUPPORT_EMAIL } from '@/lib/contact';
 
@@ -35,9 +38,19 @@ interface AIInterpretationPanelProps {
 }
 
 interface ChatMessage {
+    /** Unique in the panel: the answer being streamed is updated through it. */
+    id: number;
     role: 'user' | 'assistant';
     content: string;
     timestamp: Date;
+    /** Every tool the agent called for this answer, in order; the same lookup can repeat. */
+    sources?: AgentToolCall[];
+    /** What the agent is doing while the answer streams. */
+    step?: string;
+    /** The answer is still arriving. */
+    streaming?: boolean;
+    /** Answered by the plain `/ask` route, which calls no tool: the answer has no sources. */
+    basic?: boolean;
 }
 
 interface InterpretationData {
@@ -62,6 +75,8 @@ interface ConversationItem {
     question: string;
     answer: string;
     created_at: string;
+    /** The agent's tool calls; `[]` for an answer without any (or from the plain `/ask`). */
+    sources?: AgentToolCall[] | null;
 }
 
 // `detail` is no longer read through this type: it is a string on most errors
@@ -161,6 +176,91 @@ function ClampedReading({ text }: { text: string }) {
     );
 }
 
+/** What a question gets when no answer came: the words the box used before the agent. */
+const ANSWER_ERROR =
+    "Sorry, I couldn't answer your question. The AI service may be starting up — please try again.";
+/** The step line before the agent's first tool call. */
+const THINKING_STEP = 'Thinking…';
+/** The step line once the agent writes its answer (`status: generating`). */
+const WRITING_STEP = 'Writing the answer…';
+
+/** Status of an API error: axios's `response.status`, or the `status` of a refused stream. */
+function errorStatus(err: unknown): number | undefined {
+    if (typeof err !== 'object' || err === null) return undefined;
+    const { response, status } = err as { response?: { status?: unknown }; status?: unknown };
+    const value = response?.status ?? status;
+    return typeof value === 'number' ? value : undefined;
+}
+
+/** Why a question got no answer: the AI cap, the plan, or the API's own words. */
+function answerErrorText(err: unknown): string {
+    // Checked before the 403: the AI cap is a 429 of its own (see generateInterpretation).
+    if (isAiQuotaExhausted(err)) return `**${AI_QUOTA_COPY.title}.** ${aiQuotaMessage(err)}`;
+    if (errorStatus(err) === 403) return `${PLAN_GATE_COPY.ai} Visit ${UPGRADE_HREF} to upgrade.`;
+    return apiErrorMessage(err) ?? ANSWER_ERROR;
+}
+
+/**
+ * An answer whose stream is over: no step line, no spinner, and never an empty bubble. Without
+ * any text, `emptyText` stands in for it, and the sources go with the answer they would back.
+ */
+function settled(message: ChatMessage, emptyText: string = ANSWER_ERROR): ChatMessage {
+    const done = { ...message, streaming: false, step: undefined };
+    return message.content.trim() ? done : { ...done, content: emptyText, sources: [] };
+}
+
+/**
+ * The sources of an answer, one line per label: two lookups that read the same are one source.
+ * The labels cut long names short, so the full names go in a tooltip, when they say more.
+ */
+function sourceEntries(sources: AgentToolCall[]): Array<{ label: string; title?: string }> {
+    const fullNames = new Map<string, Set<string>>();
+    for (const call of sources) {
+        const label = describeSource(call);
+        const names = fullNames.get(label) ?? new Set<string>();
+        names.add(describeSource(call, { fullNames: true }));
+        fullNames.set(label, names);
+    }
+    return Array.from(fullNames, ([label, names]) => {
+        const full = Array.from(names);
+        return { label, title: full.length === 1 && full[0] === label ? undefined : full.join('\n') };
+    });
+}
+
+/** "Sources (n)" under an answer of the agent, folded until asked for. */
+function AnswerSources({ sources }: { sources: AgentToolCall[] }) {
+    const [open, setOpen] = useState(false);
+    const listId = useId();
+    const entries = useMemo(() => sourceEntries(sources), [sources]);
+    if (entries.length === 0) return null;
+
+    return (
+        <div className="mt-2">
+            <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={listId}
+                onClick={() => setOpen((v) => !v)}
+                className="-ml-2 inline-flex items-center gap-1 rounded-control px-2 py-1 text-caption font-medium text-ai hover:bg-hover"
+            >
+                Sources ({entries.length})
+                <ChevronDown
+                    className={cn('h-3.5 w-3.5 transition-transform duration-200', open && 'rotate-180')}
+                    aria-hidden
+                />
+            </button>
+            <ul id={listId} hidden={!open} className="mt-1 space-y-1 text-caption" style={{ color: 'var(--text-secondary)' }}>
+                {entries.map(({ label, title }) => (
+                    <li key={label} title={title} className="flex items-start gap-2">
+                        <Database className="mt-1 h-3 w-3 flex-shrink-0" aria-hidden />
+                        <span className="break-words">{label}</span>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+}
+
 /** Ce qui tient la place pendant qu'on lit le statut et le profil : la carte ne saute pas. */
 function ReadingSkeleton() {
     return (
@@ -187,6 +287,21 @@ export default function AIInterpretationPanel({ datasetId, comparisonName }: AII
     const [userQuestion, setUserQuestion] = useState('');
     const [chatLoading, setChatLoading] = useState(false);
     const [showChat, setShowChat] = useState(false);
+    // The agent reads the data at the page's thresholds.
+    const thresholds = useThresholds();
+    // The question being answered, to abandon it; null once its answer is settled.
+    const answerAbort = useRef<AbortController | null>(null);
+    const messageIds = useRef(0);
+
+    // Leaving the page abandons the answer being streamed: the agent stops, and nothing is written
+    // into a panel that is gone.
+    useEffect(
+        () => () => {
+            answerAbort.current?.abort();
+            answerAbort.current = null;
+        },
+        []
+    );
 
     // Check AI availability on mount
     useEffect(() => {
@@ -213,14 +328,17 @@ export default function AIInterpretationPanel({ datasetId, comparisonName }: AII
                     const conversations = response.data.conversations as ConversationItem[];
                     const loadedMessages: ChatMessage[] = conversations.map((conv) => [
                         {
+                            id: ++messageIds.current,
                             role: 'user' as const,
                             content: conv.question,
                             timestamp: new Date(conv.created_at)
                         },
                         {
+                            id: ++messageIds.current,
                             role: 'assistant' as const,
                             content: conv.answer,
-                            timestamp: new Date(conv.created_at)
+                            timestamp: new Date(conv.created_at),
+                            sources: Array.isArray(conv.sources) ? conv.sources : []
                         }
                     ]).flat();
 
@@ -309,58 +427,97 @@ export default function AIInterpretationPanel({ datasetId, comparisonName }: AII
         }
     };
 
+    /**
+     * Asks the reading agent and streams its answer into the bubble under the question: the step
+     * it is at, the draft text, then the text checked against the data, which replaces the draft.
+     * A comparison the agent does not reach (404) is answered by the plain `/ask`, without sources.
+     */
     const askQuestion = async () => {
-        if (!userQuestion.trim()) return;
+        const question = userQuestion.trim();
+        if (!question || chatLoading) return;
 
-        const newUserMessage: ChatMessage = {
-            role: 'user',
-            content: userQuestion,
-            timestamp: new Date()
-        };
+        // One request per question: a new one abandons the one before.
+        answerAbort.current?.abort();
+        const controller = new AbortController();
+        answerAbort.current = controller;
+        const questionId = ++messageIds.current;
+        const answerId = ++messageIds.current;
 
-        setChatMessages(prev => [...prev, newUserMessage]);
+        setChatMessages(prev => [
+            ...prev.map((m) => (m.streaming ? settled(m) : m)),
+            { id: questionId, role: 'user', content: question, timestamp: new Date() },
+            { id: answerId, role: 'assistant', content: '', timestamp: new Date(), sources: [], streaming: true },
+        ]);
         setUserQuestion('');
         setChatLoading(true);
 
+        // Writes into this question's answer, unless the question was abandoned.
+        const updateAnswer = (change: (answer: ChatMessage) => ChatMessage) => {
+            if (controller.signal.aborted) return;
+            setChatMessages(prev => prev.map((m) => (m.id === answerId ? change(m) : m)));
+        };
+
         try {
-            const response = await api.post(
-                `/datasets/${datasetId}/comparisons/${encodeURIComponent(comparisonName)}/ask`,
+            await streamAgentAnswer(
+                datasetId,
+                comparisonName,
                 {
-                    question: newUserMessage.content,
-                    context: data?.interpretation || ''
-                }
+                    question,
+                    thresholds: { padj: thresholds.padj, logfc: thresholds.logfc },
+                    language: detectLanguage(question),
+                },
+                {
+                    onStatus: (phase) => {
+                        if (phase === 'generating') updateAnswer((m) => ({ ...m, step: WRITING_STEP }));
+                    },
+                    onToolCall: (call) =>
+                        updateAnswer((m) => ({
+                            ...m,
+                            sources: [...(m.sources ?? []), call],
+                            step: describeStep(call),
+                        })),
+                    onToken: (text) => updateAnswer((m) => ({ ...m, content: m.content + text })),
+                    onGrounded: (text) => updateAnswer((m) => ({ ...m, content: text })),
+                },
+                controller.signal
             );
-
-            const assistantMessage: ChatMessage = {
-                role: 'assistant',
-                content: response.data.answer,
-                timestamp: new Date()
-            };
-
-            setChatMessages(prev => [...prev, assistantMessage]);
-            invalidateUserProfile(queryClient);
+            // With or without `done`: what came is kept, and no text at all is an error.
+            updateAnswer((m) => settled(m));
         } catch (err: unknown) {
-            console.error('AI chat error:', err);
-            const status = (err as ApiError).response?.status;
-
-            let errorMsg = "Sorry, I couldn't answer your question. The AI service may be starting up — please try again.";
-
-            if (isAiQuotaExhausted(err)) {
-                errorMsg = `**${AI_QUOTA_COPY.title}.** ${aiQuotaMessage(err)}`;
-            } else if (status === 403) {
-                errorMsg = `${PLAN_GATE_COPY.ai} Visit ${UPGRADE_HREF} to upgrade.`;
-            } else if (apiErrorMessage(err)) {
-                errorMsg = apiErrorMessage(err) as string;
+            if (controller.signal.aborted) return; // our own cancel
+            if (errorStatus(err) === 404) {
+                try {
+                    const response = await api.post(
+                        `/datasets/${datasetId}/comparisons/${encodeURIComponent(comparisonName)}/ask`,
+                        {
+                            question,
+                            context: data?.interpretation || ''
+                        }
+                    );
+                    const answer: unknown = response.data?.answer;
+                    const text = typeof answer === 'string' ? answer : '';
+                    updateAnswer((m) =>
+                        settled({ ...m, content: text, sources: [], basic: text.trim() !== '' })
+                    );
+                } catch (fallbackErr: unknown) {
+                    if (controller.signal.aborted) return;
+                    console.error('AI chat error:', fallbackErr);
+                    updateAnswer((m) => settled({ ...m, content: '' }, answerErrorText(fallbackErr)));
+                }
+            } else {
+                console.error('AI chat error:', err);
+                // A stream cut after some text keeps it; a refused question says why.
+                updateAnswer((m) => settled(m, answerErrorText(err)));
             }
-
-            const errorMessage: ChatMessage = {
-                role: 'assistant',
-                content: errorMsg,
-                timestamp: new Date()
-            };
-            setChatMessages(prev => [...prev, errorMessage]);
         } finally {
-            setChatLoading(false);
+            if (!controller.signal.aborted) {
+                // An answer, even a failed one, may have used an AI request: refresh the counters.
+                invalidateUserProfile(queryClient);
+            }
+            if (answerAbort.current === controller) {
+                answerAbort.current = null;
+                setChatLoading(false);
+            }
         }
     };
 
@@ -604,8 +761,8 @@ export default function AIInterpretationPanel({ datasetId, comparisonName }: AII
                                         Ask your first question below
                                     </div>
                                 )}
-                                {chatMessages.map((msg, idx) => (
-                                    <div key={idx} className={cn(
+                                {chatMessages.map((msg) => (
+                                    <div key={msg.id} className={cn(
                                                      'flex',
                                                      msg.role === 'user' ? 'justify-end' : 'justify-start',
                                                    )}>
@@ -621,7 +778,26 @@ export default function AIInterpretationPanel({ datasetId, comparisonName }: AII
                                                 className="max-w-[80%] rounded-card px-4 py-2"
                                                 style={{ background: 'var(--surface-raised)' }}
                                             >
-                                                <AIMarkdown text={msg.content} />
+                                                {/* Pendant le flux : l'étape de l'agent, au-dessus du texte qui arrive. */}
+                                                {msg.streaming && (
+                                                    <div
+                                                        role="status"
+                                                        className={cn('flex items-center gap-2 text-body-sm', msg.content && 'mb-1')}
+                                                        style={{ color: 'var(--text-muted)' }}
+                                                    >
+                                                        <Loader2 className="h-4 w-4 flex-shrink-0 animate-spin" aria-hidden />
+                                                        <span>{msg.step ?? THINKING_STEP}</span>
+                                                    </div>
+                                                )}
+                                                {msg.content && <AIMarkdown text={msg.content} />}
+                                                {!msg.streaming && msg.sources && msg.sources.length > 0 && (
+                                                    <AnswerSources sources={msg.sources} />
+                                                )}
+                                                {msg.basic && (
+                                                    <p className="mt-1 text-caption" style={{ color: 'var(--text-muted)' }}>
+                                                        No sources
+                                                    </p>
+                                                )}
                                                 <div className="mt-1 text-caption" style={{ color: 'var(--text-muted)' }}>
                                                     {msg.timestamp.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
                                                 </div>
@@ -629,16 +805,6 @@ export default function AIInterpretationPanel({ datasetId, comparisonName }: AII
                                         )}
                                     </div>
                                 ))}
-                                {chatLoading && (
-                                    <div className="flex justify-start">
-                                        <div className="rounded-card px-4 py-2" style={{ background: 'var(--surface-raised)' }}>
-                                            <div className="flex items-center gap-2 text-body-sm" style={{ color: 'var(--text-muted)' }}>
-                                                <Loader2 className="h-4 w-4 animate-spin" />
-                                                <span className="animate-pulse">AI is thinking…</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                )}
                             </div>
 
                             {/* Input */}
@@ -656,6 +822,7 @@ export default function AIInterpretationPanel({ datasetId, comparisonName }: AII
                                     />
                                     <button
                                         onClick={askQuestion}
+                                        aria-label="Send question"
                                         disabled={!userQuestion.trim() || chatLoading}
                                         className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-card text-on-accent disabled:opacity-40 disabled:cursor-not-allowed"
                                         style={{ background: 'var(--sl-purple)' }}

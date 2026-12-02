@@ -313,6 +313,26 @@ describe('describeSource', () => {
     expect(label).toContain('foo_bar');
   });
 
+  it('quotes long names whole on demand, still on one line and without thresholds', () => {
+    const gene = `GENE_${'X'.repeat(60)}`;
+    expect(describeSource(call('find_gene', { gene }))).toBe(`Gene GENE_${'X'.repeat(34)}…`);
+    expect(describeSource(call('find_gene', { gene }), { fullNames: true })).toBe(`Gene ${gene}`);
+
+    const other = `Treated ${'long '.repeat(12)}\n vs Control`;
+    expect(
+      describeSource(call('compare_comparisons', { other_comparison: other }), { fullNames: true }),
+    ).toBe(`Comparison with Treated ${'long '.repeat(12)}vs Control`);
+
+    const category = 'C'.repeat(50);
+    expect(
+      describeSource(call('get_enrichment_pathways', { category }), { fullNames: true }),
+    ).toBe(`Enriched pathways (${category})`);
+
+    expect(
+      describeSource(call('list_deg_genes', { regulation: 'UP', padj_max: 0.01 }), { fullNames: true }),
+    ).toBe('Up-regulated genes');
+  });
+
   it('survives missing and wrong-typed arguments', () => {
     const calls: AgentToolCall[] = [
       call('find_gene'),
