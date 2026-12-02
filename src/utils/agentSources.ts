@@ -7,34 +7,57 @@ import type { AgentToolCall } from '@/utils/agentStream';
  * (`detectLanguage`).
  *
  * The arguments of a tool call come from the model, so every field is treated
- * as possibly missing or of the wrong type: a label is built from what can be
- * read as a short string, a finite number or a known direction, and drops the
- * rest rather than print `undefined` or `[object Object]`. Names that come from
- * the model are flattened to one line and cut short, since a label sits on a
- * single line of a chat bubble.
+ * as possibly missing, of the wrong type or out of the range the backend
+ * accepts: a label is built from what can be read as a short string, a number in
+ * range or a known direction, and drops the rest rather than print `undefined`
+ * or `[object Object]`. The ranges and the direction rules mirror the backend's
+ * tool parameters (`app/services/chat_tools/tools.py`). Names that come from the
+ * model are flattened to one line and cut short, since a label sits on a single
+ * line of a chat bubble.
+ *
+ * A threshold is shown only in the step line, as the model stated it and
+ * without a comparison sign: the backend reads `padj` strictly and `log2FC`
+ * strictly when the model states it but inclusively when the analysis floor
+ * applies, and it clamps a threshold looser than the stored data. A source is
+ * therefore named without thresholds, which it cannot state truthfully.
  */
 
 const ELLIPSIS = '…';
 const MAX_NAME_LENGTH = 40;
+
+// Zero-width and bidirectional controls: invisible, and able to reorder the text around them.
+const INVISIBLE = /[​-‏‪-‮⁠-⁤⁦-⁩﻿]+/g;
+// C0 and C1 controls, and any whitespace.
+const CONTROL_OR_SPACE = /[\u0000-\u001f\u007f-\u009f\s]+/g;
 
 type Direction = 'up' | 'down';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** A name the model gave, on one line and at most `MAX_NAME_LENGTH` characters; undefined when empty. */
+/**
+ * A name the model gave: invisible controls dropped, line breaks and runs of
+ * spaces made one space, at most `MAX_NAME_LENGTH` characters (counted in code
+ * points, so an emoji is never cut in two). Undefined when nothing visible is left.
+ */
 function cleanName(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
-  const flat = value.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim();
+  const flat = value.replace(INVISIBLE, '').replace(CONTROL_OR_SPACE, ' ').trim();
   if (flat === '') return undefined;
-  return flat.length > MAX_NAME_LENGTH ? `${flat.slice(0, MAX_NAME_LENGTH - 1)}${ELLIPSIS}` : flat;
+  const chars = Array.from(flat);
+  return chars.length > MAX_NAME_LENGTH
+    ? `${chars.slice(0, MAX_NAME_LENGTH - 1).join('')}${ELLIPSIS}`
+    : flat;
 }
 
-/** A finite number, from a number or a numeric string; undefined otherwise. */
+// A decimal number as a person writes it, with an optional exponent: not '0x10', not 'Infinity'.
+const DECIMAL = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
+
+/** A finite number, from a number or a decimal string; undefined otherwise. */
 function cleanNumber(value: unknown): number | undefined {
   if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
-  if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(value);
+  if (typeof value === 'string' && DECIMAL.test(value.trim())) {
+    const parsed = Number(value.trim());
     return Number.isFinite(parsed) ? parsed : undefined;
   }
   return undefined;
@@ -43,10 +66,24 @@ function cleanNumber(value: unknown): number | undefined {
 /** Three significant digits, no trailing zeros: 0.0500 reads 0.05. */
 const formatNumber = (value: number): string => String(Number(value.toPrecision(3)));
 
-/** `UP` or `DOWN` in any case; `ALL`, a missing value or anything else is no direction. */
-function cleanDirection(value: unknown): Direction | undefined {
+/**
+ * The direction of a gene list: `UP` or `DOWN` in any case and spacing, as the
+ * backend reads it. `ALL` and anything else is refused there, so it is no direction here.
+ */
+function geneDirection(value: unknown): Direction | undefined {
   if (typeof value !== 'string') return undefined;
   const lower = value.trim().toLowerCase();
+  return lower === 'up' || lower === 'down' ? lower : undefined;
+}
+
+/**
+ * The direction of a pathway lookup: the backend upper-cases the value and
+ * compares it as it is, so a padded value matches nothing and is not shown.
+ * `ALL` is every direction, so it is no qualifier.
+ */
+function pathwayDirection(value: unknown): Direction | undefined {
+  if (typeof value !== 'string') return undefined;
+  const lower = value.toLowerCase();
   return lower === 'up' || lower === 'down' ? lower : undefined;
 }
 
@@ -58,20 +95,23 @@ const withEllipsis = (text: string): string => `${text.replace(/[….\s]+$/, '')
 const parenthesized = (qualifiers: string[]): string =>
   qualifiers.length > 0 ? ` (${qualifiers.join(', ')})` : '';
 
-/** `padj <= x` and `|log2FC| >= y`, for the thresholds the agent asked for. */
+/**
+ * The thresholds the model stated, without a comparison sign. Out of range
+ * values are dropped, as the backend refuses them: `0 < padj_max <= 1` and `logfc_min >= 0`.
+ */
 function degThresholds(args: Record<string, unknown>): string[] {
   const qualifiers: string[] = [];
   const padj = cleanNumber(args.padj_max);
-  if (padj !== undefined && padj >= 0) qualifiers.push(`padj ≤ ${formatNumber(padj)}`);
+  if (padj !== undefined && padj > 0 && padj <= 1) qualifiers.push(`padj ${formatNumber(padj)}`);
   const logfc = cleanNumber(args.logfc_min);
-  if (logfc !== undefined) qualifiers.push(`|log2FC| ≥ ${formatNumber(Math.abs(logfc))}`);
+  if (logfc !== undefined && logfc >= 0) qualifiers.push(`|log2FC| ${formatNumber(logfc)}`);
   return qualifiers;
 }
 
 /** The direction and the category of an enrichment lookup. */
 function pathwayQualifiers(args: Record<string, unknown>): string[] {
   const qualifiers: string[] = [];
-  const direction = cleanDirection(args.regulation);
+  const direction = pathwayDirection(args.regulation);
   if (direction) qualifiers.push(`${direction}-regulated`);
   const category = cleanName(args.category);
   if (category) qualifiers.push(category);
@@ -79,7 +119,7 @@ function pathwayQualifiers(args: Record<string, unknown>): string[] {
 }
 
 function degSubject(args: Record<string, unknown>): string {
-  const direction = cleanDirection(args.regulation);
+  const direction = geneDirection(args.regulation);
   return direction ? `${direction}-regulated genes` : 'differentially expressed genes';
 }
 
@@ -89,21 +129,20 @@ function readCall(call: AgentToolCall): { tool: string | undefined; args: Record
 }
 
 const FRENCH_ACCENTS = /[àâçéèêëîïôùûüÿœæ]/;
+// Function words that are not also an English word or a gene or domain symbol
+// (`de`, `est`, `pour`, `comment`, `il`, `par`, `sur`, `ces` are, and stay out).
 const FRENCH_WORDS = new Set([
   'le',
   'la',
   'les',
   'des',
   'du',
-  'de',
-  'est',
   'sont',
   'quel',
   'quels',
   'quelle',
   'quelles',
   'dans',
-  'pour',
   'avec',
   'une',
   'entre',
@@ -111,7 +150,6 @@ const FRENCH_WORDS = new Set([
   'qui',
   'que',
   'qu',
-  'comment',
   'pourquoi',
   'elle',
   'elles',
@@ -127,18 +165,22 @@ const FRENCH_WORDS = new Set([
  * (the agent answers in the question's language whatever is sent). The app has
  * no i18n, so this is a guess: a French accent, or at least two different
  * French function words, makes it French; everything else, a bare gene symbol
- * included, is English.
+ * included, is English. A word written in capitals (DE, EST, DES, LES) is a
+ * symbol or an acronym, not a function word.
  */
 export function detectLanguage(question: string): 'fr' | 'en' {
   if (typeof question !== 'string') return 'en';
-  const text = question.toLowerCase();
-  if (FRENCH_ACCENTS.test(text)) return 'fr';
+  // An accent typed as a letter and a combining mark counts as that accent.
+  const text = question.normalize('NFC');
+  if (FRENCH_ACCENTS.test(text.toLowerCase())) return 'fr';
 
   // Split on anything that is not a letter or a digit, so a gene symbol such
   // as IL6 or SUR1 stays one token and is not read as a French word.
   const found = new Set<string>();
-  for (const token of text.split(/[^a-z0-9_]+/)) {
-    if (FRENCH_WORDS.has(token)) found.add(token);
+  for (const token of text.split(/[^A-Za-z0-9_]+/)) {
+    if (token.length >= 2 && token === token.toUpperCase()) continue;
+    const word = token.toLowerCase();
+    if (FRENCH_WORDS.has(word)) found.add(word);
   }
   return found.size >= 2 ? 'fr' : 'en';
 }
@@ -169,7 +211,10 @@ export function describeStep(call: AgentToolCall): string {
   }
 }
 
-/** Short name of what an answer drew on, for the "Sources" list under it. */
+/**
+ * Short name of what an answer drew on, for the "Sources" list under it. It
+ * carries no threshold: see the note at the top of the file.
+ */
 export function describeSource(call: AgentToolCall): string {
   const { tool, args } = readCall(call);
 
@@ -177,7 +222,7 @@ export function describeSource(call: AgentToolCall): string {
     case 'get_dataset_summary':
       return 'Dataset summary';
     case 'list_deg_genes':
-      return `${capitalize(degSubject(args))}${parenthesized(degThresholds(args))}`;
+      return capitalize(degSubject(args));
     case 'get_enrichment_pathways':
       return `Enriched pathways${parenthesized(pathwayQualifiers(args))}`;
     case 'list_project_comparisons':
