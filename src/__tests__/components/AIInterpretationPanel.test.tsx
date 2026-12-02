@@ -13,7 +13,7 @@
  * la page sont simulés.
  */
 import { TextEncoder } from 'util';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import api from '@/utils/api';
@@ -27,8 +27,10 @@ jest.mock('@/utils/api');
 const mockApi = api as jest.Mocked<typeof api>;
 
 // The panel sits inside the reading page's selection provider: only its thresholds are read.
+const PAGE_THRESHOLDS = { padj: 0.01, logfc: 1 };
+let mockThresholds = PAGE_THRESHOLDS;
 jest.mock('@/contexts/ComparisonSelectionContext', () => ({
-  useThresholds: () => ({ padj: 0.01, logfc: 1 }),
+  useThresholds: () => mockThresholds,
 }));
 
 const fetchMock = installFakeFetch('http://api.example.test/api/v1');
@@ -86,14 +88,17 @@ function serve({
 function renderPanel() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const invalidate = jest.spyOn(queryClient, 'invalidateQueries');
-  const view = render(
+  const panel = (comparisonName: string) => (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <AIInterpretationPanel datasetId={DATASET_ID} comparisonName={COMPARISON} />
+        <AIInterpretationPanel datasetId={DATASET_ID} comparisonName={comparisonName} />
       </ThemeProvider>
     </QueryClientProvider>
   );
-  return { invalidate, unmount: view.unmount };
+  const view = render(panel(COMPARISON));
+  /** The same panel, the page having moved to another comparison. */
+  const showComparison = (comparisonName: string) => view.rerender(panel(comparisonName));
+  return { invalidate, unmount: view.unmount, showComparison };
 }
 
 const invalidatedKeys = (spy: jest.SpyInstance) =>
@@ -151,12 +156,80 @@ const sentSignal = (call = 0) => (fetchMock.mock.calls[call][1] as RequestInit).
 /** Lets the promises queued by a stream settle. */
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+/**
+ * A 200 answer whose frames the test sends one at a time, when it wants: until then `read()`
+ * waits, as on a stream whose model is silent. `cancel()` ends it, as `end()` does.
+ */
+function liveStream() {
+  const encoder = new TextEncoder();
+  const queue: Uint8Array[] = [];
+  let ended = false;
+  let wake: (() => void) | undefined;
+  const nudge = () => {
+    const resolve = wake;
+    wake = undefined;
+    resolve?.();
+  };
+  const reader = {
+    read: async (): Promise<{ done: boolean; value?: Uint8Array }> => {
+      while (queue.length === 0 && !ended) {
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+        });
+      }
+      const value = queue.shift();
+      return value ? { done: false, value } : { done: true };
+    },
+    cancel: jest.fn(() => {
+      ended = true;
+      nudge();
+      return Promise.resolve();
+    }),
+  };
+  /** Lets the panel take in what the stream delivered. */
+  const settle = () =>
+    act(async () => {
+      nudge();
+      await flush();
+    });
+  return {
+    response: { ok: true, status: 200, body: { getReader: () => reader } } as unknown as Response,
+    send: (chunk: string) => {
+      queue.push(encoder.encode(chunk));
+      return settle();
+    },
+    end: () => {
+      ended = true;
+      return settle();
+    },
+  };
+}
+
+/** The scrolling box of the Q&A messages. */
+const messagesBox = () => screen.getByTestId('qa-messages');
+
+/** jsdom lays nothing out: the box's content and visible heights are what the test says. */
+function layOut(box: HTMLElement, layout: { scrollHeight: number; clientHeight: number }) {
+  Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => layout.scrollHeight });
+  Object.defineProperty(box, 'clientHeight', { configurable: true, get: () => layout.clientHeight });
+}
+
+/** The reader scrolls the box to `top`. */
+function scrollBoxTo(box: HTMLElement, top: number) {
+  box.scrollTop = top;
+  fireEvent.scroll(box);
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   jest.spyOn(console, 'error').mockImplementation(() => {});
+  mockThresholds = PAGE_THRESHOLDS;
 });
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
 
 describe('AIInterpretationPanel — the saved reading the page reads', () => {
   it('invalidates the saved interpretation once a generation succeeded', async () => {
@@ -504,5 +577,287 @@ describe('AIInterpretationPanel — the question box asks the reading agent', ()
     await flush();
     expect(console.error).not.toHaveBeenCalled();
     expect(invalidate.mock.calls.length).toBe(invalidationsBefore);
+  });
+});
+
+describe('AIInterpretationPanel — what the agent did, as it went', () => {
+  it('lists no failed lookup among the sources', async () => {
+    await openQuestionBox();
+    fetchMock.mockResolvedValueOnce(
+      sseResponse([
+        frame('status', { phase: 'thinking' }),
+        frame('status', { phase: 'calling_tool' }),
+        frame('tool_call', { tool: 'no_such_tool', args: {} }),
+        frame('error', { message: "Unknown tool 'no_such_tool'.", recoverable: true }),
+        frame('status', { phase: 'thinking' }),
+        frame('status', { phase: 'generating' }),
+        frame('token', { text: 'Nothing to look up.' }),
+        DONE,
+      ])
+    );
+
+    await ask('Which genes go up?');
+
+    expect(await screen.findByText('Nothing to look up.')).toBeInTheDocument();
+    await waitFor(() => expect(questionInput()).toBeEnabled());
+    expect(screen.queryByRole('button', { name: /^Sources/ })).not.toBeInTheDocument();
+  });
+
+  it('keeps the lookups that worked next to one that failed', async () => {
+    await openQuestionBox();
+    fetchMock.mockResolvedValueOnce(
+      sseResponse([
+        findGene('FKBP5'),
+        frame('status', { phase: 'calling_tool' }),
+        findGene('NR3C1'),
+        frame('error', { message: "Tool 'find_gene' failed.", recoverable: true }),
+        frame('status', { phase: 'thinking' }),
+        frame('token', { text: 'FKBP5 rises.' }),
+        DONE,
+      ])
+    );
+
+    await ask('Where do FKBP5 and NR3C1 move?');
+
+    const toggle = await screen.findByRole('button', { name: 'Sources (1)' });
+    await userEvent.click(toggle);
+    const list = document.getElementById(toggle.getAttribute('aria-controls') as string) as HTMLElement;
+    expect(within(list).getByText(/FKBP5/)).toBeVisible();
+    expect(within(list).queryByText(/NR3C1/)).not.toBeInTheDocument();
+  });
+
+  it('says it is thinking again once a lookup returned, or failed', async () => {
+    const { unmount } = await openQuestionBox();
+    const stream = liveStream();
+    fetchMock.mockResolvedValueOnce(stream.response);
+
+    await ask('Where does FKBP5 move?');
+    await stream.send(findGene('FKBP5'));
+    expect(screen.getByText('Looking up FKBP5 across the project…')).toBeInTheDocument();
+
+    // The lookup returned: the model is asked again.
+    await stream.send(frame('status', { phase: 'thinking' }));
+    expect(screen.getByText('Thinking…')).toBeInTheDocument();
+    expect(screen.queryByText(/Looking up FKBP5/)).not.toBeInTheDocument();
+
+    await stream.send(findGene('NR3C1'));
+    expect(screen.getByText('Looking up NR3C1 across the project…')).toBeInTheDocument();
+    await stream.send(frame('error', { message: "Tool 'find_gene' failed.", recoverable: true }));
+    expect(screen.getByText('Thinking…')).toBeInTheDocument();
+    expect(screen.queryByText(/Looking up NR3C1/)).not.toBeInTheDocument();
+
+    unmount();
+    await stream.end();
+  });
+
+  it('treats the placeholder of an empty answer as no answer', async () => {
+    await openQuestionBox();
+    fetchMock.mockResolvedValueOnce(
+      sseResponse([
+        findGene('FKBP5'),
+        frame('status', { phase: 'generating' }),
+        frame('token', { text: '(no response generated)' }),
+        DONE,
+      ])
+    );
+
+    await ask('Where does FKBP5 move?');
+
+    expect(await screen.findByText(GENERIC_ANSWER_ERROR)).toBeInTheDocument();
+    await waitFor(() => expect(questionInput()).toBeEnabled());
+    expect(screen.queryByText('(no response generated)')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Sources/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('AIInterpretationPanel — what the question box sends', () => {
+  it('keeps the thresholds it sends within what the API accepts', async () => {
+    // A hand-edited `?lfc=12`: the page keeps it, the agent's route caps log2FC at 10.
+    mockThresholds = { padj: 1.5, logfc: 12 };
+    await openQuestionBox();
+    fetchMock.mockResolvedValueOnce(sseResponse([frame('token', { text: 'Fine.' }), DONE]));
+
+    await ask('Which genes go up?');
+
+    await screen.findByText('Fine.');
+    expect(sentBody().thresholds).toEqual({ padj: 1, logfc: 10 });
+  });
+
+  it('caps the question at the length the API accepts', async () => {
+    await openQuestionBox();
+    expect(questionInput()).toHaveAttribute('maxlength', '2000');
+  });
+
+  it('says a question refused as invalid (422) is too long or invalid', async () => {
+    await openQuestionBox();
+    fetchMock.mockResolvedValueOnce(
+      refusal(
+        422,
+        JSON.stringify({
+          detail: [
+            {
+              type: 'string_too_long',
+              loc: ['body', 'question'],
+              msg: 'String should have at most 2000 characters',
+            },
+          ],
+        })
+      )
+    );
+
+    await ask('Which genes go up?');
+
+    expect(await screen.findByText('Your question is too long or invalid.')).toBeInTheDocument();
+    expect(screen.queryByText(GENERIC_ANSWER_ERROR)).not.toBeInTheDocument();
+  });
+});
+
+describe('AIInterpretationPanel — a slow answer, a stopped one', () => {
+  const COLD_START = /Starting the AI service/;
+
+  it('says the AI service is starting when nothing comes after thinking', async () => {
+    jest.useFakeTimers({ advanceTimers: true });
+    const { unmount } = await openQuestionBox();
+    const stream = liveStream();
+    fetchMock.mockResolvedValueOnce(stream.response);
+
+    await ask('Which genes go up?');
+    await stream.send(frame('status', { phase: 'thinking' }));
+    expect(screen.getByText('Thinking…')).toBeInTheDocument();
+
+    act(() => jest.advanceTimersByTime(15_000));
+    expect(screen.queryByText(COLD_START)).not.toBeInTheDocument();
+    act(() => jest.advanceTimersByTime(6_000));
+    expect(screen.getByText(COLD_START)).toBeInTheDocument();
+
+    // The service answered: the line moves on.
+    await stream.send(findGene('FKBP5'));
+    expect(screen.getByText('Looking up FKBP5 across the project…')).toBeInTheDocument();
+    expect(screen.queryByText(COLD_START)).not.toBeInTheDocument();
+
+    unmount();
+    await stream.end();
+  });
+
+  it('does not say so once the answer is under way', async () => {
+    jest.useFakeTimers({ advanceTimers: true });
+    const { unmount } = await openQuestionBox();
+    const stream = liveStream();
+    fetchMock.mockResolvedValueOnce(stream.response);
+
+    await ask('Where does FKBP5 move?');
+    await stream.send(frame('status', { phase: 'thinking' }));
+    await stream.send(findGene('FKBP5'));
+    await stream.send(frame('status', { phase: 'thinking' }));
+
+    act(() => jest.advanceTimersByTime(60_000));
+    expect(screen.getByText('Thinking…')).toBeInTheDocument();
+    expect(screen.queryByText(COLD_START)).not.toBeInTheDocument();
+
+    unmount();
+    await stream.end();
+  });
+
+  it('stops an answer on request, keeping what it showed', async () => {
+    const { invalidate } = await openQuestionBox();
+    const stream = liveStream();
+    fetchMock.mockResolvedValueOnce(stream.response);
+
+    await ask('Which genes go up?');
+    await stream.send(frame('token', { text: 'Half an ans' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
+
+    expect(sentSignal().aborted).toBe(true);
+    expect(screen.getByText('Half an ans')).toBeInTheDocument();
+    expect(screen.getByText('(incomplete)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+    expect(document.querySelector('.animate-spin')).toBeNull();
+    expect(questionInput()).toBeEnabled();
+
+    // What the stream still delivers goes nowhere, and an abandoned answer counts nothing.
+    await stream.send(frame('token', { text: 'swer, late' }));
+    await stream.end();
+    expect(screen.queryByText(/late/)).not.toBeInTheDocument();
+    expect(invalidatedKeys(invalidate)).not.toContainEqual(['userProfile']);
+  });
+
+  it('says an answer stopped before any text was stopped', async () => {
+    await openQuestionBox();
+    const stream = liveStream();
+    fetchMock.mockResolvedValueOnce(stream.response);
+
+    await ask('Which genes go up?');
+    await stream.send(frame('status', { phase: 'thinking' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
+
+    expect(screen.getByText('Stopped.')).toBeInTheDocument();
+    expect(screen.queryByText(GENERIC_ANSWER_ERROR)).not.toBeInTheDocument();
+    expect(screen.queryByText('(incomplete)')).not.toBeInTheDocument();
+    expect(questionInput()).toBeEnabled();
+    await stream.end();
+  });
+
+  it('abandons the answer when the page moves to another comparison', async () => {
+    const { showComparison, invalidate } = await openQuestionBox();
+    const stream = liveStream();
+    fetchMock.mockResolvedValueOnce(stream.response);
+
+    await ask('Which genes go up?');
+    await stream.send(frame('token', { text: 'Half an ans' }));
+    expect(questionInput()).toBeDisabled();
+
+    showComparison('Other_vs_WT');
+
+    expect(sentSignal().aborted).toBe(true);
+    await waitFor(() => expect(questionInput()).toBeEnabled());
+    expect(document.querySelector('.animate-spin')).toBeNull();
+    await stream.end();
+    expect(invalidatedKeys(invalidate)).not.toContainEqual(['userProfile']);
+  });
+});
+
+describe('AIInterpretationPanel — the Q&A box keeps the answer in view', () => {
+  it('opens on the latest messages', async () => {
+    jest.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(900);
+
+    await openQuestionBox([
+      { question: 'Where is FKBP5?', answer: 'Up in two comparisons.', created_at: '2026-12-01T10:00:00Z' },
+    ]);
+
+    await screen.findByText('Up in two comparisons.');
+    expect(messagesBox().scrollTop).toBe(900);
+  });
+
+  it('follows the answer as it arrives, unless the reader scrolled up', async () => {
+    const { unmount } = await openQuestionBox();
+    const box = messagesBox();
+    const layout = { scrollHeight: 1000, clientHeight: 300 };
+    layOut(box, layout);
+    const stream = liveStream();
+    fetchMock.mockResolvedValueOnce(stream.response);
+
+    // Asking brings the bottom of the box into view: the question, and the answer to come.
+    await ask('Which genes go up?');
+    expect(box.scrollTop).toBe(1000);
+
+    layout.scrollHeight = 1200;
+    await stream.send(frame('token', { text: 'First part. ' }));
+    expect(box.scrollTop).toBe(1200);
+
+    // The reader scrolls up, to the history: what arrives no longer pulls them down.
+    scrollBoxTo(box, 100);
+    layout.scrollHeight = 1400;
+    await stream.send(frame('token', { text: 'Second part. ' }));
+    expect(box.scrollTop).toBe(100);
+
+    // Back at the bottom, the box follows again.
+    scrollBoxTo(box, 1400 - 300);
+    layout.scrollHeight = 1600;
+    await stream.send(frame('token', { text: 'Third part.' }));
+    expect(box.scrollTop).toBe(1600);
+
+    unmount();
+    await stream.end();
   });
 });
