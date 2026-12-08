@@ -1,0 +1,204 @@
+/**
+ * Phyto & positioning add-on of a comparison (part of the CosmOmics add-on).
+ *
+ * Every number here is computed by the backend; the frontend only lays it out.
+ */
+
+export type PhytoStatus = 'pending' | 'running' | 'done' | 'failed';
+
+export interface PhytoParams {
+  organisms: string[];
+  claim_x: string;
+  claim_y: string;
+  n_top: number;
+  referential_version?: string | null;
+  signature_db_version?: string | null;
+  module_version?: string | null;
+}
+
+export interface PhytoReferenceRank {
+  reference: string;
+  class: string;
+  source: string;
+  species: string;
+  score: number;
+  q: number;
+  n_genes_driving: number;
+  omicskin_active: boolean;
+}
+
+export interface PhytoReviewFlag {
+  type: string;
+  references: string[];
+  q: number[];
+  shared_genes_example: string[];
+  suggested_action: string;
+}
+
+export interface PhytoExpectedRow {
+  organism: string;
+  compound: string;
+  gene: string;
+  axis: string;
+  evidence: string;
+  expected: 'up' | 'down' | '';
+  pchembl: number | null;
+  observed: string | null;
+  log2FC: number | null;
+  padj: number | null;
+  reading: string;
+  /** DOIs, ' ; '-separated. */
+  occurrence_refs: string;
+  compound_flag: string | null;
+}
+
+export interface PhytoAxis {
+  axis: string;
+  genes_in_axis: number;
+  detected: number;
+  up: [string, number][];
+  down: [string, number][];
+  engagement: number | string | null;
+  direction: string | null;
+}
+
+export interface PhytoNearestReference {
+  reference: string;
+  class: string;
+  x: number;
+  y: number;
+  q: number;
+}
+
+export type CosingEntry = string | Record<string, unknown>;
+
+export interface PhytoPayload {
+  meta: {
+    label: string;
+    cell_model: string;
+    organisms: string[];
+    referential_version: string;
+    signature_db_version: string;
+    deg_up: number;
+    deg_down: number;
+    query_genes_up: number;
+    query_genes_down: number;
+    licences: Record<string, string>;
+  };
+  section_expected_vs_observed: {
+    summary: {
+      organisms_found: string[];
+      organisms_missing: string[];
+      skin_active_compounds_per_organism: Record<string, number>;
+      n_compounds_with_skin_evidence: number;
+      directional_predictions_testable: number;
+      consistent: number;
+      opposite: number;
+      not_reproduced: number;
+    };
+    rows: PhytoExpectedRow[];
+  };
+  section_positioning: {
+    n_references: number;
+    top_mimics: PhytoReferenceRank[];
+    top_reversers: PhytoReferenceRank[];
+    top_natural_actives_mimic: PhytoReferenceRank[];
+    top_natural_actives_reverse: PhytoReferenceRank[];
+    review_flag: PhytoReviewFlag | null;
+  };
+  section_axes: {
+    axes: PhytoAxis[];
+    figure_claims: [string, string];
+    client_position: [number | null, number | null];
+    nearest_references: PhytoNearestReference[];
+  };
+  section_regulatory: {
+    organisms: { organism: string; cosing_entries: CosingEntry[] }[];
+    constituents: { compound: string; cosing: string }[];
+    regulation: string;
+  };
+}
+
+export interface PhytoResultSummary {
+  id: string | number;
+  status: PhytoStatus;
+  origin: 'imported' | 'computed';
+  error: string | null;
+  params: PhytoParams;
+  finished_at: string | null;
+  status_url: string;
+  payload?: PhytoPayload;
+  figures?: { proximity_map: string; claims_map: string };
+  tables?: {
+    expected_vs_observed: string;
+    connectivity_best_per_reference: string;
+    claims_map_positions: string;
+  };
+  proximity_url?: string;
+  claims_map_url?: string;
+}
+
+export interface PhytoContrast {
+  comparison_name: string;
+  label: string;
+  short_label: string | null;
+  cell_model: string;
+  inci: string;
+  organisms: string[];
+  organisms_proposed_from_inci: string[];
+  organisms_validated: boolean;
+  organisms_validated_at: string | null;
+  claim_x: string;
+  claim_y: string;
+  n_top: number;
+  review_flag_decision: string | null;
+  review_flag_decided_at: string | null;
+}
+
+export type PhytoAddonState =
+  | { configured: false; data_installed: boolean }
+  | {
+      configured: true;
+      data_installed: boolean;
+      claims: string[];
+      contrast: PhytoContrast;
+      can_decide: boolean;
+      current: PhytoResultSummary | null;
+      shown: PhytoResultSummary | null;
+      export_blockers: string[];
+    };
+
+export type PhytoConfigured = Extract<PhytoAddonState, { configured: true }>;
+
+export interface PhytoComputeRequest {
+  organisms: string[];
+  claim_x: string;
+  claim_y: string;
+  n_top: number;
+}
+
+export interface PhytoProximityPoint {
+  signature: string;
+  reference: string;
+  class: string;
+  source: string;
+  species: string;
+  score: number;
+  q: number;
+  n_genes_driving: number;
+  /** Driving genes, capped at 40 by the backend. */
+  genes: string[];
+  n_genes: number;
+  omicskin_active: boolean;
+}
+
+export interface PhytoProximity {
+  points: PhytoProximityPoint[];
+}
+
+export interface PhytoClaimsMap {
+  claims: [string, string];
+  client_position: [number | null, number | null];
+  nearest_references: PhytoNearestReference[];
+  points: { reference: string; class: string; x: number; y: number; q: number }[];
+}

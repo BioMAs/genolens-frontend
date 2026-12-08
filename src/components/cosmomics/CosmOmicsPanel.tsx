@@ -1,10 +1,14 @@
 'use client';
 
+import { useState } from 'react';
 import { Database, Info, Loader2, Lock } from 'lucide-react';
 import { useCosmOmicsNova } from '@/hooks/useCosmOmicsNova';
 import { useUserProfile } from '@/hooks/useUserProfile';
+import { SegmentedControl } from '@/components/ui/tabs';
 import CosmOmicsAIPanel from './CosmOmicsAIPanel';
+import CosmOmicsMessage from './CosmOmicsMessage';
 import CosmOmicsNovaView from './CosmOmicsNovaView';
+import PhytoPanel from './phyto/PhytoPanel';
 
 interface Props {
   datasetId?: string;
@@ -21,45 +25,34 @@ export function hasCosmeticsAccess(
   );
 }
 
-function Message({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
+const Message = CosmOmicsMessage;
+
+type Tab = 'nova' | 'phyto';
+
+const TABS: { value: Tab; label: string }[] = [
+  { value: 'nova', label: 'Pathway nova' },
+  { value: 'phyto', label: 'Phyto & positioning' },
+];
+
+function Spinner() {
   return (
-    <div className="py-14 text-center">
-      <div className="mx-auto mb-3 flex justify-center text-muted">{icon}</div>
-      <h3 className="mb-1 text-title font-medium text-primary">{title}</h3>
-      <p className="mx-auto max-w-md text-body-sm text-secondary">{children}</p>
+    <div className="flex items-center justify-center py-16 text-muted" aria-label="Loading">
+      <Loader2 className="h-6 w-6 animate-spin" />
     </div>
   );
 }
 
-/** CosmOmics module of a comparison: the pathway nova, then its AI reading. */
-export default function CosmOmicsPanel({ datasetId, comparisonName }: Props) {
-  const { data: profile, isLoading: profileLoading } = useUserProfile();
-  const unlocked = hasCosmeticsAccess(profile);
-  const { data, isLoading, error } = useCosmOmicsNova(datasetId, comparisonName, unlocked);
-
-  if (profileLoading || (unlocked && isLoading)) {
-    return (
-      <div className="flex items-center justify-center py-16 text-muted" aria-label="Loading">
-        <Loader2 className="h-6 w-6 animate-spin" />
-      </div>
-    );
-  }
-
-  if (!unlocked) {
-    return (
-      <Message icon={<Lock className="h-10 w-10" />} title="CosmOmics is an add-on">
-        The CosmOmics pathway nova is part of the Skin claims add-on. Ask your administrator to enable it.
-      </Message>
-    );
-  }
-
-  if (!datasetId) {
-    return (
-      <Message icon={<Database className="h-10 w-10" />} title="No DEG data">
-        CosmOmics needs a DEG dataset with enrichment results for this comparison.
-      </Message>
-    );
-  }
+/** The pathway nova, then its AI reading. */
+function NovaTab({
+  datasetId,
+  comparisonName,
+  nova: { data, isLoading, error },
+}: {
+  datasetId: string;
+  comparisonName: string;
+  nova: ReturnType<typeof useCosmOmicsNova>;
+}) {
+  if (isLoading) return <Spinner />;
 
   if (error || !data) {
     return (
@@ -96,6 +89,44 @@ export default function CosmOmicsPanel({ datasetId, comparisonName }: Props) {
         filename={`CosmOmics_nova_${comparisonName}`}
       />
       <CosmOmicsAIPanel datasetId={datasetId} comparisonName={comparisonName} alpha={data.alpha} />
+    </div>
+  );
+}
+
+/** CosmOmics module of a comparison: the pathway nova and the phyto & positioning add-on. */
+export default function CosmOmicsPanel({ datasetId, comparisonName }: Props) {
+  const { data: profile, isLoading: profileLoading } = useUserProfile();
+  const unlocked = hasCosmeticsAccess(profile);
+  // Never fetched without the add-on.
+  const nova = useCosmOmicsNova(datasetId, comparisonName, unlocked);
+  const [tab, setTab] = useState<Tab>('nova');
+
+  if (profileLoading) return <Spinner />;
+
+  if (!unlocked) {
+    return (
+      <Message icon={<Lock className="h-10 w-10" />} title="CosmOmics is an add-on">
+        The CosmOmics pathway nova is part of the Skin claims add-on. Ask your administrator to enable it.
+      </Message>
+    );
+  }
+
+  if (!datasetId) {
+    return (
+      <Message icon={<Database className="h-10 w-10" />} title="No DEG data">
+        CosmOmics needs a DEG dataset with enrichment results for this comparison.
+      </Message>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <SegmentedControl items={TABS} value={tab} onValueChange={setTab} label="CosmOmics view" />
+      {tab === 'nova' ? (
+        <NovaTab datasetId={datasetId} comparisonName={comparisonName} nova={nova} />
+      ) : (
+        <PhytoPanel datasetId={datasetId} comparisonName={comparisonName} />
+      )}
     </div>
   );
 }

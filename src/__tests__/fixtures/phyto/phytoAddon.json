@@ -1,0 +1,225 @@
+{
+  "state": {
+    "configured": true,
+    "data_installed": true,
+    "claims": [
+      "Anti-ageing",
+      "Anti-oxidant",
+      "Barrier",
+      "Brightening",
+      "Firming",
+      "Hydration",
+      "Soothing",
+      "Purifying",
+      "Regeneration",
+      "Anti-pollution",
+      "Sebum regulation",
+      "Radiance",
+      "Protection"
+    ],
+    "contrast": {
+      "comparison_name": "Active_vs_control",
+      "label": "Active vs control",
+      "short_label": "Active",
+      "cell_model": "Synthetic keratinocytes",
+      "inci": "Testus plantus leaf extract",
+      "organisms": ["Testus plantus"],
+      "organisms_proposed_from_inci": ["Testus plantus", "Fictivus herba"],
+      "organisms_validated": false,
+      "organisms_validated_at": null,
+      "claim_x": "Firming",
+      "claim_y": "Hydration",
+      "n_top": 150,
+      "review_flag_decision": null,
+      "review_flag_decided_at": null
+    },
+    "can_decide": true,
+    "current": {
+      "id": "r1",
+      "status": "done",
+      "origin": "computed",
+      "error": null,
+      "params": {
+        "organisms": ["Testus plantus"],
+        "claim_x": "Firming",
+        "claim_y": "Hydration",
+        "n_top": 150,
+        "referential_version": "ref-1.0",
+        "signature_db_version": "sig-2.0",
+        "module_version": "0.1.0"
+      },
+      "finished_at": "2026-12-01T10:00:00Z",
+      "status_url": "/datasets/ds-1/comparisons/Active_vs_control/phyto-addon/results/r1"
+    },
+    "shown": {
+      "id": "r1",
+      "status": "done",
+      "origin": "computed",
+      "error": null,
+      "params": {
+        "organisms": ["Testus plantus"],
+        "claim_x": "Firming",
+        "claim_y": "Hydration",
+        "n_top": 150,
+        "referential_version": "ref-1.0",
+        "signature_db_version": "sig-2.0",
+        "module_version": "0.1.0"
+      },
+      "finished_at": "2026-12-01T10:00:00Z",
+      "status_url": "/datasets/ds-1/comparisons/Active_vs_control/phyto-addon/results/r1",
+      "figures": {
+        "proximity_map": "/datasets/ds-1/comparisons/Active_vs_control/phyto-addon/results/r1/figures/proximity_map.svg",
+        "claims_map": "/datasets/ds-1/comparisons/Active_vs_control/phyto-addon/results/r1/figures/claims_map.svg"
+      },
+      "tables": {
+        "expected_vs_observed": "/datasets/ds-1/comparisons/Active_vs_control/phyto-addon/results/r1/tables/expected_vs_observed.csv",
+        "connectivity_best_per_reference": "/datasets/ds-1/comparisons/Active_vs_control/phyto-addon/results/r1/tables/connectivity_best_per_reference.csv",
+        "claims_map_positions": "/datasets/ds-1/comparisons/Active_vs_control/phyto-addon/results/r1/tables/claims_map_positions.csv"
+      },
+      "proximity_url": "/datasets/ds-1/comparisons/Active_vs_control/phyto-addon/results/r1/proximity",
+      "claims_map_url": "/datasets/ds-1/comparisons/Active_vs_control/phyto-addon/results/r1/claims-map",
+      "payload": {
+        "meta": {
+          "label": "Active vs control",
+          "cell_model": "Synthetic keratinocytes",
+          "organisms": ["Testus plantus"],
+          "referential_version": "ref-1.0",
+          "signature_db_version": "sig-2.0",
+          "deg_up": 120,
+          "deg_down": 80,
+          "query_genes_up": 100,
+          "query_genes_down": 70,
+          "licences": { "Reference set A": "CC BY 4.0", "Reference set B": "CC0" }
+        },
+        "section_expected_vs_observed": {
+          "summary": {
+            "organisms_found": ["Testus plantus"],
+            "organisms_missing": ["Fictivus herba"],
+            "skin_active_compounds_per_organism": { "Testus plantus": 3 },
+            "n_compounds_with_skin_evidence": 3,
+            "directional_predictions_testable": 4,
+            "consistent": 2,
+            "opposite": 1,
+            "not_reproduced": 1
+          },
+          "rows": [
+            {
+              "organism": "Testus plantus",
+              "compound": "Compound alpha",
+              "gene": "GENEA1",
+              "axis": "Matrix",
+              "evidence": "in vitro",
+              "expected": "up",
+              "pchembl": 6.2,
+              "observed": "up",
+              "log2FC": 1.34,
+              "padj": 0.0004,
+              "reading": "consistent",
+              "occurrence_refs": "10.1234/synthetic.001 ; PMID:000001",
+              "compound_flag": null
+            },
+            {
+              "organism": "Testus plantus",
+              "compound": "Compound beta",
+              "gene": "GENEB2",
+              "axis": "Antioxidant",
+              "evidence": "in vitro",
+              "expected": "down",
+              "pchembl": null,
+              "observed": "up",
+              "log2FC": 0.42,
+              "padj": 0.03,
+              "reading": "opposite",
+              "occurrence_refs": "doi:10.5555/synthetic.002",
+              "compound_flag": null
+            },
+            {
+              "organism": "Testus plantus",
+              "compound": "Compound alpha",
+              "gene": "GENEC3",
+              "axis": "Matrix",
+              "evidence": "review",
+              "expected": "up",
+              "pchembl": null,
+              "observed": "up",
+              "log2FC": 2.06,
+              "padj": 1e-8,
+              "reading": "consistent",
+              "occurrence_refs": "",
+              "compound_flag": null
+            },
+            {
+              "organism": "Fictivus herba",
+              "compound": "Compound gamma",
+              "gene": "GENEA1",
+              "axis": "Barrier",
+              "evidence": "in vivo",
+              "expected": "down",
+              "pchembl": null,
+              "observed": "ns",
+              "log2FC": -0.04,
+              "padj": 0.8,
+              "reading": "not reproduced",
+              "occurrence_refs": "10.1234/synthetic.003",
+              "compound_flag": "name match only"
+            }
+          ]
+        },
+        "section_positioning": {
+          "n_references": 6,
+          "top_mimics": [],
+          "top_reversers": [],
+          "top_natural_actives_mimic": [],
+          "top_natural_actives_reverse": [],
+          "review_flag": {
+            "type": "close to a drug",
+            "references": ["Synthetic drug X", "Synthetic drug Y"],
+            "q": [3.2e-16, 0.0012],
+            "shared_genes_example": ["GENEA1", "GENEC3"],
+            "suggested_action": "Check the overlap before using the positioning claim."
+          }
+        },
+        "section_axes": {
+          "axes": [],
+          "figure_claims": ["Firming", "Hydration"],
+          "client_position": [0.4, 0.3],
+          "nearest_references": []
+        },
+        "section_regulatory": {
+          "organisms": [
+            { "organism": "Testus plantus", "cosing_entries": [{ "inci_name": "TESTUS PLANTUS LEAF EXTRACT", "function": "skin conditioning" }] },
+            { "organism": "Fictivus herba", "cosing_entries": [] }
+          ],
+          "constituents": [
+            { "compound": "Compound alpha", "cosing": "Annex III, entry 0" },
+            { "compound": "Compound beta", "cosing": "" }
+          ],
+          "regulation": "Synthetic regulation statement."
+        }
+      }
+    },
+    "export_blockers": ["organisms validated", "review flag decided"]
+  },
+  "proximity": {
+    "points": [
+      { "signature": "sig-1", "reference": "Natural active A", "class": "OmicSkin natural active", "source": "Set A", "species": "human", "score": 0.6123, "q": 3.2e-16, "n_genes_driving": 14, "genes": ["G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9", "G10", "G11", "G12", "G13", "G14"], "n_genes": 200, "omicskin_active": true },
+      { "signature": "sig-2", "reference": "Stimulus B", "class": "Biological stimulus", "source": "Set B", "species": "human", "score": -0.41, "q": 0.001, "n_genes_driving": 50, "genes": ["H1", "H2"], "n_genes": 150, "omicskin_active": false },
+      { "signature": "sig-3", "reference": "Synthetic drug X", "class": "Drug / synthetic compound", "source": "Set A", "species": "human", "score": 0.55, "q": 0.02, "n_genes_driving": 3, "genes": ["K1", "K2", "K3"], "n_genes": 100, "omicskin_active": false },
+      { "signature": "sig-4", "reference": "Drug far", "class": "Drug / synthetic compound", "source": "Set A", "species": "mouse", "score": 0.05, "q": 0.6, "n_genes_driving": 0, "genes": [], "n_genes": 90, "omicskin_active": false },
+      { "signature": "sig-5", "reference": "Natural weak", "class": "OmicSkin natural active", "source": "Set B", "species": "human", "score": -0.1, "q": 0.3, "n_genes_driving": 1, "genes": ["M1"], "n_genes": 80, "omicskin_active": true }
+    ]
+  },
+  "claimsMap": {
+    "claims": ["Firming", "Hydration"],
+    "client_position": [0.4, 0.3],
+    "nearest_references": [
+      { "reference": "Natural active A", "class": "OmicSkin natural active", "x": 0.5, "y": 0.2, "q": 3.2e-16 },
+      { "reference": "Stimulus B", "class": "Biological stimulus", "x": 0.3, "y": 0.5, "q": 0.001 }
+    ],
+    "points": [
+      { "reference": "Natural active A", "class": "OmicSkin natural active", "x": 0.5, "y": 0.2, "q": 3.2e-16 },
+      { "reference": "Stimulus B", "class": "Biological stimulus", "x": 0.3, "y": 0.5, "q": 0.001 },
+      { "reference": "Synthetic drug X", "class": "Drug / synthetic compound", "x": -0.8, "y": 0.1, "q": 0.02 }
+    ]
+  }
+}
