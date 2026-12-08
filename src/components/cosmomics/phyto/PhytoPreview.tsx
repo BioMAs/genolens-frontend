@@ -1,11 +1,12 @@
 'use client';
 
-import { AlertTriangle } from 'lucide-react';
+import { useState } from 'react';
+import { AlertTriangle, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { usePhytoAddon } from '@/hooks/usePhytoAddon';
+import { isComputing, useAutoStartPhyto, usePhytoAddon, usePhytoResultStatus } from '@/hooks/usePhytoAddon';
+import ClosestActives, { displayName } from './ClosestActives';
 import { FIGURE_A_CAPTION } from './PhytoPanel';
 import ProximityMap from './ProximityMap';
-import { formatQ } from './phytoFormat';
 
 interface Props {
   datasetId?: string;
@@ -16,67 +17,81 @@ interface Props {
   onOpen: () => void;
 }
 
+export const FINDING_TEXT = 'Finding the closest natural actives… about 10 s';
+
 /**
- * The phyto add-on on the reading page, under the nova: what the signature resembles (Figure A),
- * the closest natural actives, the review flag, and what still blocks the dossier export. Shown
- * only for a comparison the pipeline delivered an add-on for; everything else (Figure B, the
- * expected vs observed table, the decisions) is in the full view `onOpen` opens.
+ * The phyto add-on on the reading page, under the nova: which natural actives act most like the
+ * tested ingredient (or against it). A comparison without a pipeline delivery is computed from
+ * its own DE table the first time it is shown, with nothing to validate. The map, the claims,
+ * the organisms and the dossier decisions are in the full view `onOpen` opens.
  */
 export default function PhytoPreview({ datasetId, comparisonName, enabled, onOpen }: Props) {
   const { data } = usePhytoAddon(datasetId, comparisonName, enabled);
-  if (!data || !data.configured || !data.shown?.payload) return null;
+  const start = useAutoStartPhyto(datasetId, comparisonName, data);
+  const current = data?.configured ? data.current : null;
+  const live = usePhytoResultStatus(datasetId, comparisonName, current);
+  const [showMap, setShowMap] = useState(false);
 
-  const { shown } = data;
-  const positioning = shown.payload!.section_positioning;
-  const flag = positioning.review_flag;
-  const natural = positioning.top_natural_actives_mimic.slice(0, 3);
-  const stem = (data.contrast.short_label || data.contrast.label || comparisonName).replace(/[^\w.-]+/g, '_');
+  if (!data) return null;
+  const shown = data.configured ? data.shown : null;
+  const payload = shown?.payload;
+  const finding = start.isPending || (!payload && isComputing(live));
+
+  if (!payload) {
+    if (finding) {
+      return (
+        <section className="rounded-card border border-border p-4">
+          <p role="status" className="flex items-center gap-2 text-body-sm text-secondary">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            {FINDING_TEXT}
+          </p>
+        </section>
+      );
+    }
+    if (live?.status === 'failed' || start.isError) {
+      return (
+        <section className="rounded-card border border-border p-4">
+          <p role="alert" className="text-body-sm text-secondary">
+            The closest natural actives could not be computed for this comparison.
+          </p>
+        </section>
+      );
+    }
+    return null;
+  }
+
+  const contrast = data.configured ? data.contrast : null;
+  const label = contrast?.short_label || contrast?.label || comparisonName;
+  const flag = payload.section_positioning.review_flag;
+  const stem = label.replace(/[^\w.-]+/g, '_');
 
   return (
-    <section aria-labelledby="phyto-preview-title" className="space-y-3 rounded-card border border-border p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 id="phyto-preview-title" className="text-title font-medium text-primary">
-            Phyto &amp; positioning — closest reference perturbations
-          </h3>
-          {natural.length > 0 && (
-            <p className="text-body-sm text-secondary">
-              Closest natural actives:{' '}
-              {natural.map((r, i) => (
-                <span key={r.reference}>
-                  {i > 0 && ', '}
-                  {r.reference} (q {formatQ(r.q)})
-                </span>
-              ))}
-              .
-            </p>
-          )}
-        </div>
-        <Button variant="outline" size="sm" onClick={onOpen}>
-          Open phyto &amp; positioning
-        </Button>
-      </div>
+    <section aria-label="Phyto & positioning" className="space-y-4 rounded-card border border-border p-4">
+      <ClosestActives positioning={payload.section_positioning} label={label} compact />
 
       {flag && (
         <p role="note" className="flex items-start gap-2 text-body-sm text-danger-ink">
           <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
-            Flag for review: the signature resembles {flag.references.join(', ')}. {flag.suggested_action}
+            The signature also resembles {flag.references.map(displayName).join(', ')}: check the tested lot for
+            endotoxin or microbial contamination before reading inflammatory claims.
           </span>
         </p>
       )}
 
-      <ProximityMap url={shown.proximity_url} filename={`${stem}_proximity_map`} />
-      <p className="text-caption text-muted">{FIGURE_A_CAPTION}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" onClick={() => setShowMap((v) => !v)} aria-expanded={showMap}>
+          {showMap ? 'Hide the map' : 'Show the proximity map'}
+        </Button>
+        <Button variant="ghost" size="sm" onClick={onOpen}>
+          Claims, organisms and details
+        </Button>
+      </div>
 
-      {data.export_blockers.length > 0 && (
-        <div className="text-caption text-secondary">
-          <p className="font-medium">Dossier export blocked until:</p>
-          <ul className="list-disc pl-5">
-            {data.export_blockers.map((b) => (
-              <li key={b}>{b}</li>
-            ))}
-          </ul>
+      {showMap && shown?.proximity_url && (
+        <div className="space-y-2">
+          <ProximityMap url={shown.proximity_url} filename={`${stem}_proximity_map`} />
+          <p className="text-caption text-muted">{FIGURE_A_CAPTION}</p>
         </div>
       )}
     </section>

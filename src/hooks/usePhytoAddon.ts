@@ -125,6 +125,31 @@ export function useComputePhyto(datasetId: string | undefined, comparisonName: s
   );
 }
 
+/**
+ * A comparison without a delivery sets itself up from its own DE table: the first time its
+ * state says it can, the computation is started once, with the default parameters. Returns the
+ * mutation, for its error.
+ */
+export function useAutoStartPhyto(
+  datasetId: string | undefined,
+  comparisonName: string | undefined,
+  state: PhytoAddonState | undefined,
+) {
+  const start = useStateMutation<void>(datasetId, comparisonName, (base) =>
+    api.post<PhytoAddonState>(base, {}),
+  );
+  const started = useRef<string | null>(null);
+  const canStart = !!state && !state.configured && !!state.can_start;
+  const key = `${datasetId}|${comparisonName}`;
+  const { mutate } = start;
+  useEffect(() => {
+    if (!canStart || started.current === key) return;
+    started.current = key;
+    mutate();
+  }, [canStart, key, mutate]);
+  return start;
+}
+
 /** Mark the organisms as validated (deciders only). */
 export function useValidatePhytoOrganisms(datasetId: string | undefined, comparisonName: string | undefined) {
   return useStateMutation<void>(datasetId, comparisonName, (base) =>
