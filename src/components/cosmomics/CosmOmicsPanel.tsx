@@ -13,6 +13,8 @@ import PhytoPanel from './phyto/PhytoPanel';
 interface Props {
   datasetId?: string;
   comparisonName: string;
+  /** The tab shown first: the nova, unless the reader came for the phyto add-on. */
+  initialTab?: Tab;
 }
 
 /** Same rule as every add-on surface: the per-user Skin claims flag, or an admin role. */
@@ -94,12 +96,12 @@ function NovaTab({
 }
 
 /** CosmOmics module of a comparison: the pathway nova and the phyto & positioning add-on. */
-export default function CosmOmicsPanel({ datasetId, comparisonName }: Props) {
+export default function CosmOmicsPanel({ datasetId, comparisonName, initialTab = 'nova' }: Props) {
   const { data: profile, isLoading: profileLoading } = useUserProfile();
   const unlocked = hasCosmeticsAccess(profile);
   // Never fetched without the add-on.
   const nova = useCosmOmicsNova(datasetId, comparisonName, unlocked);
-  const [tab, setTab] = useState<Tab>('nova');
+  const [tab, setTab] = useState<Tab>(initialTab);
 
   if (profileLoading) return <Spinner />;
 

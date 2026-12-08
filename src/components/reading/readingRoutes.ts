@@ -86,6 +86,7 @@ export const FOCUS_KINDS = [
   'network',
   'targets',
   'claims',
+  'phyto',
   'signature',
   'report',
 ] as const;

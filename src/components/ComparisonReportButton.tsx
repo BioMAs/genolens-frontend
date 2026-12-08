@@ -34,6 +34,18 @@ const FORMAT_HELP: Record<ReportTemplate, string> = {
     "with one OmicSkin score per claim, the pathways and genes behind it, then the scientific results.",
 };
 
+/**
+ * Why the report could not be started, as the server says it (a 409 lists what to fill in before
+ * an OmicSkin dossier can be exported), else a generic line. Without it the button did nothing
+ * visible on a refusal.
+ */
+export function reportTriggerErrorText(err: unknown): string {
+  const detail = (err as { response?: { data?: { detail?: unknown } } } | null)?.response?.data?.detail;
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (detail && typeof detail === "object" && "message" in detail) return String((detail as { message: unknown }).message);
+  return "The report could not be started. Try again in a moment.";
+}
+
 export default function ComparisonReportButton({ datasetId, comparisonName }: Props) {
   const [isDownloading, setIsDownloading] = useState(false);
   const [showModal, setShowModal] = useState(false);
@@ -150,7 +162,15 @@ export default function ComparisonReportButton({ datasetId, comparisonName }: Pr
 
   return (
     <>
-      {renderButton()}
+      <span className="inline-flex flex-wrap items-center gap-2">
+        {renderButton()}
+        {trigger.isError && (
+          <span role="alert" className="flex max-w-md items-start gap-1 text-caption text-danger-ink">
+            <AlertCircle className="mt-1 h-3 w-3 shrink-0" />
+            {reportTriggerErrorText(trigger.error)}
+          </span>
+        )}
+      </span>
       {showFormatModal && (
         <Dialog
           open

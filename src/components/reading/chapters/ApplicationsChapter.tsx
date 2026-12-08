@@ -7,6 +7,7 @@ import type { ModuleId } from '@/components/modules/ModuleSelector';
 import CosmOmicsNova from '@/components/cosmomics/CosmOmicsNova';
 import NovaClaimCard, { NovaClaimList } from '@/components/cosmomics/NovaClaimCard';
 import NovaLegend from '@/components/cosmomics/NovaLegend';
+import PhytoPreview from '@/components/cosmomics/phyto/PhytoPreview';
 import { useCosmOmicsNova } from '@/hooks/useCosmOmicsNova';
 import type { ModuleAccess } from '@/hooks/useModuleAccess';
 import type { CosmOmicsNovaData } from '@/types/cosmomics';
@@ -216,7 +217,15 @@ function SkinPart({
   return (
     <ApplicationPart part="skin" action={openAction(access.skin, 'Evidence table', () => onOpenFocus('claims'))}>
       <Gate unlocked={access.skin} loaded={access.loaded} module="claim" copy={LOCKED_COPY.claims}>
-        {body}
+        <div className="space-y-6">
+          {body}
+          <PhytoPreview
+            datasetId={degDatasetId}
+            comparisonName={comparisonName}
+            enabled={access.skin}
+            onOpen={() => onOpenFocus('phyto')}
+          />
+        </div>
       </Gate>
     </ApplicationPart>
   );

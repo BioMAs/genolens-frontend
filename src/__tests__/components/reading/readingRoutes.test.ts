@@ -230,8 +230,8 @@ describe('the canonical form', () => {
       report: false,
     }));
 
-  it('has thirteen focus views, the report layout among them', () => {
-    expect(FOCUS_KINDS).toHaveLength(13);
+  it('has fourteen focus views, the report layout among them', () => {
+    expect(FOCUS_KINDS).toHaveLength(14);
     expect(FOCUS_KINDS).toContain('report');
   });
 
