@@ -100,6 +100,9 @@ describe('PhytoPreview', () => {
     expect(similar).toHaveTextContent('2. Irinotecan');
     expect(similar).toHaveTextContent('3. quercetin');
     expect(screen.getByRole('list', { name: 'Opposite effect' })).toHaveTextContent('1. Sulforaphane');
+    // No red review banner on the claims: the flag only matters for the dossier export.
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    expect(screen.queryByText(/endotoxin/)).not.toBeInTheDocument();
     // The dossier blockers belong to the export, not to the answer.
     expect(screen.queryByText('The INCI organisms have not been validated')).not.toBeInTheDocument();
     // The map is one click away.

@@ -1,7 +1,8 @@
 'use client';
 
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import type { PhytoPayload, PhytoReferenceRank } from '@/types/phyto';
+import ActiveCard from './ActiveCard';
 import { CLASS_DRUG, CLASS_NATURAL, CLASS_STIMULUS, classColor, formatQ } from './phytoFormat';
 
 type Positioning = PhytoPayload['section_positioning'];
@@ -14,6 +15,8 @@ interface Props {
   limit?: number;
   /** The reading page: natural actives only. The full view adds the drugs and stimuli. */
   compact?: boolean;
+  /** The result's `status_url`: each reference then opens its card. */
+  resultUrl?: string;
 }
 
 export const CLOSEST_ACTIVES_TITLE = 'Closest natural actives';
@@ -57,6 +60,7 @@ function RankedList({
   color,
   emptyText,
   verb,
+  onOpen,
 }: {
   title: string;
   hint: string;
@@ -64,6 +68,7 @@ function RankedList({
   color: string;
   emptyText: string;
   verb: string;
+  onOpen?: (reference: string) => void;
 }) {
   const headingId = useId();
   const max = Math.max(...items.map((r) => Math.abs(r.score)), 0);
@@ -84,7 +89,17 @@ function RankedList({
               <div className="flex items-baseline justify-between gap-3">
                 <span className="min-w-0 text-body-sm text-primary">
                   <span className="tabular-nums text-muted">{i + 1}.</span>{' '}
-                  <span className="font-medium">{displayName(r.reference)}</span>
+                  {onOpen ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpen(r.reference)}
+                      className="font-medium text-accent-ink underline decoration-dotted underline-offset-2 hover:decoration-solid"
+                    >
+                      {displayName(r.reference)}
+                    </button>
+                  ) : (
+                    <span className="font-medium">{displayName(r.reference)}</span>
+                  )}
                 </span>
                 <span className="shrink-0 text-caption text-secondary" title={`q = ${formatQ(r.q)}`}>
                   {strengthOf(r.q)} evidence
@@ -113,8 +128,10 @@ function RankedList({
  * whose reference signature resembles the comparison's (or opposes it), most significant first.
  * Every number comes from the add-on's payload; the bar is the score relative to the list's best.
  */
-export default function ClosestActives({ positioning, label, limit = 5, compact = false }: Props) {
+export default function ClosestActives({ positioning, label, limit = 5, compact = false, resultUrl }: Props) {
   const titleId = useId();
+  const [opened, setOpened] = useState<string | null>(null);
+  const onOpen = resultUrl ? setOpened : undefined;
   const similar = byCloseness(positioning.top_natural_actives_mimic).slice(0, limit);
   const opposite = byCloseness(positioning.top_natural_actives_reverse).slice(0, compact ? Math.min(limit, 3) : limit);
   const others = positioning.top_mimics.filter((r) => r.class !== CLASS_NATURAL).slice(0, limit);
@@ -128,7 +145,7 @@ export default function ClosestActives({ positioning, label, limit = 5, compact 
         <p className="text-body-sm text-secondary">
           Natural actives of the OmicSkin referential whose effect on cells looks most like{' '}
           <span className="font-medium text-primary">{label.replace(/_/g, ' ')}</span>, or works against it,
-          closest first. Compared on {positioning.n_references.toLocaleString('en-US')} reference signatures.
+          closest first{resultUrl ? '; click one for its structure, known effects and plants' : ''}. Compared on {positioning.n_references.toLocaleString('en-US')} reference signatures.
         </p>
       </div>
 
@@ -140,6 +157,7 @@ export default function ClosestActives({ positioning, label, limit = 5, compact 
           color={classColor(CLASS_NATURAL)}
           emptyText={NO_SIMILAR_TEXT}
           verb="move the same way"
+          onOpen={onOpen}
         />
         <RankedList
           title="Opposite effect"
@@ -148,6 +166,7 @@ export default function ClosestActives({ positioning, label, limit = 5, compact 
           color={OPPOSITE_COLOR}
           emptyText={NO_OPPOSITE_TEXT}
           verb="move the opposite way"
+          onOpen={onOpen}
         />
       </div>
 
@@ -156,14 +175,18 @@ export default function ClosestActives({ positioning, label, limit = 5, compact 
           <h4 className="text-body-sm font-semibold text-primary">Other close references</h4>
           <ul className="flex flex-wrap gap-2">
             {others.map((r, i) => (
-              <li
-                key={`${r.reference}-${i}`}
-                className="inline-flex items-center gap-2 rounded-pill border border-line px-3 py-1 text-caption text-primary"
-                title={`q = ${formatQ(r.q)}`}
-              >
-                <span className="h-2 w-2 rounded-pill" style={{ background: classColor(r.class) }} aria-hidden />
-                {displayName(r.reference)}
-                <span className="text-muted">{CLASS_SHORT[r.class] ?? r.class}</span>
+              <li key={`${r.reference}-${i}`}>
+                <button
+                  type="button"
+                  disabled={!onOpen}
+                  onClick={() => onOpen?.(r.reference)}
+                  className="inline-flex items-center gap-2 rounded-pill border border-line px-3 py-1 text-caption text-primary enabled:hover:bg-hover"
+                  title={`q = ${formatQ(r.q)}`}
+                >
+                  <span className="h-2 w-2 rounded-pill" style={{ background: classColor(r.class) }} aria-hidden />
+                  {displayName(r.reference)}
+                  <span className="text-muted">{CLASS_SHORT[r.class] ?? r.class}</span>
+                </button>
               </li>
             ))}
           </ul>
@@ -172,6 +195,12 @@ export default function ClosestActives({ positioning, label, limit = 5, compact 
           </p>
         </div>
       )}
+      <ActiveCard
+        resultUrl={resultUrl}
+        reference={opened}
+        title={opened ? displayName(opened) : ''}
+        onClose={() => setOpened(null)}
+      />
     </section>
   );
 }

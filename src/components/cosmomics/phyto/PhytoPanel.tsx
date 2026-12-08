@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertCircle, AlertTriangle, Database, Leaf, Loader2, Lock, RotateCw } from 'lucide-react';
+import { AlertCircle, Database, Leaf, Loader2, Lock, RotateCw } from 'lucide-react';
 import type { PhytoComputeRequest, PhytoConfigured, PhytoResultSummary } from '@/types/phyto';
 import {
   httpStatusOf,
@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import { apiErrorMessage } from '@/utils/plan';
 import CosmOmicsMessage from '../CosmOmicsMessage';
 import ClaimsMap from './ClaimsMap';
-import ClosestActives, { displayName } from './ClosestActives';
+import ClosestActives from './ClosestActives';
 import ExpectedObservedTable from './ExpectedObservedTable';
 import OrganismsField from './OrganismsField';
 import { PhytoDownloads, PhytoTraceability } from './PhytoFiles';
@@ -162,29 +162,12 @@ function Configured({
                 </div>
               </div>
             )}
-            <ClosestActives positioning={payload.section_positioning} label={label} limit={10} />
-            {payload.section_positioning.review_flag &&
-              (delivered ? (
-                <ReviewFlagBanner
-                  key={contrast.review_flag_decision ?? ''}
-                  flag={payload.section_positioning.review_flag}
-                  decision={contrast.review_flag_decision}
-                  decidedAt={contrast.review_flag_decided_at}
-                  canDecide={state.can_decide}
-                  onRecord={(decision) => decide.mutate(decision)}
-                  recording={decide.isPending}
-                  recordError={decide.error}
-                />
-              ) : (
-                <p role="note" className="flex items-start gap-2 text-body-sm text-danger-ink">
-                  <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden />
-                  <span>
-                    The signature also resembles{' '}
-                    {payload.section_positioning.review_flag.references.map(displayName).join(', ')}.{' '}
-                    {payload.section_positioning.review_flag.suggested_action}
-                  </span>
-                </p>
-              ))}
+            <ClosestActives
+              positioning={payload.section_positioning}
+              label={label}
+              limit={10}
+              resultUrl={shown.status_url}
+            />
             <Section title="Figure A — Proximity to reference perturbations">
               <ProximityMap url={shown.proximity_url} filename={`${stem}_proximity_map`} />
               <p className="text-caption text-muted">{FIGURE_A_CAPTION}</p>
@@ -230,15 +213,28 @@ function Configured({
           <PhytoDownloads shown={shown} stem={stem} />
           <PhytoTraceability shown={shown} meta={payload.meta} />
 
-          {delivered && state.export_blockers.length > 0 && (
-            <div className="rounded-card border border-warning/30 bg-warning-soft p-3 text-caption text-warning">
-              <p className="font-semibold">Before the OmicSkin dossier can be exported:</p>
-              <ul className="list-disc pl-5">
-                {state.export_blockers.map((b) => (
-                  <li key={b}>{b}</li>
-                ))}
-              </ul>
-            </div>
+          {delivered && (state.export_blockers.length > 0 || payload.section_positioning.review_flag) && (
+            <Section title="Before the OmicSkin dossier can be exported">
+              {state.export_blockers.length > 0 && (
+                <ul className="list-disc pl-5 text-body-sm text-secondary">
+                  {state.export_blockers.map((b) => (
+                    <li key={b}>{b}</li>
+                  ))}
+                </ul>
+              )}
+              {payload.section_positioning.review_flag && (
+                <ReviewFlagBanner
+                  key={contrast.review_flag_decision ?? ''}
+                  flag={payload.section_positioning.review_flag}
+                  decision={contrast.review_flag_decision}
+                  decidedAt={contrast.review_flag_decided_at}
+                  canDecide={state.can_decide}
+                  onRecord={(decision) => decide.mutate(decision)}
+                  recording={decide.isPending}
+                  recordError={decide.error}
+                />
+              )}
+            </Section>
           )}
         </>
       )}

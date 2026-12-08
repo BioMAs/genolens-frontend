@@ -8,6 +8,7 @@ import { useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '@/utils/api';
 import type {
+  PhytoActiveCard,
   PhytoAddonState,
   PhytoClaimsMap,
   PhytoComputeRequest,
@@ -184,6 +185,51 @@ export function usePhytoClaimsMap(url: string | undefined) {
     staleTime: Infinity,
     retry: 1,
   });
+}
+
+/** Card of one reference of a result (`resultUrl` = the result's `status_url`), once asked for. */
+export function usePhytoActive(resultUrl: string | undefined, reference: string | null) {
+  return useQuery<PhytoActiveCard>({
+    queryKey: ['phyto-addon-active', resultUrl, reference],
+    queryFn: async () =>
+      (
+        await api.get<PhytoActiveCard>(`${phytoApiPath(resultUrl as string)}/actives`, {
+          params: { reference },
+        })
+      ).data,
+    enabled: !!resultUrl && !!reference,
+    staleTime: Infinity,
+    retry: 1,
+  });
+}
+
+/** A blob as a `data:` URL: no object URL to release, and the CSP allows `data:` images. */
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ * A 2D structure the API serves (the session is a header, so the image is fetched through the
+ * client), as a `data:` URL the card can show. A few kilobytes, cached for the session.
+ */
+export function useStructureImage(url: string | undefined) {
+  const query = useQuery<string>({
+    queryKey: ['phyto-addon-structure', url],
+    queryFn: async () => {
+      const res = await api.get(phytoApiPath(url as string), { responseType: 'blob' });
+      const blob = res.data instanceof Blob ? res.data : new Blob([res.data], { type: 'image/png' });
+      return blobToDataUrl(blob);
+    },
+    enabled: !!url,
+    staleTime: Infinity,
+    retry: false,
+  });
+  return { src: query.data ?? null, isLoading: query.isLoading, isError: query.isError };
 }
 
 /**

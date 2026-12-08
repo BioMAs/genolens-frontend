@@ -26,8 +26,6 @@ export const QUADRANT_FILL = '#EAF3F2';
  */
 export const DISC_FILL = '#FFFFFF';
 export const FIGURE_INK = '#111111';
-export const FLAG_BG = '#FFF5F4';
-export const FLAG_BORDER = '#F2B8B5';
 
 export const Q_THRESHOLD = 0.05;
 /** q is clipped there before −log10, so a q of 0 stays on the plot. */
