@@ -202,6 +202,7 @@ const FOCUS_KIND_COMPONENTS: ReadonlyArray<readonly [FocusKind, string]> = [
   ['network', 'ppi-network-section'],
   ['targets', 'drug-discovery-panel'],
   ['claims', 'cosmomics-panel'],
+  ['phyto', 'cosmomics-panel'],
   ['signature', 'signature-score-panel'],
   ['report', 'report-customization-panel'],
 ];
@@ -262,6 +263,13 @@ describe('FocusDialog — the table of views', () => {
   });
 });
 
+describe('FocusDialog — the phyto view', () => {
+  it('opens the CosmOmics module on its phyto tab', () => {
+    renderFocus({ kind: 'phyto', access: allAccess, context: withMatrix });
+    expect(propsOf('cosmomics-panel')).toMatchObject({ initialTab: 'phyto' });
+  });
+});
+
 describe('FocusDialog — the frame', () => {
   it('renders nothing without a kind', () => {
     renderFocus({ kind: null });
@@ -292,6 +300,7 @@ describe('FocusDialog — the frame', () => {
       network: 'Interaction network',
       targets: 'Drug targets',
       claims: 'Skin claims',
+      phyto: 'Phyto & positioning',
       signature: 'Signature score',
       report: 'Report layout',
     });

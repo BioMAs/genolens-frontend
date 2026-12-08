@@ -73,6 +73,7 @@ export const FOCUS_TITLES: Record<FocusKind, string> = {
   network: 'Interaction network',
   targets: 'Drug targets',
   claims: 'Skin claims',
+  phyto: 'Phyto & positioning',
   signature: 'Signature score',
   report: 'Report layout',
 };
@@ -326,6 +327,12 @@ export const FOCUS_VIEWS: Record<FocusKind, FocusView> = {
     lock: { flag: 'skin', module: 'claim', copy: 'claims' },
     render: ({ degDataset, actualComparisonName }) => (
       <CosmOmicsPanel datasetId={degDataset.id} comparisonName={actualComparisonName} />
+    ),
+  },
+  phyto: {
+    lock: { flag: 'skin', module: 'claim', copy: 'claims' },
+    render: ({ degDataset, actualComparisonName }) => (
+      <CosmOmicsPanel datasetId={degDataset.id} comparisonName={actualComparisonName} initialTab="phyto" />
     ),
   },
   signature: {

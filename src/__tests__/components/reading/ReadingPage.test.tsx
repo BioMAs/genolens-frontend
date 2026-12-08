@@ -278,6 +278,15 @@ jest.mock('@/components/tools/dd/DrugDiscoveryComparisonPanel', () => ({
   __esModule: true,
   default: mockStub('drug-discovery-panel'),
 }));
+// The phyto preview fetches its own add-on state: here, a comparison the pipeline delivered one for.
+jest.mock('@/components/cosmomics/phyto/PhytoPreview', () => ({
+  __esModule: true,
+  default: ({ onOpen }: { onOpen: () => void }) => (
+    <button type="button" onClick={onOpen}>
+      Open phyto &amp; positioning
+    </button>
+  ),
+}));
 jest.mock('@/components/cosmomics/CosmOmicsPanel', () => ({
   __esModule: true,
   default: mockStub('cosmomics-panel'),
@@ -619,6 +628,7 @@ describe('ReadingPage — every tool has a way in', () => {
     gsea: 'GSEA',
     targets: 'Rank targets',
     claims: 'Evidence table',
+    phyto: 'Open phyto & positioning',
     signature: 'Score samples',
     report: 'Report layout',
   };
