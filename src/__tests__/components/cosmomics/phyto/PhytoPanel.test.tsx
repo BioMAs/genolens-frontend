@@ -162,7 +162,7 @@ describe('PhytoPanel states', () => {
     expect(await screen.findByText(MAPS_NOTE)).toBeInTheDocument();
     expect(screen.getByText(FIGURE_A_CAPTION)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Closest natural actives' })).toBeInTheDocument();
-    expect(screen.getByText('Before the OmicSkin dossier can be exported:')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Before the OmicSkin dossier can be exported' })).toBeInTheDocument();
     expect(screen.getByText('review flag decided')).toBeInTheDocument();
     await waitFor(() => expect(screen.getAllByTestId('plot-stub')).toHaveLength(2));
     // Traceability footer.

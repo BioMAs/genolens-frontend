@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertTriangle, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { isComputing, useAutoStartPhyto, usePhytoAddon, usePhytoResultStatus } from '@/hooks/usePhytoAddon';
-import ClosestActives, { displayName } from './ClosestActives';
+import ClosestActives from './ClosestActives';
 import { FIGURE_A_CAPTION } from './PhytoPanel';
 import ProximityMap from './ProximityMap';
 
@@ -62,22 +62,16 @@ export default function PhytoPreview({ datasetId, comparisonName, enabled, onOpe
 
   const contrast = data.configured ? data.contrast : null;
   const label = contrast?.short_label || contrast?.label || comparisonName;
-  const flag = payload.section_positioning.review_flag;
   const stem = label.replace(/[^\w.-]+/g, '_');
 
   return (
     <section aria-label="Phyto & positioning" className="space-y-4 rounded-card border border-border p-4">
-      <ClosestActives positioning={payload.section_positioning} label={label} compact />
-
-      {flag && (
-        <p role="note" className="flex items-start gap-2 text-body-sm text-danger-ink">
-          <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>
-            The signature also resembles {flag.references.map(displayName).join(', ')}: check the tested lot for
-            endotoxin or microbial contamination before reading inflammatory claims.
-          </span>
-        </p>
-      )}
+      <ClosestActives
+        positioning={payload.section_positioning}
+        label={label}
+        compact
+        resultUrl={shown?.status_url}
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" onClick={() => setShowMap((v) => !v)} aria-expanded={showMap}>

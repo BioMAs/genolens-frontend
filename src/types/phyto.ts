@@ -214,3 +214,41 @@ export interface PhytoClaimsMap {
   nearest_references: PhytoNearestReference[];
   points: { reference: string; class: string; x: number; y: number; q: number }[];
 }
+
+/** A compound of the phyto graph, as the card of a close active shows it. */
+export interface PhytoCompound {
+  name: string;
+  pubchem_cid: number | null;
+  chembl_ids: string[];
+  inchikey: string | null;
+  chemical_class: string | null;
+  chemical_superclass: string | null;
+  /** Doubt on the plant occurrence (approved or synthetic drug), in English. */
+  occurrence_flag: string | null;
+  skin_categories: string[];
+  /** Duke activities, by skin category. */
+  activities: { category: string; activities: string[] }[];
+  targets: { gene: string; pchembl: number | null; n_publications: number }[];
+  plants: {
+    plant: string;
+    family: string | null;
+    traditional_skin_uses: string | null;
+    sources: string | null;
+    doi: string[];
+  }[];
+  n_plants: number;
+  cosing: { entry: string; annex: string | null }[];
+  /** API path of the 2D structure (PubChem), fetched through the client. */
+  structure_url?: string;
+}
+
+/** Card of one reference the result lists. */
+export interface PhytoActiveCard {
+  reference: PhytoReferenceRank & {
+    /** The client's genes that drive the score, capped at 40. */
+    genes: string[];
+    n_genes: number;
+  };
+  /** Null when the reference is not a compound of the phyto graph (a drug or a stimulus). */
+  compound: PhytoCompound | null;
+}

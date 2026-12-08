@@ -5,7 +5,7 @@ import { AlertTriangle, Loader2 } from 'lucide-react';
 import type { PhytoReviewFlag } from '@/types/phyto';
 import { Button } from '@/components/ui/button';
 import { apiErrorMessage } from '@/utils/plan';
-import { FLAG_BG, FLAG_BORDER, formatDate, formatQ } from './phytoFormat';
+import { formatDate, formatQ } from './phytoFormat';
 
 interface Props {
   flag: PhytoReviewFlag;
@@ -32,13 +32,9 @@ export default function ReviewFlagBanner({
   const recorded = decision && decidedAt ? `Recorded on ${formatDate(decidedAt)}` : decision ? 'Recorded' : null;
 
   return (
-    <section
-      aria-label="Review flag"
-      className="rounded-card border p-4 text-body-sm text-[#3B1B18]"
-      style={{ background: FLAG_BG, borderColor: FLAG_BORDER }}
-    >
+    <section aria-label="Review flag" className="rounded-card border border-line bg-surface-2 p-4 text-body-sm text-primary">
       <div className="flex items-start gap-2">
-        <AlertTriangle className="mt-1 h-4 w-4 shrink-0 text-[#B42318]" aria-hidden />
+        <AlertTriangle className="mt-1 h-4 w-4 shrink-0 text-muted" aria-hidden />
         <div className="min-w-0 flex-1 space-y-2">
           <p className="font-semibold">
             Review flag{flag.type ? <span className="font-normal"> — {flag.type}</span> : null}
@@ -60,7 +56,7 @@ export default function ReviewFlagBanner({
             {flag.suggested_action}
           </p>
 
-          <div className="border-t pt-2" style={{ borderColor: FLAG_BORDER }}>
+          <div className="border-t border-line pt-2">
             <p className="font-semibold">Decision</p>
             {canDecide ? (
               <form
@@ -89,7 +85,7 @@ export default function ReviewFlagBanner({
                   {recorded && <span className="text-caption">{recorded}</span>}
                 </div>
                 {recordError ? (
-                  <p role="alert" className="text-caption text-[#B42318]">
+                  <p role="alert" className="text-caption text-danger">
                     {apiErrorMessage(recordError) ?? 'The decision could not be recorded.'}
                   </p>
                 ) : null}
