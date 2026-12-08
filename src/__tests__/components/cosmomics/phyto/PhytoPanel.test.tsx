@@ -161,13 +161,29 @@ describe('PhytoPanel states', () => {
     renderPanel();
     expect(await screen.findByText(MAPS_NOTE)).toBeInTheDocument();
     expect(screen.getByText(FIGURE_A_CAPTION)).toBeInTheDocument();
-    expect(screen.getByText('Dossier export blocked until:')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Closest natural actives' })).toBeInTheDocument();
+    expect(screen.getByText('Before the OmicSkin dossier can be exported:')).toBeInTheDocument();
     expect(screen.getByText('review flag decided')).toBeInTheDocument();
     await waitFor(() => expect(screen.getAllByTestId('plot-stub')).toHaveLength(2));
     // Traceability footer.
     expect(screen.getByText(/Referential ref-1.0 · signature database sig-2.0/)).toBeInTheDocument();
     expect(screen.getByText(/Query genes: 100 up, 70 down/)).toBeInTheDocument();
     expect(screen.getByText(/Reference set A: CC BY 4.0/)).toBeInTheDocument();
+  });
+
+  it('sets a comparison without delivery up by itself, with nothing to validate', async () => {
+    serve({ configured: false, data_installed: true, can_start: true } as unknown as PhytoConfigured);
+    const selfServed = withState(
+      { export_blockers: [] },
+      { source: 'genolens', organisms: [], organisms_validated: false },
+    );
+    post.mockResolvedValue({ data: selfServed });
+    renderPanel();
+    await waitFor(() => expect(post).toHaveBeenCalledWith(BASE, {}));
+    expect(await screen.findByRole('heading', { name: 'Closest natural actives' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Validate organisms' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Record decision')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Before the OmicSkin dossier/)).not.toBeInTheDocument();
   });
 
   it('keeps the shown result under a computing overlay while a result is running', async () => {

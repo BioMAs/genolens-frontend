@@ -138,8 +138,15 @@ export interface PhytoResultSummary {
   claims_map_url?: string;
 }
 
+/**
+ * Where the set-up comes from: a pipeline delivery (organisms, dossier pages, decisions), or
+ * GenoLens itself from the comparison's own DE table (closest actives only, nothing to validate).
+ */
+export type PhytoSource = 'delivery' | 'genolens';
+
 export interface PhytoContrast {
   comparison_name: string;
+  source: PhytoSource;
   label: string;
   short_label: string | null;
   cell_model: string;
@@ -156,7 +163,12 @@ export interface PhytoContrast {
 }
 
 export type PhytoAddonState =
-  | { configured: false; data_installed: boolean }
+  | {
+      configured: false;
+      data_installed: boolean;
+      /** GenoLens can set the add-on up from the comparison's own DE table (first POST). */
+      can_start?: boolean;
+    }
   | {
       configured: true;
       data_installed: boolean;

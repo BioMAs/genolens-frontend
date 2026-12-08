@@ -1,10 +1,11 @@
 'use client';
 
-import { AlertCircle, Database, Leaf, Loader2, Lock, RotateCw } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Database, Leaf, Loader2, Lock, RotateCw } from 'lucide-react';
 import type { PhytoComputeRequest, PhytoConfigured, PhytoResultSummary } from '@/types/phyto';
 import {
   httpStatusOf,
   isComputing,
+  useAutoStartPhyto,
   useComputePhyto,
   usePhytoAddon,
   usePhytoResultStatus,
@@ -15,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { apiErrorMessage } from '@/utils/plan';
 import CosmOmicsMessage from '../CosmOmicsMessage';
 import ClaimsMap from './ClaimsMap';
+import ClosestActives, { displayName } from './ClosestActives';
 import ExpectedObservedTable from './ExpectedObservedTable';
 import OrganismsField from './OrganismsField';
 import { PhytoDownloads, PhytoTraceability } from './PhytoFiles';
@@ -28,11 +30,13 @@ interface Props {
 }
 
 export const COMPUTING_TEXT = 'Computing… about 10 s';
-export const NOT_CONFIGURED_TEXT = 'No phyto add-on has been delivered for this comparison yet.';
+export const NOT_CONFIGURED_TEXT = 'This comparison has no fold-changes the phyto add-on can read.';
 export const NOT_INSTALLED_TEXT =
   'The reference signature database is not installed on this server: the add-on cannot be recomputed.';
 export const FIGURE_A_CAPTION =
   'Reference signatures come mostly from cell lines at pharmacological doses: proximity suggests a shared mechanism, it does not demonstrate one.';
+export const NO_ORGANISMS_TEXT =
+  "Add the organisms of the ingredient's INCI to check whether their known compounds' effects show up in your data.";
 export const MAPS_NOTE =
   'Figure B places the ingredient among reference perturbations; it does not score it. The official OmicSkin score remains the one in the dossier.';
 
@@ -111,6 +115,8 @@ function Configured({
   const payload = shown?.payload;
   const stem = fileStem(comparisonName);
   const label = contrast.short_label || contrast.label;
+  // A pipeline delivery feeds the dossier: its organisms and flag wait for a person's decision.
+  const delivered = contrast.source !== 'genolens';
 
   return (
     <div className="space-y-6" data-phyto-panel>
@@ -121,17 +127,6 @@ function Configured({
         </p>
         {computing && <ComputingStatus />}
       </div>
-
-      {state.export_blockers.length > 0 && (
-        <div className="rounded-card border border-warning/30 bg-warning-soft p-3 text-caption text-warning">
-          <p className="font-semibold">Dossier export blocked until:</p>
-          <ul className="list-disc pl-5">
-            {state.export_blockers.map((b) => (
-              <li key={b}>{b}</li>
-            ))}
-          </ul>
-        </div>
-      )}
 
       {!state.data_installed && (
         <p className="rounded-card border border-line bg-surface-2 p-3 text-body-sm text-secondary">
@@ -145,31 +140,6 @@ function Configured({
           {computeErrorText(compute.error)}
         </p>
       ) : null}
-
-      {payload?.section_positioning.review_flag && (
-        <ReviewFlagBanner
-          key={contrast.review_flag_decision ?? ''}
-          flag={payload.section_positioning.review_flag}
-          decision={contrast.review_flag_decision}
-          decidedAt={contrast.review_flag_decided_at}
-          canDecide={state.can_decide}
-          onRecord={(decision) => decide.mutate(decision)}
-          recording={decide.isPending}
-          recordError={decide.error}
-        />
-      )}
-
-      <OrganismsField
-        key={contrast.organisms.join('\n')}
-        contrast={contrast}
-        canDecide={state.can_decide}
-        canRecompute={canRecompute}
-        onRecompute={(list) => run({ organisms: list })}
-        recomputing={compute.isPending}
-        onValidate={() => validate.mutate()}
-        validating={validate.isPending}
-        validateError={validate.error}
-      />
 
       {!shown || !payload ? (
         computing ? null : (
@@ -192,6 +162,29 @@ function Configured({
                 </div>
               </div>
             )}
+            <ClosestActives positioning={payload.section_positioning} label={label} limit={10} />
+            {payload.section_positioning.review_flag &&
+              (delivered ? (
+                <ReviewFlagBanner
+                  key={contrast.review_flag_decision ?? ''}
+                  flag={payload.section_positioning.review_flag}
+                  decision={contrast.review_flag_decision}
+                  decidedAt={contrast.review_flag_decided_at}
+                  canDecide={state.can_decide}
+                  onRecord={(decision) => decide.mutate(decision)}
+                  recording={decide.isPending}
+                  recordError={decide.error}
+                />
+              ) : (
+                <p role="note" className="flex items-start gap-2 text-body-sm text-danger-ink">
+                  <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden />
+                  <span>
+                    The signature also resembles{' '}
+                    {payload.section_positioning.review_flag.references.map(displayName).join(', ')}.{' '}
+                    {payload.section_positioning.review_flag.suggested_action}
+                  </span>
+                </p>
+              ))}
             <Section title="Figure A — Proximity to reference perturbations">
               <ProximityMap url={shown.proximity_url} filename={`${stem}_proximity_map`} />
               <p className="text-caption text-muted">{FIGURE_A_CAPTION}</p>
@@ -213,14 +206,40 @@ function Configured({
             </p>
           </div>
 
-          <Section title="Expected vs observed">
-            <ExpectedObservedTable section={payload.section_expected_vs_observed} />
+          <Section title="What the ingredient's organisms predicted">
+            {organisms.length === 0 && (
+              <p className="text-body-sm text-secondary">{NO_ORGANISMS_TEXT}</p>
+            )}
+            <OrganismsField
+              key={contrast.organisms.join('\n')}
+              contrast={contrast}
+              canDecide={state.can_decide}
+              validationRequired={delivered}
+              canRecompute={canRecompute}
+              onRecompute={(list) => run({ organisms: list })}
+              recomputing={compute.isPending}
+              onValidate={() => validate.mutate()}
+              validating={validate.isPending}
+              validateError={validate.error}
+            />
+            {organisms.length > 0 && <ExpectedObservedTable section={payload.section_expected_vs_observed} />}
           </Section>
 
-          <RegulatoryBox section={payload.section_regulatory} />
+          {organisms.length > 0 && <RegulatoryBox section={payload.section_regulatory} />}
 
           <PhytoDownloads shown={shown} stem={stem} />
           <PhytoTraceability shown={shown} meta={payload.meta} />
+
+          {delivered && state.export_blockers.length > 0 && (
+            <div className="rounded-card border border-warning/30 bg-warning-soft p-3 text-caption text-warning">
+              <p className="font-semibold">Before the OmicSkin dossier can be exported:</p>
+              <ul className="list-disc pl-5">
+                {state.export_blockers.map((b) => (
+                  <li key={b}>{b}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </>
       )}
     </div>
@@ -230,6 +249,7 @@ function Configured({
 /** Phyto & positioning tab of the CosmOmics module. */
 export default function PhytoPanel({ datasetId, comparisonName }: Props) {
   const { data, isLoading, error, refetch } = usePhytoAddon(datasetId, comparisonName, true);
+  const start = useAutoStartPhyto(datasetId, comparisonName, data);
 
   if (isLoading) {
     return (
@@ -265,7 +285,22 @@ export default function PhytoPanel({ datasetId, comparisonName }: Props) {
     );
   }
 
+  if (!data.configured && data.can_start && !start.isError) {
+    return (
+      <div className="py-16">
+        <ComputingStatus />
+      </div>
+    );
+  }
+
   if (!data.configured) {
+    if (start.isError) {
+      return (
+        <CosmOmicsMessage icon={<AlertCircle className="h-10 w-10" />} title="The phyto add-on could not start">
+          {computeErrorText(start.error)}
+        </CosmOmicsMessage>
+      );
+    }
     return (
       <CosmOmicsMessage icon={<Leaf className="h-10 w-10" />} title="No phyto add-on">
         {NOT_CONFIGURED_TEXT}
