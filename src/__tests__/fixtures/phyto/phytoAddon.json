@@ -198,7 +198,7 @@
         }
       }
     },
-    "export_blockers": ["organisms validated", "review flag decided"]
+    "export_blockers": ["no finished result"]
   },
   "proximity": {
     "points": [
