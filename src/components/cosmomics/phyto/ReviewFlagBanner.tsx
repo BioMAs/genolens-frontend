@@ -17,7 +17,11 @@ interface Props {
   recordError: unknown;
 }
 
-/** A positioning result a person must look at before the dossier leaves, and their decision. */
+/** A positioning result worth a look, printed as is in the editorial report, with an optional note
+ * for the project file. The note does not hold the report. */
+export const REPORT_PRINTS_FLAG_TEXT =
+  'The editorial report prints this flag and the suggested check; a note is optional and does not hold the report.';
+
 export default function ReviewFlagBanner({
   flag,
   decision,
@@ -57,7 +61,8 @@ export default function ReviewFlagBanner({
           </p>
 
           <div className="border-t border-line pt-2">
-            <p className="font-semibold">Decision</p>
+            <p className="font-semibold">Note for the project file (optional)</p>
+            <p className="text-caption text-secondary">{REPORT_PRINTS_FLAG_TEXT}</p>
             {canDecide ? (
               <form
                 className="mt-1 space-y-2"
@@ -67,7 +72,7 @@ export default function ReviewFlagBanner({
                 }}
               >
                 <label htmlFor={fieldId} className="sr-only">
-                  Decision on the review flag
+                  Note on the review flag
                 </label>
                 <textarea
                   id={fieldId}
@@ -80,13 +85,13 @@ export default function ReviewFlagBanner({
                 <div className="flex flex-wrap items-center gap-3">
                   <Button type="submit" size="sm" disabled={recording || !draft.trim()}>
                     {recording && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}
-                    Record decision
+                    Record note
                   </Button>
                   {recorded && <span className="text-caption">{recorded}</span>}
                 </div>
                 {recordError ? (
                   <p role="alert" className="text-caption text-danger">
-                    {apiErrorMessage(recordError) ?? 'The decision could not be recorded.'}
+                    {apiErrorMessage(recordError) ?? 'The note could not be recorded.'}
                   </p>
                 ) : null}
               </form>
@@ -96,7 +101,7 @@ export default function ReviewFlagBanner({
                 {recorded && <span className="block text-caption opacity-80">{recorded}</span>}
               </p>
             ) : (
-              <p className="mt-1 italic">Awaiting the CSO / project lead decision.</p>
+              <p className="mt-1 italic">No note recorded.</p>
             )}
           </div>
         </div>

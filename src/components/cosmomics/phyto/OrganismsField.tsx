@@ -11,8 +11,8 @@ import { formatDate } from './phytoFormat';
 interface Props {
   contrast: PhytoContrast;
   canDecide: boolean;
-  /** A delivered contrast: its organisms are validated by a person before the dossier leaves. */
-  validationRequired?: boolean;
+  /** A delivered contrast: its organisms can be validated, for the project file (optional). */
+  offerValidation?: boolean;
   /** Recomputation possible (referential installed, nothing running). */
   canRecompute: boolean;
   onRecompute: (organisms: string[]) => void;
@@ -30,7 +30,7 @@ function sameList(a: string[], b: string[]) {
 export default function OrganismsField({
   contrast,
   canDecide,
-  validationRequired = true,
+  offerValidation = true,
   canRecompute,
   onRecompute,
   recomputing,
@@ -55,13 +55,11 @@ export default function OrganismsField({
     <section aria-label="INCI organisms" className="space-y-3 rounded-card border border-line bg-surface p-4">
       <div className="flex flex-wrap items-center gap-2">
         <h4 className="text-body-sm font-semibold text-primary">INCI organisms</h4>
-        {!validationRequired ? null : contrast.organisms_validated ? (
+        {offerValidation && contrast.organisms_validated && (
           <Badge variant="success">
             <CheckCircle2 className="h-3 w-3" aria-hidden />
             Validated{contrast.organisms_validated_at ? ` on ${formatDate(contrast.organisms_validated_at)}` : ''}
           </Badge>
-        ) : (
-          <Badge variant="warning">To be validated</Badge>
         )}
       </div>
 
@@ -132,7 +130,7 @@ export default function OrganismsField({
           Recompute
         </Button>
         {changed && <span className="text-caption text-muted">Edited: recompute to apply.</span>}
-        {validationRequired && canDecide && !contrast.organisms_validated && (
+        {offerValidation && canDecide && !contrast.organisms_validated && (
           <Button
             type="button"
             size="sm"

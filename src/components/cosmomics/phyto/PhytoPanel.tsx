@@ -197,7 +197,7 @@ function Configured({
               key={contrast.organisms.join('\n')}
               contrast={contrast}
               canDecide={state.can_decide}
-              validationRequired={delivered}
+              offerValidation={delivered}
               canRecompute={canRecompute}
               onRecompute={(list) => run({ organisms: list })}
               recomputing={compute.isPending}
@@ -213,27 +213,26 @@ function Configured({
           <PhytoDownloads shown={shown} stem={stem} />
           <PhytoTraceability shown={shown} meta={payload.meta} />
 
-          {delivered && (state.export_blockers.length > 0 || payload.section_positioning.review_flag) && (
+          {delivered && payload.section_positioning.review_flag && (
+            <ReviewFlagBanner
+              key={contrast.review_flag_decision ?? ''}
+              flag={payload.section_positioning.review_flag}
+              decision={contrast.review_flag_decision}
+              decidedAt={contrast.review_flag_decided_at}
+              canDecide={state.can_decide}
+              onRecord={(decision) => decide.mutate(decision)}
+              recording={decide.isPending}
+              recordError={decide.error}
+            />
+          )}
+
+          {delivered && state.export_blockers.length > 0 && (
             <Section title="Before the OmicSkin dossier can be exported">
-              {state.export_blockers.length > 0 && (
-                <ul className="list-disc pl-5 text-body-sm text-secondary">
-                  {state.export_blockers.map((b) => (
-                    <li key={b}>{b}</li>
-                  ))}
-                </ul>
-              )}
-              {payload.section_positioning.review_flag && (
-                <ReviewFlagBanner
-                  key={contrast.review_flag_decision ?? ''}
-                  flag={payload.section_positioning.review_flag}
-                  decision={contrast.review_flag_decision}
-                  decidedAt={contrast.review_flag_decided_at}
-                  canDecide={state.can_decide}
-                  onRecord={(decision) => decide.mutate(decision)}
-                  recording={decide.isPending}
-                  recordError={decide.error}
-                />
-              )}
+              <ul className="list-disc pl-5 text-body-sm text-secondary">
+                {state.export_blockers.map((b) => (
+                  <li key={b}>{b}</li>
+                ))}
+              </ul>
             </Section>
           )}
         </>

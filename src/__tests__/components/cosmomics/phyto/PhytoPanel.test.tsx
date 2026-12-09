@@ -13,6 +13,7 @@ import PhytoPanel, {
   MAPS_NOTE,
   NOT_CONFIGURED_TEXT,
 } from '@/components/cosmomics/phyto/PhytoPanel';
+import { REPORT_PRINTS_FLAG_TEXT } from '@/components/cosmomics/phyto/ReviewFlagBanner';
 import type { PhytoClaimsMap, PhytoConfigured, PhytoResultSummary } from '@/types/phyto';
 import fixture from '../../../fixtures/phyto/phytoAddon.json';
 
@@ -156,14 +157,14 @@ describe('PhytoPanel states', () => {
     expect(await screen.findByText('Reference data not installed')).toBeInTheDocument();
   });
 
-  it('draws both maps with their caption and permanent note, and lists the export blockers', async () => {
+  it('draws both maps with their caption and permanent note, and lists what still blocks the export', async () => {
     serve(STATE);
     renderPanel();
     expect(await screen.findByText(MAPS_NOTE)).toBeInTheDocument();
     expect(screen.getByText(FIGURE_A_CAPTION)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Closest natural actives' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Before the OmicSkin dossier can be exported' })).toBeInTheDocument();
-    expect(screen.getByText('review flag decided')).toBeInTheDocument();
+    expect(screen.getByText('no finished result')).toBeInTheDocument();
     await waitFor(() => expect(screen.getAllByTestId('plot-stub')).toHaveLength(2));
     // Traceability footer.
     expect(screen.getByText(/Referential ref-1.0 · signature database sig-2.0/)).toBeInTheDocument();
@@ -182,7 +183,7 @@ describe('PhytoPanel states', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith(BASE, {}));
     expect(await screen.findByRole('heading', { name: 'Closest natural actives' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Validate organisms' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Record decision')).not.toBeInTheDocument();
+    expect(screen.queryByText('Record note')).not.toBeInTheDocument();
     expect(screen.queryByText(/Before the OmicSkin dossier/)).not.toBeInTheDocument();
   });
 
@@ -214,7 +215,7 @@ describe('PhytoPanel states', () => {
 });
 
 describe('Review flag', () => {
-  it('lets a decider record a decision', async () => {
+  it('prints as in the report and lets a decider add an optional note', async () => {
     serve(STATE);
     put.mockResolvedValue({
       data: withState({}, { review_flag_decision: 'Accepted', review_flag_decided_at: '2026-12-02T08:00:00Z' }),
@@ -225,9 +226,10 @@ describe('Review flag', () => {
     expect(banner).toHaveTextContent('q 3e-16');
     expect(banner).toHaveTextContent('GENEA1, GENEC3');
     expect(banner).toHaveTextContent('Check the overlap before using the positioning claim.');
-    const record = within(banner).getByRole('button', { name: 'Record decision' });
+    expect(banner).toHaveTextContent(REPORT_PRINTS_FLAG_TEXT);
+    const record = within(banner).getByRole('button', { name: 'Record note' });
     expect(record).toBeDisabled();
-    fireEvent.change(within(banner).getByLabelText('Decision on the review flag'), {
+    fireEvent.change(within(banner).getByLabelText('Note on the review flag'), {
       target: { value: 'Accepted' },
     });
     fireEvent.click(record);
@@ -239,9 +241,9 @@ describe('Review flag', () => {
     serve(withState({ can_decide: false }));
     renderPanel();
     const banner = await screen.findByRole('region', { name: 'Review flag' });
-    expect(within(banner).getByText('Awaiting the CSO / project lead decision.')).toBeInTheDocument();
+    expect(within(banner).getByText('No note recorded.')).toBeInTheDocument();
     expect(within(banner).queryByRole('textbox')).toBeNull();
-    expect(within(banner).queryByRole('button', { name: 'Record decision' })).toBeNull();
+    expect(within(banner).queryByRole('button', { name: 'Record note' })).toBeNull();
   });
 
   it('shows a recorded decision read-only', async () => {
@@ -254,20 +256,19 @@ describe('Review flag', () => {
 });
 
 describe('INCI organisms', () => {
-  it('flags organisms to be validated and lets a decider validate them', async () => {
+  it('lets a decider validate the organisms, without asking for it', async () => {
     serve(STATE);
     post.mockResolvedValue({
       data: withState({}, { organisms_validated: true, organisms_validated_at: '2026-12-04T08:00:00Z' }),
     });
     renderPanel();
     const field = await screen.findByRole('region', { name: 'INCI organisms' });
-    expect(within(field).getByText('To be validated')).toBeInTheDocument();
+    expect(within(field).queryByText('To be validated')).toBeNull();
     expect(field).toHaveTextContent('Testus plantus leaf extract');
     expect(field).toHaveTextContent('Proposed from the INCI: Testus plantus, Fictivus herba');
     fireEvent.click(within(field).getByRole('button', { name: 'Validate organisms' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith(`${BASE}/organisms/validate`));
     expect(await screen.findByText('Validated on 4 Dec 2026')).toBeInTheDocument();
-    expect(screen.queryByText('To be validated')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Validate organisms' })).toBeNull();
   });
 
@@ -275,7 +276,7 @@ describe('INCI organisms', () => {
     serve(withState({ can_decide: false }));
     renderPanel();
     const field = await screen.findByRole('region', { name: 'INCI organisms' });
-    expect(within(field).getByText('To be validated')).toBeInTheDocument();
+    expect(within(field).queryByText('Validated', { exact: false })).toBeNull();
     expect(within(field).queryByRole('button', { name: 'Validate organisms' })).toBeNull();
   });
 
