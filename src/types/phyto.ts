@@ -251,4 +251,19 @@ export interface PhytoActiveCard {
   };
   /** Null when the reference is not a compound of the phyto graph (a drug or a stimulus). */
   compound: PhytoCompound | null;
+  /** The claims its signature moves most, strongest first. Empty for a result computed before
+   * the claim table existed (recompute to fill it). */
+  claims: PhytoActiveClaim[];
+}
+
+/** One OmicSkin claim for one reference, next to the tested ingredient's own score. */
+export interface PhytoActiveClaim {
+  claim: string;
+  /** Share of the claim's pathway genes moved in its favour, −1 to 1 (0.02 is already high). */
+  score: number;
+  /** Share of the reference signatures this score beats, 0 to 1. */
+  rank: number | null;
+  ingredient_score: number | null;
+  ingredient_rank: number | null;
+  supports: boolean;
 }

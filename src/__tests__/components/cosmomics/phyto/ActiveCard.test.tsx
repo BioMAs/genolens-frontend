@@ -7,7 +7,13 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import api from '@/utils/api';
 import ClosestActives from '@/components/cosmomics/phyto/ClosestActives';
-import { NOT_IN_GRAPH_TEXT, isDoi } from '@/components/cosmomics/phyto/ActiveCard';
+import {
+  NOT_IN_GRAPH_TEXT,
+  NO_CLAIMS_TEXT,
+  ingredientText,
+  isDoi,
+  rankText,
+} from '@/components/cosmomics/phyto/ActiveCard';
 import type { PhytoActiveCard, PhytoPayload } from '@/types/phyto';
 
 jest.mock('@/utils/api', () => ({
@@ -56,6 +62,10 @@ const CARD: PhytoActiveCard = {
     cosing: [],
     structure_url: '/datasets/d/comparisons/c/phyto-addon/structures/5280343.png',
   },
+  claims: [
+    { claim: 'Barrier-support', score: 0.045, rank: 0.96, ingredient_score: 0.039, ingredient_rank: 0.95, supports: true },
+    { claim: 'Anti-redness', score: -0.03, rank: 0.04, ingredient_score: 0.02, ingredient_rank: 0.6, supports: false },
+  ],
 };
 
 beforeEach(() => get.mockReset());
@@ -85,6 +95,10 @@ it('opens the card of an active: structure, known effects, targets and plants', 
   expect(within(dialog).getByText('Mangifera indica')).toBeInTheDocument();
   expect(within(dialog).getByText(/And 1,933 other plants/)).toBeInTheDocument();
   expect(within(dialog).getByText('HMOX1 NQO1')).toBeInTheDocument();
+  const claims = within(dialog).getByText('Claims it moves').closest('section') as HTMLElement;
+  expect(within(claims).getByText('Barrier-support')).toBeInTheDocument();
+  expect(within(claims).getByText(/Top 4% of references · your ingredient supports it too/)).toBeInTheDocument();
+  expect(within(claims).getByText(/Bottom 4% of references · your ingredient does the opposite/)).toBeInTheDocument();
   await waitFor(() => expect(within(dialog).getByAltText('2D structure of QUERCETIN')).toHaveAttribute('src', expect.stringMatching(/^data:image\/png;base64,/)));
 });
 
@@ -105,4 +119,26 @@ it('links DOIs only, not book references', () => {
   expect(isDoi('10.1021/JF00024A011')).toBe(true);
   expect(isDoi('Duke, 1992 *')).toBe(false);
   expect(isDoi('Pizzorno, J.E. and Murray, M.T. 1985.')).toBe(false);
+});
+
+it('says when the claims of a reference were not computed', async () => {
+  get.mockResolvedValue({ data: { ...CARD, claims: [] } });
+  renderList(RESULT);
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Quercetin' }));
+  expect(await screen.findByText(NO_CLAIMS_TEXT)).toBeInTheDocument();
+});
+
+it('puts a claim score in words against the reference signatures', () => {
+  expect(rankText(0.995)).toBe('Top 1% of references');
+  expect(rankText(0.93)).toBe('Top 7% of references');
+  expect(rankText(0.5)).toBe('Mid-range among references');
+  expect(rankText(0.02)).toBe('Bottom 2% of references');
+  expect(rankText(null)).toBeNull();
+});
+
+it('compares the claim with the tested ingredient', () => {
+  const base = { claim: 'Firming', score: 0.04, rank: 0.9, ingredient_rank: null };
+  expect(ingredientText({ ...base, ingredient_score: 0.02, supports: true })).toMatch(/supports it too/);
+  expect(ingredientText({ ...base, ingredient_score: -0.02, supports: true })).toMatch(/does the opposite/);
+  expect(ingredientText({ ...base, ingredient_score: null, supports: true })).toBeNull();
 });
