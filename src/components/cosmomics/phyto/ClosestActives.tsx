@@ -145,7 +145,7 @@ export default function ClosestActives({ positioning, label, limit = 5, compact 
         <p className="text-body-sm text-secondary">
           Natural actives of the OmicSkin referential whose effect on cells looks most like{' '}
           <span className="font-medium text-primary">{label.replace(/_/g, ' ')}</span>, or works against it,
-          closest first{resultUrl ? '; click one for its structure, known effects and plants' : ''}. Compared on {positioning.n_references.toLocaleString('en-US')} reference signatures.
+          closest first{resultUrl ? '; click one for its structure, known effects and plants' : ''}. Compared on {positioning.n_references.toLocaleString('en-US')} reference signatures; only natural actives documented in plants are listed — drugs and synthetic compounds take part in the comparison but are not shown.
         </p>
       </div>
 
