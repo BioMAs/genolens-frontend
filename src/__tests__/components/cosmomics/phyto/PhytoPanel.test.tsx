@@ -4,6 +4,7 @@
  * that records the traces and layout it receives (there is no WebGL in jsdom).
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import api from '@/utils/api';
 import { ThemeProvider } from '@/contexts/ThemeContext';
@@ -25,6 +26,7 @@ jest.mock('@/hooks/useIsDemoAccount', () => ({ useIsDemoAccount: () => false }))
 
 interface StubTrace {
   name?: string;
+  mode?: string;
   x?: number[];
   y?: number[];
   text?: string[];
@@ -398,11 +400,13 @@ describe('Figure B claim selectors', () => {
 });
 
 describe('Figure A', () => {
-  it('colours significant points by class, greys the rest underneath, and opens a reference card on click', async () => {
+  const X_TITLE = 'Proximity rank · 1 = closest, 5 = most opposed';
+
+  it('places every reference by proximity rank and by the genes behind the match', async () => {
     serve(STATE);
     renderPanel();
-    await waitFor(() => expect(lastPlot('Connectivity score')).toBeTruthy());
-    const plot = lastPlot('Connectivity score');
+    await waitFor(() => expect(lastPlot(X_TITLE)).toBeTruthy());
+    const plot = lastPlot(X_TITLE);
     expect(plot.data.map((t) => t.name)).toEqual([
       'Not significant (2)',
       'OmicSkin natural active (1)',
@@ -410,16 +414,59 @@ describe('Figure A', () => {
       'Drug / synthetic compound (1)',
     ]);
     expect(plot.data.map((t) => t.marker?.color)).toEqual(['#D5DCE3', '#2E6F6B', '#C2410C', '#7C8CA3']);
-    // −log10 q, clipped at 1e-30.
-    expect(plot.data[1].y?.[0]).toBeCloseTo(-Math.log10(3.2e-16), 6);
-    expect(plot.data[1].text?.[0]).toContain('score 0.61 · q 3e-16');
+    expect(plot.layout.yaxis?.title?.text).toBe('Genes behind the match');
+    // Ranked by score: A 0.61, X 0.55, Drug far 0.05, Natural weak −0.1, Stimulus B −0.41.
+    expect(plot.data[1].x?.[0]).toBe(1);
+    expect(plot.data[1].y?.[0]).toBe(14);
+    expect(plot.data[2].x?.[0]).toBe(5);
+    expect(plot.data[1].text?.[0]).toContain('rank 1 of 5 · score 0.61 · q 3e-16');
     expect(plot.data[1].text?.[0]).toContain('G1, G2, G3, G4, G5, G6, G7, G8, G9, G10, G11, G12 +2 more');
+  });
 
-    fireEvent.click(screen.getByText('Connectivity score:pt-1-0'));
-    const card = screen.getByRole('complementary', { name: 'Reference Natural active A' });
-    expect(card).toHaveTextContent('G1, G2, G3, G4, G5, G6, G7, G8, G9, G10, G11, G12, G13, G14');
-    expect(card).toHaveTextContent('Set A');
-    expect(card).toHaveTextContent('14 driving / 200 in the signature');
+  it('rings and names the references the search finds', async () => {
+    serve(STATE);
+    renderPanel();
+    await waitFor(() => expect(lastPlot(X_TITLE)).toBeTruthy());
+    await userEvent.setup().type(screen.getByLabelText('Find an active by name on the map'), 'natural');
+    await waitFor(() => expect(lastPlot(X_TITLE).data).toHaveLength(5));
+    const ring = lastPlot(X_TITLE).data[4];
+    expect(ring.name).toBe('Search (2)');
+    expect(ring.x).toEqual([1, 4]);
+    // Two close ranks would stack their labels, so the names go to the status line instead.
+    expect(ring.mode).toBe('markers');
+    expect(
+      screen.getByText('2 match: Natural active A (rank 1), Natural weak (rank 4)'),
+    ).toBeInTheDocument();
+  });
+
+  it('opens the card of the active clicked on the map', async () => {
+    serve(STATE, {
+      [`${SHOWN.status_url}/actives`]: {
+        reference: {
+          reference: 'Natural active A',
+          class: 'OmicSkin natural active',
+          source: 'Set A',
+          species: 'Homo sapiens',
+          score: 0.6123,
+          q: 3.2e-16,
+          n_genes_driving: 14,
+          omicskin_active: true,
+          genes: ['G1', 'G2'],
+          n_genes: 14,
+        },
+        compound: null,
+        claims: [],
+      },
+    });
+    renderPanel();
+    await waitFor(() => expect(lastPlot(X_TITLE)).toBeTruthy());
+    fireEvent.click(screen.getByText(`${X_TITLE}:pt-1-0`));
+    const dialog = await screen.findByRole('dialog', { name: 'Natural active A' });
+    expect(get).toHaveBeenCalledWith(`${SHOWN.status_url}/actives`, {
+      params: { reference: 'Natural active A' },
+    });
+    await within(dialog).findByText('In your data');
+    expect(dialog).toHaveTextContent('G1 G2');
   });
 });
 

@@ -96,13 +96,12 @@ it('opens the card of an active: structure, known effects, targets and plants', 
   expect(within(dialog).getByText('Mangifera indica')).toBeInTheDocument();
   expect(within(dialog).getByText(/And 1,933 other plants/)).toBeInTheDocument();
   expect(within(dialog).getByText('HMOX1 NQO1')).toBeInTheDocument();
-  const supports = within(dialog).getByRole('list', { name: 'Supports' });
-  expect(within(supports).getByText('Barrier-support')).toBeInTheDocument();
-  expect(within(supports).getByText(/Top 4% of references · your ingredient supports it too/)).toBeInTheDocument();
-  const against = within(dialog).getByRole('list', { name: 'Works against' });
-  expect(within(against).getByText('Anti-redness')).toBeInTheDocument();
-  expect(within(against).getByText(/Bottom 4% of references · your ingredient does the opposite/)).toBeInTheDocument();
-  expect(within(supports).queryByText('Anti-redness')).toBeNull();
+  const supported = within(dialog).getByRole('list', { name: /in their favour/ });
+  expect(within(supported).getByText('Barrier-support')).toBeInTheDocument();
+  expect(within(supported).getByText(/Top 4% of references · your ingredient supports it too/)).toBeInTheDocument();
+  // The claims it works against are not shown: the card answers what the active can be used for.
+  expect(within(dialog).queryByText('Anti-redness')).toBeNull();
+  expect(within(dialog).queryByText('Works against')).toBeNull();
   await waitFor(() => expect(within(dialog).getByAltText('2D structure of QUERCETIN')).toHaveAttribute('src', expect.stringMatching(/^data:image\/png;base64,/)));
 });
 
@@ -147,10 +146,10 @@ it('compares the claim with the tested ingredient', () => {
   expect(ingredientText({ ...base, ingredient_score: null, supports: true })).toBeNull();
 });
 
-it('says when a side of the claims is empty', async () => {
+it('says when the reference supports no claim at all', async () => {
   get.mockResolvedValue({ data: { ...CARD, claims: [CARD.claims[1]] } });
   renderList(RESULT);
   await userEvent.setup().click(screen.getByRole('button', { name: 'Quercetin' }));
   expect(await screen.findByText(NO_SUPPORTED_CLAIM_TEXT)).toBeInTheDocument();
-  expect(screen.getByRole('list', { name: 'Works against' })).toBeInTheDocument();
+  expect(screen.queryByRole('list', { name: /in their favour/ })).toBeNull();
 });
