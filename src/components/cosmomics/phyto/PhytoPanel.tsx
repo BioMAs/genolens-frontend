@@ -34,7 +34,7 @@ export const NOT_CONFIGURED_TEXT = 'This comparison has no fold-changes the phyt
 export const NOT_INSTALLED_TEXT =
   'The reference signature database is not installed on this server: the add-on cannot be recomputed.';
 export const FIGURE_A_CAPTION =
-  'Reference signatures come mostly from cell lines at pharmacological doses: proximity suggests a shared mechanism, it does not demonstrate one.';
+  'Each reference is placed by its proximity rank and by how many of your genes carry the match. Reference signatures come mostly from cell lines at pharmacological doses: proximity suggests a shared mechanism, it does not demonstrate one.';
 export const NO_ORGANISMS_TEXT =
   "Add the organisms of the ingredient's INCI to check whether their known compounds' effects show up in your data.";
 export const MAPS_NOTE =
@@ -169,7 +169,11 @@ function Configured({
               resultUrl={shown.status_url}
             />
             <Section title="Figure A — Proximity to reference perturbations">
-              <ProximityMap url={shown.proximity_url} filename={`${stem}_proximity_map`} />
+              <ProximityMap
+                url={shown.proximity_url}
+                filename={`${stem}_proximity_map`}
+                resultUrl={shown.status_url}
+              />
               <p className="text-caption text-muted">{FIGURE_A_CAPTION}</p>
             </Section>
             <Section title="Figure B — Claims map">

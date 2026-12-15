@@ -22,9 +22,6 @@ export function isDoi(ref: string): boolean {
   return /^10\.\d{4,9}\/\S+$/.test(ref.trim());
 }
 
-/** The bar of a claim the reference works against: the same grey as the opposite-effect list. */
-const OPPOSED_COLOR = '#7C8CA3';
-
 export const NOT_IN_GRAPH_TEXT =
   'This reference is not a compound of the phyto referential: no structure, effects or plants to show.';
 
@@ -123,14 +120,12 @@ export function rankText(rank: number | null): string | null {
   return 'Mid-range among references';
 }
 
-/** Whether the tested ingredient moves the same claim the same way. */
+/** Whether the tested ingredient moves the same claim the same way. Only supported claims are
+ * shown, so "the same way" always means the ingredient supports it too. */
 export function ingredientText(claim: PhytoActiveClaim): string | null {
   const theirs = claim.ingredient_score;
   if (theirs === null || theirs === 0) return null;
-  const same = theirs > 0 === claim.supports;
-  return same
-    ? `your ingredient ${claim.supports ? 'supports' : 'works against'} it too`
-    : `your ingredient does the opposite`;
+  return theirs > 0 ? 'your ingredient supports it too' : 'your ingredient does the opposite';
 }
 
 function ClaimRow({ claim, max }: { claim: PhytoActiveClaim; max: number }) {
@@ -143,76 +138,39 @@ function ClaimRow({ claim, max }: { claim: PhytoActiveClaim; max: number }) {
         <div
           className="h-full rounded-pill"
           style={{
-            width: `${max > 0 ? Math.max(6, (Math.abs(claim.score) / max) * 100) : 0}%`,
-            background: claim.supports ? classColor(CLASS_NATURAL) : OPPOSED_COLOR,
+            width: `${max > 0 ? Math.max(6, (claim.score / max) * 100) : 0}%`,
+            background: classColor(CLASS_NATURAL),
           }}
         />
       </div>
       <p className="text-caption text-muted">
-        {[rank, ingredient].filter(Boolean).join(' · ') || 'Measured on its own signature'}
+        {[rank, ingredient].filter(Boolean).join(' \u00b7 ') || 'Measured on its own signature'}
       </p>
     </li>
   );
 }
 
-function ClaimSide({
-  title,
-  hint,
-  claims,
-  max,
-  emptyText,
-}: {
-  title: string;
-  hint: string;
-  claims: PhytoActiveClaim[];
-  max: number;
-  emptyText: string;
-}) {
+export const NO_SUPPORTED_CLAIM_TEXT = 'No claim its signature moves in favour.';
+
+/** The claims the reference supports, strongest first. What it works against is deliberately
+ * left out: the card answers what the active can be used for. */
+function Claims({ claims }: { claims: PhytoActiveClaim[] }) {
+  const supported = claims.filter((c) => c.supports);
+  const max = Math.max(...supported.map((c) => c.score), 0);
   const headingId = useId();
+  if (supported.length === 0) {
+    return <p className="text-body-sm text-secondary">{NO_SUPPORTED_CLAIM_TEXT}</p>;
+  }
   return (
     <div className="space-y-3 rounded-card border border-line bg-surface p-4">
-      <div>
-        <h5 id={headingId} className="text-body-sm font-semibold text-primary">
-          {title}
-        </h5>
-        <p className="text-caption text-muted">{hint}</p>
-      </div>
-      {claims.length === 0 ? (
-        <p className="text-body-sm text-secondary">{emptyText}</p>
-      ) : (
-        <ul aria-labelledby={headingId} className="space-y-3">
-          {claims.map((c) => (
-            <ClaimRow key={c.claim} claim={c} max={max} />
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-export const NO_SUPPORTED_CLAIM_TEXT = 'No claim its signature moves in favour.';
-export const NO_OPPOSED_CLAIM_TEXT = 'No claim its signature works against.';
-
-/** The claims a reference supports and those it works against, side by side: a single ranked list
- * buries the supported ones, because a reference is often strongest against a claim. */
-function Claims({ claims }: { claims: PhytoActiveClaim[] }) {
-  const max = Math.max(...claims.map((c) => Math.abs(c.score)), 0);
-  return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <ClaimSide
-        title="Supports"
-        hint="Its signature moves the claim's genes in its favour."
-        claims={claims.filter((c) => c.supports)}
-        max={max}
-        emptyText={NO_SUPPORTED_CLAIM_TEXT}
-      />
-      <ClaimSide
-        title="Works against"
-        hint="It moves them the other way."
-        claims={claims.filter((c) => !c.supports)}
-        max={max}
-        emptyText={NO_OPPOSED_CLAIM_TEXT}
-      />
+      <p id={headingId} className="text-caption text-muted">
+        Its signature moves the genes of these claims in their favour, strongest first.
+      </p>
+      <ul aria-labelledby={headingId} className="space-y-3">
+        {supported.map((c) => (
+          <ClaimRow key={c.claim} claim={c} max={max} />
+        ))}
+      </ul>
     </div>
   );
 }
@@ -246,7 +204,7 @@ function CardBody({ card }: { card: PhytoActiveCard }) {
         )}
       </Block>
 
-      <Block title="Claims it moves">
+      <Block title="Claims it supports">
         {card.claims.length > 0 ? (
           <>
             <Claims claims={card.claims} />
