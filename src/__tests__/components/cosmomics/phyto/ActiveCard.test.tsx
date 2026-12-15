@@ -10,6 +10,7 @@ import ClosestActives from '@/components/cosmomics/phyto/ClosestActives';
 import {
   NOT_IN_GRAPH_TEXT,
   NO_CLAIMS_TEXT,
+  NO_SUPPORTED_CLAIM_TEXT,
   ingredientText,
   isDoi,
   rankText,
@@ -95,10 +96,13 @@ it('opens the card of an active: structure, known effects, targets and plants', 
   expect(within(dialog).getByText('Mangifera indica')).toBeInTheDocument();
   expect(within(dialog).getByText(/And 1,933 other plants/)).toBeInTheDocument();
   expect(within(dialog).getByText('HMOX1 NQO1')).toBeInTheDocument();
-  const claims = within(dialog).getByText('Claims it moves').closest('section') as HTMLElement;
-  expect(within(claims).getByText('Barrier-support')).toBeInTheDocument();
-  expect(within(claims).getByText(/Top 4% of references · your ingredient supports it too/)).toBeInTheDocument();
-  expect(within(claims).getByText(/Bottom 4% of references · your ingredient does the opposite/)).toBeInTheDocument();
+  const supports = within(dialog).getByRole('list', { name: 'Supports' });
+  expect(within(supports).getByText('Barrier-support')).toBeInTheDocument();
+  expect(within(supports).getByText(/Top 4% of references · your ingredient supports it too/)).toBeInTheDocument();
+  const against = within(dialog).getByRole('list', { name: 'Works against' });
+  expect(within(against).getByText('Anti-redness')).toBeInTheDocument();
+  expect(within(against).getByText(/Bottom 4% of references · your ingredient does the opposite/)).toBeInTheDocument();
+  expect(within(supports).queryByText('Anti-redness')).toBeNull();
   await waitFor(() => expect(within(dialog).getByAltText('2D structure of QUERCETIN')).toHaveAttribute('src', expect.stringMatching(/^data:image\/png;base64,/)));
 });
 
@@ -141,4 +145,12 @@ it('compares the claim with the tested ingredient', () => {
   expect(ingredientText({ ...base, ingredient_score: 0.02, supports: true })).toMatch(/supports it too/);
   expect(ingredientText({ ...base, ingredient_score: -0.02, supports: true })).toMatch(/does the opposite/);
   expect(ingredientText({ ...base, ingredient_score: null, supports: true })).toBeNull();
+});
+
+it('says when a side of the claims is empty', async () => {
+  get.mockResolvedValue({ data: { ...CARD, claims: [CARD.claims[1]] } });
+  renderList(RESULT);
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Quercetin' }));
+  expect(await screen.findByText(NO_SUPPORTED_CLAIM_TEXT)).toBeInTheDocument();
+  expect(screen.getByRole('list', { name: 'Works against' })).toBeInTheDocument();
 });

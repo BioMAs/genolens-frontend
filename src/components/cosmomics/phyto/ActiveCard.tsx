@@ -1,5 +1,6 @@
 'use client';
 
+import { useId } from 'react';
 import { ExternalLink, FlaskConical, Loader2 } from 'lucide-react';
 import type { PhytoActiveCard, PhytoActiveClaim, PhytoCompound } from '@/types/phyto';
 import { Dialog } from '@/components/ui/dialog';
@@ -132,37 +133,87 @@ export function ingredientText(claim: PhytoActiveClaim): string | null {
     : `your ingredient does the opposite`;
 }
 
+function ClaimRow({ claim, max }: { claim: PhytoActiveClaim; max: number }) {
+  const rank = rankText(claim.rank);
+  const ingredient = ingredientText(claim);
+  return (
+    <li className="space-y-1">
+      <p className="text-body-sm font-medium text-primary">{claim.claim}</p>
+      <div className="h-1.5 rounded-pill bg-surface-2" aria-hidden>
+        <div
+          className="h-full rounded-pill"
+          style={{
+            width: `${max > 0 ? Math.max(6, (Math.abs(claim.score) / max) * 100) : 0}%`,
+            background: claim.supports ? classColor(CLASS_NATURAL) : OPPOSED_COLOR,
+          }}
+        />
+      </div>
+      <p className="text-caption text-muted">
+        {[rank, ingredient].filter(Boolean).join(' · ') || 'Measured on its own signature'}
+      </p>
+    </li>
+  );
+}
+
+function ClaimSide({
+  title,
+  hint,
+  claims,
+  max,
+  emptyText,
+}: {
+  title: string;
+  hint: string;
+  claims: PhytoActiveClaim[];
+  max: number;
+  emptyText: string;
+}) {
+  const headingId = useId();
+  return (
+    <div className="space-y-3 rounded-card border border-line bg-surface p-4">
+      <div>
+        <h5 id={headingId} className="text-body-sm font-semibold text-primary">
+          {title}
+        </h5>
+        <p className="text-caption text-muted">{hint}</p>
+      </div>
+      {claims.length === 0 ? (
+        <p className="text-body-sm text-secondary">{emptyText}</p>
+      ) : (
+        <ul aria-labelledby={headingId} className="space-y-3">
+          {claims.map((c) => (
+            <ClaimRow key={c.claim} claim={c} max={max} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export const NO_SUPPORTED_CLAIM_TEXT = 'No claim its signature moves in favour.';
+export const NO_OPPOSED_CLAIM_TEXT = 'No claim its signature works against.';
+
+/** The claims a reference supports and those it works against, side by side: a single ranked list
+ * buries the supported ones, because a reference is often strongest against a claim. */
 function Claims({ claims }: { claims: PhytoActiveClaim[] }) {
   const max = Math.max(...claims.map((c) => Math.abs(c.score)), 0);
   return (
-    <ol className="space-y-3">
-      {claims.map((c) => {
-        const rank = rankText(c.rank);
-        const ingredient = ingredientText(c);
-        return (
-          <li key={c.claim} className="space-y-1">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="text-body-sm font-medium text-primary">{c.claim}</span>
-              <span className="text-caption text-secondary">
-                {c.supports ? 'supports' : 'works against'}
-              </span>
-            </div>
-            <div className="h-1.5 rounded-pill bg-surface-2" aria-hidden>
-              <div
-                className="h-full rounded-pill"
-                style={{
-                  width: `${max > 0 ? Math.max(6, (Math.abs(c.score) / max) * 100) : 0}%`,
-                  background: c.supports ? classColor(CLASS_NATURAL) : OPPOSED_COLOR,
-                }}
-              />
-            </div>
-            <p className="text-caption text-muted">
-              {[rank, ingredient].filter(Boolean).join(' · ') || 'Measured on its own signature'}
-            </p>
-          </li>
-        );
-      })}
-    </ol>
+    <div className="grid gap-4 sm:grid-cols-2">
+      <ClaimSide
+        title="Supports"
+        hint="Its signature moves the claim's genes in its favour."
+        claims={claims.filter((c) => c.supports)}
+        max={max}
+        emptyText={NO_SUPPORTED_CLAIM_TEXT}
+      />
+      <ClaimSide
+        title="Works against"
+        hint="It moves them the other way."
+        claims={claims.filter((c) => !c.supports)}
+        max={max}
+        emptyText={NO_OPPOSED_CLAIM_TEXT}
+      />
+    </div>
   );
 }
 
