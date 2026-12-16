@@ -402,6 +402,61 @@ describe('Regulatory and downloads', () => {
     expect(box).toHaveTextContent('Compound alpha — Annex III, entry 0');
   });
 
+  /** An analysis with no organism: the list is the matched actives, and must not read as the INCI. */
+  function fromMatchedActives(overrides: Record<string, unknown> = {}) {
+    const result = JSON.parse(JSON.stringify(SHOWN));
+    result.payload.section_regulatory = {
+      organisms: [],
+      constituents: [
+        { compound: 'Compound alpha', cosing: 'Annex III, entry 0', reference: 'alpha', direction: 'reverses' },
+        { compound: 'Compound gamma', cosing: 'Annex IV, entry 7', reference: 'Gamma', direction: 'resembles' },
+      ],
+      constituents_source: 'matched_actives',
+      constituents_considered: 47,
+      regulation: 'Synthetic regulation statement.',
+      ...overrides,
+    };
+    return result as PhytoResultSummary;
+  }
+
+  it('says when the list is the matched actives rather than the ingredient composition', async () => {
+    serve(withState({ shown: fromMatchedActives() }));
+    renderPanel();
+    const box = await screen.findByRole('region', { name: 'Regulatory' });
+    expect(box).toHaveTextContent('Matched natural actives in CosIng');
+    expect(box).toHaveTextContent("this is not the ingredient's composition");
+    expect(box).toHaveTextContent('Compound alpha — your signature reverses it — Annex III, entry 0');
+    expect(box).toHaveTextContent('Compound gamma — your signature resembles it — Annex IV, entry 7');
+    expect(box).toHaveTextContent('An annex here restricts that reference active, not this ingredient.');
+    // nothing of the INCI reading is left on screen
+    expect(box).not.toHaveTextContent('Constituents');
+    expect(box).not.toHaveTextContent('No organism.');
+  });
+
+  it('keeps the INCI reading for an analysis that declares organisms', async () => {
+    serve(STATE);
+    renderPanel();
+    const box = await screen.findByRole('region', { name: 'Regulatory' });
+    expect(box).toHaveTextContent('Constituents');
+    expect(box).toHaveTextContent('Compound alpha — Annex III, entry 0');
+    expect(box).not.toHaveTextContent('your signature');
+    expect(box).not.toHaveTextContent('Matched natural actives');
+  });
+
+  it('still shows the block when no matched active is cited, saying how many were looked at', async () => {
+    serve(withState({ shown: fromMatchedActives({ constituents: [] }) }));
+    renderPanel();
+    const box = await screen.findByRole('region', { name: 'Regulatory' });
+    expect(box).toHaveTextContent('None of the 47 matched actives is cited in an annex.');
+  });
+
+  it('hides the block when nothing was matched either', async () => {
+    serve(withState({ shown: fromMatchedActives({ constituents: [], constituents_considered: 0 }) }));
+    renderPanel();
+    expect(await screen.findByRole('heading', { name: 'Closest natural actives' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Regulatory' })).toBeNull();
+  });
+
   it('lists CosIng entries or "not cited", and downloads only the files the API lists', async () => {
     serve(STATE);
     renderPanel();

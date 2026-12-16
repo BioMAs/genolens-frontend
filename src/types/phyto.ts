@@ -114,7 +114,22 @@ export interface PhytoPayload {
   };
   section_regulatory: {
     organisms: { organism: string; cosing_entries: CosingEntry[] }[];
-    constituents: { compound: string; cosing: string }[];
+    /**
+     * Either the compounds the declared organisms are documented to contain, or — when the
+     * analysis declares none — the natural actives the signature was matched with, which carry
+     * their reference and the direction of the match. `constituents_source` tells the two apart;
+     * a payload computed before 2026-12-16 carries neither key and is always the first kind.
+     */
+    constituents: {
+      compound: string;
+      cosing: string;
+      reference?: string;
+      direction?: 'resembles' | 'reverses';
+      score?: number;
+      q?: number;
+    }[];
+    constituents_source?: 'inci_organisms' | 'matched_actives';
+    constituents_considered?: number;
     regulation: string;
   };
 }

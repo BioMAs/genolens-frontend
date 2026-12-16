@@ -43,9 +43,16 @@ function computeErrorText(err: unknown): string {
  * parameters carried organisms, but the organisms field has left the screen, so that condition no
  * longer tracks anything the reader can act on. The block now answers for itself: an empty one
  * would only print "No organism." and "No constituent listed.".
+ *
+ * One empty list is still worth showing: when it was drawn from the matched natural actives and
+ * some were looked at, "none of the N matched actives is cited in an annex" is an answer, not a
+ * blank.
  */
 function hasRegulatory(section: PhytoPayload['section_regulatory']): boolean {
-  return section.organisms.length > 0 || section.constituents.length > 0;
+  if (section.organisms.length > 0 || section.constituents.length > 0) return true;
+  return (
+    section.constituents_source === 'matched_actives' && (section.constituents_considered ?? 0) > 0
+  );
 }
 
 function fileStem(comparisonName: string): string {
