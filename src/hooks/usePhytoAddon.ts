@@ -151,20 +151,6 @@ export function useAutoStartPhyto(
   return start;
 }
 
-/** Mark the organisms as validated (deciders only). */
-export function useValidatePhytoOrganisms(datasetId: string | undefined, comparisonName: string | undefined) {
-  return useStateMutation<void>(datasetId, comparisonName, (base) =>
-    api.post<PhytoAddonState>(`${base}/organisms/validate`),
-  );
-}
-
-/** Record the decision on the review flag (deciders only). */
-export function useRecordPhytoReviewDecision(datasetId: string | undefined, comparisonName: string | undefined) {
-  return useStateMutation<string>(datasetId, comparisonName, (base, decision) =>
-    api.put<PhytoAddonState>(`${base}/review-decision`, { decision }),
-  );
-}
-
 /** Points of Figure A (proximity map) of the result shown. A result never changes: cached for good. */
 export function usePhytoProximity(url: string | undefined) {
   return useQuery<PhytoProximity>({

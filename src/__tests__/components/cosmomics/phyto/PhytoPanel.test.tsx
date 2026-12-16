@@ -14,7 +14,6 @@ import PhytoPanel, {
   MAPS_NOTE,
   NOT_CONFIGURED_TEXT,
 } from '@/components/cosmomics/phyto/PhytoPanel';
-import { REPORT_PRINTS_FLAG_TEXT } from '@/components/cosmomics/phyto/ReviewFlagBanner';
 import type { PhytoClaimsMap, PhytoConfigured, PhytoResultSummary } from '@/types/phyto';
 import fixture from '../../../fixtures/phyto/phytoAddon.json';
 
@@ -184,8 +183,6 @@ describe('PhytoPanel states', () => {
     renderPanel();
     await waitFor(() => expect(post).toHaveBeenCalledWith(BASE, {}));
     expect(await screen.findByRole('heading', { name: 'Closest natural actives' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Validate organisms' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Record note')).not.toBeInTheDocument();
     expect(screen.queryByText(/Before the OmicSkin dossier/)).not.toBeInTheDocument();
   });
 
@@ -208,91 +205,6 @@ describe('PhytoPanel states', () => {
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith(BASE, {
         organisms: ['Testus plantus'],
-        claim_x: 'Firming',
-        claim_y: 'Hydration',
-        n_top: 150,
-      }),
-    );
-  });
-});
-
-describe('Review flag', () => {
-  it('prints as in the report and lets a decider add an optional note', async () => {
-    serve(STATE);
-    put.mockResolvedValue({
-      data: withState({}, { review_flag_decision: 'Accepted', review_flag_decided_at: '2026-12-02T08:00:00Z' }),
-    });
-    renderPanel();
-    const banner = await screen.findByRole('region', { name: 'Review flag' });
-    expect(banner).toHaveTextContent('Synthetic drug X');
-    expect(banner).toHaveTextContent('q 3e-16');
-    expect(banner).toHaveTextContent('GENEA1, GENEC3');
-    expect(banner).toHaveTextContent('Check the overlap before using the positioning claim.');
-    expect(banner).toHaveTextContent(REPORT_PRINTS_FLAG_TEXT);
-    const record = within(banner).getByRole('button', { name: 'Record note' });
-    expect(record).toBeDisabled();
-    fireEvent.change(within(banner).getByLabelText('Note on the review flag'), {
-      target: { value: 'Accepted' },
-    });
-    fireEvent.click(record);
-    await waitFor(() => expect(put).toHaveBeenCalledWith(`${BASE}/review-decision`, { decision: 'Accepted' }));
-    expect(await within(screen.getByRole('region', { name: 'Review flag' })).findByText('Recorded on 2 Dec 2026')).toBeInTheDocument();
-  });
-
-  it('is read-only without the right to decide', async () => {
-    serve(withState({ can_decide: false }));
-    renderPanel();
-    const banner = await screen.findByRole('region', { name: 'Review flag' });
-    expect(within(banner).getByText('No note recorded.')).toBeInTheDocument();
-    expect(within(banner).queryByRole('textbox')).toBeNull();
-    expect(within(banner).queryByRole('button', { name: 'Record note' })).toBeNull();
-  });
-
-  it('shows a recorded decision read-only', async () => {
-    serve(withState({ can_decide: false }, { review_flag_decision: 'Kept as is', review_flag_decided_at: '2026-12-03T08:00:00Z' }));
-    renderPanel();
-    const banner = await screen.findByRole('region', { name: 'Review flag' });
-    expect(within(banner).getByText('Kept as is')).toBeInTheDocument();
-    expect(within(banner).getByText('Recorded on 3 Dec 2026')).toBeInTheDocument();
-  });
-});
-
-describe('INCI organisms', () => {
-  it('lets a decider validate the organisms, without asking for it', async () => {
-    serve(STATE);
-    post.mockResolvedValue({
-      data: withState({}, { organisms_validated: true, organisms_validated_at: '2026-12-04T08:00:00Z' }),
-    });
-    renderPanel();
-    const field = await screen.findByRole('region', { name: 'INCI organisms' });
-    expect(within(field).queryByText('To be validated')).toBeNull();
-    expect(field).toHaveTextContent('Testus plantus leaf extract');
-    expect(field).toHaveTextContent('Proposed from the INCI: Testus plantus, Fictivus herba');
-    fireEvent.click(within(field).getByRole('button', { name: 'Validate organisms' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith(`${BASE}/organisms/validate`));
-    expect(await screen.findByText('Validated on 4 Dec 2026')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Validate organisms' })).toBeNull();
-  });
-
-  it('offers no validation without the right to decide', async () => {
-    serve(withState({ can_decide: false }));
-    renderPanel();
-    const field = await screen.findByRole('region', { name: 'INCI organisms' });
-    expect(within(field).queryByText('Validated', { exact: false })).toBeNull();
-    expect(within(field).queryByRole('button', { name: 'Validate organisms' })).toBeNull();
-  });
-
-  it('recomputes with the edited organisms and the current claims', async () => {
-    serve(STATE);
-    post.mockResolvedValue({ data: STATE });
-    renderPanel();
-    const field = await screen.findByRole('region', { name: 'INCI organisms' });
-    fireEvent.change(within(field).getByLabelText('Add an organism'), { target: { value: 'Fictivus herba' } });
-    fireEvent.click(within(field).getByRole('button', { name: 'Add' }));
-    fireEvent.click(within(field).getByRole('button', { name: 'Recompute' }));
-    await waitFor(() =>
-      expect(post).toHaveBeenCalledWith(BASE, {
-        organisms: ['Testus plantus', 'Fictivus herba'],
         claim_x: 'Firming',
         claim_y: 'Hydration',
         n_top: 150,
@@ -467,40 +379,6 @@ describe('Figure A', () => {
     });
     await within(dialog).findByText('In your data');
     expect(dialog).toHaveTextContent('G1 G2');
-  });
-});
-
-describe('Expected vs observed table', () => {
-  it('summarises and filters by organism, gene and reading', async () => {
-    serve(STATE);
-    renderPanel();
-    const summary = await screen.findByTestId('phyto-expected-summary');
-    expect(summary).toHaveTextContent('3 compounds with skin evidence');
-    expect(summary).toHaveTextContent('2 / 4 testable predictions consistent');
-    expect(summary).toHaveTextContent('organisms missing: Fictivus herba');
-
-    const table = screen.getByRole('table');
-    const bodyRows = () => within(table).getAllByRole('row').slice(1);
-    expect(bodyRows()).toHaveLength(4);
-    expect(within(table).getByText('+1.3')).toBeInTheDocument();
-    expect(within(table).getByText('0.0')).toBeInTheDocument();
-    const doi = within(table).getByRole('link', { name: '10.1234/synthetic.001' });
-    expect(doi).toHaveAttribute('href', 'https://doi.org/10.1234/synthetic.001');
-    expect(within(table).getByRole('link', { name: '10.5555/synthetic.002' })).toHaveAttribute(
-      'href',
-      'https://doi.org/10.5555/synthetic.002',
-    );
-    expect(within(table).getByText('PMID:000001').tagName).toBe('SPAN');
-
-    fireEvent.change(screen.getByLabelText('Organism'), { target: { value: 'Testus plantus' } });
-    expect(bodyRows()).toHaveLength(3);
-    fireEvent.change(screen.getByLabelText('Reading'), { target: { value: 'consistent' } });
-    expect(bodyRows()).toHaveLength(2);
-    fireEvent.change(screen.getByLabelText('Gene'), { target: { value: 'genec' } });
-    expect(bodyRows()).toHaveLength(1);
-    expect(bodyRows()[0]).toHaveTextContent('GENEC3');
-    fireEvent.change(screen.getByLabelText('Gene'), { target: { value: 'nothing' } });
-    expect(within(table).getByText('No row matches these filters.')).toBeInTheDocument();
   });
 });
 

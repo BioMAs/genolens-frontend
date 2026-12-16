@@ -9,20 +9,15 @@ import {
   useComputePhyto,
   usePhytoAddon,
   usePhytoResultStatus,
-  useRecordPhytoReviewDecision,
-  useValidatePhytoOrganisms,
 } from '@/hooks/usePhytoAddon';
 import { Button } from '@/components/ui/button';
 import { apiErrorMessage } from '@/utils/plan';
 import CosmOmicsMessage from '../CosmOmicsMessage';
 import ClaimsMap from './ClaimsMap';
 import ClosestActives from './ClosestActives';
-import ExpectedObservedTable from './ExpectedObservedTable';
-import OrganismsField from './OrganismsField';
 import { PhytoDownloads, PhytoTraceability } from './PhytoFiles';
 import ProximityMap from './ProximityMap';
 import RegulatoryBox from './RegulatoryBox';
-import ReviewFlagBanner from './ReviewFlagBanner';
 
 interface Props {
   datasetId: string;
@@ -35,8 +30,6 @@ export const NOT_INSTALLED_TEXT =
   'The reference signature database is not installed on this server: the add-on cannot be recomputed.';
 export const FIGURE_A_CAPTION =
   'Each reference is placed by its proximity rank and by how many of your genes carry the match. Reference signatures come mostly from cell lines at pharmacological doses: proximity suggests a shared mechanism, it does not demonstrate one.';
-export const NO_ORGANISMS_TEXT =
-  "Add the organisms of the ingredient's INCI to check whether their known compounds' effects show up in your data.";
 export const MAPS_NOTE =
   'Figure B places the ingredient among reference perturbations; it does not score it. The official OmicSkin score remains the one in the dossier.';
 
@@ -94,8 +87,6 @@ function Configured({
 }) {
   const live = usePhytoResultStatus(datasetId, comparisonName, state.current);
   const compute = useComputePhyto(datasetId, comparisonName);
-  const validate = useValidatePhytoOrganisms(datasetId, comparisonName);
-  const decide = useRecordPhytoReviewDecision(datasetId, comparisonName);
 
   const { contrast, shown } = state;
   const computing = isComputing(live) || compute.isPending;
@@ -193,42 +184,10 @@ function Configured({
             </p>
           </div>
 
-          <Section title="What the ingredient's organisms predicted">
-            {organisms.length === 0 && (
-              <p className="text-body-sm text-secondary">{NO_ORGANISMS_TEXT}</p>
-            )}
-            <OrganismsField
-              key={contrast.organisms.join('\n')}
-              contrast={contrast}
-              canDecide={state.can_decide}
-              offerValidation={delivered}
-              canRecompute={canRecompute}
-              onRecompute={(list) => run({ organisms: list })}
-              recomputing={compute.isPending}
-              onValidate={() => validate.mutate()}
-              validating={validate.isPending}
-              validateError={validate.error}
-            />
-            {organisms.length > 0 && <ExpectedObservedTable section={payload.section_expected_vs_observed} />}
-          </Section>
-
           {organisms.length > 0 && <RegulatoryBox section={payload.section_regulatory} />}
 
           <PhytoDownloads shown={shown} stem={stem} />
           <PhytoTraceability shown={shown} meta={payload.meta} />
-
-          {delivered && payload.section_positioning.review_flag && (
-            <ReviewFlagBanner
-              key={contrast.review_flag_decision ?? ''}
-              flag={payload.section_positioning.review_flag}
-              decision={contrast.review_flag_decision}
-              decidedAt={contrast.review_flag_decided_at}
-              canDecide={state.can_decide}
-              onRecord={(decision) => decide.mutate(decision)}
-              recording={decide.isPending}
-              recordError={decide.error}
-            />
-          )}
 
           {delivered && state.export_blockers.length > 0 && (
             <Section title="Before the OmicSkin dossier can be exported">

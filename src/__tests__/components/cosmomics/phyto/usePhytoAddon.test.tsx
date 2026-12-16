@@ -11,8 +11,6 @@ import {
   useComputePhyto,
   usePhytoAddon,
   usePhytoResultStatus,
-  useRecordPhytoReviewDecision,
-  useValidatePhytoOrganisms,
 } from '@/hooks/usePhytoAddon';
 import type { PhytoConfigured, PhytoResultSummary } from '@/types/phyto';
 import fixture from '../../../fixtures/phyto/phytoAddon.json';
@@ -80,23 +78,6 @@ describe('usePhytoAddon', () => {
     expect(client.getQueryData(phytoAddonKey('ds-1', 'Active vs control'))).toEqual(answered);
   });
 
-  it('validates the organisms and records the review decision on their own routes', async () => {
-    post.mockResolvedValue({ data: STATE });
-    put.mockResolvedValue({ data: STATE });
-    const client = newClient();
-    const validate = renderHook(() => useValidatePhytoOrganisms('ds-1', 'Active vs control'), {
-      wrapper: wrapper(client),
-    });
-    const decide = renderHook(() => useRecordPhytoReviewDecision('ds-1', 'Active vs control'), {
-      wrapper: wrapper(client),
-    });
-    await act(async () => {
-      await validate.result.current.mutateAsync();
-      await decide.result.current.mutateAsync('Accepted: the overlap is expected.');
-    });
-    expect(post).toHaveBeenCalledWith(`${BASE}/organisms/validate`);
-    expect(put).toHaveBeenCalledWith(`${BASE}/review-decision`, { decision: 'Accepted: the overlap is expected.' });
-  });
 });
 
 describe('usePhytoResultStatus', () => {
