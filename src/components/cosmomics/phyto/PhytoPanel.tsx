@@ -1,7 +1,7 @@
 'use client';
 
 import { AlertCircle, Database, Leaf, Loader2, Lock, RotateCw } from 'lucide-react';
-import type { PhytoComputeRequest, PhytoConfigured, PhytoResultSummary } from '@/types/phyto';
+import type { PhytoComputeRequest, PhytoConfigured, PhytoPayload, PhytoResultSummary } from '@/types/phyto';
 import {
   httpStatusOf,
   isComputing,
@@ -36,6 +36,16 @@ export const MAPS_NOTE =
 function computeErrorText(err: unknown): string {
   if (httpStatusOf(err) === 503) return NOT_INSTALLED_TEXT;
   return apiErrorMessage(err) ?? 'The recomputation could not be started.';
+}
+
+/**
+ * Whether the regulatory block has anything of its own to say. It used to be shown whenever the
+ * parameters carried organisms, but the organisms field has left the screen, so that condition no
+ * longer tracks anything the reader can act on. The block now answers for itself: an empty one
+ * would only print "No organism." and "No constituent listed.".
+ */
+function hasRegulatory(section: PhytoPayload['section_regulatory']): boolean {
+  return section.organisms.length > 0 || section.constituents.length > 0;
 }
 
 function fileStem(comparisonName: string): string {
@@ -184,7 +194,9 @@ function Configured({
             </p>
           </div>
 
-          {organisms.length > 0 && <RegulatoryBox section={payload.section_regulatory} />}
+          {hasRegulatory(payload.section_regulatory) && (
+            <RegulatoryBox section={payload.section_regulatory} />
+          )}
 
           <PhytoDownloads shown={shown} stem={stem} />
           <PhytoTraceability shown={shown} meta={payload.meta} />
