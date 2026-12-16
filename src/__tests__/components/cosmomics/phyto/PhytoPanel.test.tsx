@@ -383,6 +383,25 @@ describe('Figure A', () => {
 });
 
 describe('Regulatory and downloads', () => {
+  it('hides the regulatory block when it has neither organism nor constituent', async () => {
+    const bare = JSON.parse(JSON.stringify(SHOWN));
+    bare.payload.section_regulatory = { organisms: [], constituents: [], regulation: 'EU 1223/2009' };
+    serve(withState({ shown: bare as PhytoResultSummary }));
+    renderPanel();
+    expect(await screen.findByRole('heading', { name: 'Closest natural actives' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Regulatory' })).toBeNull();
+  });
+
+  it('shows it on constituents alone, with no organism of its own', async () => {
+    const noOrg = JSON.parse(JSON.stringify(SHOWN));
+    noOrg.payload.section_regulatory.organisms = [];
+    serve(withState({ shown: noOrg as PhytoResultSummary }));
+    renderPanel();
+    const box = await screen.findByRole('region', { name: 'Regulatory' });
+    expect(box).toHaveTextContent('No organism.');
+    expect(box).toHaveTextContent('Compound alpha — Annex III, entry 0');
+  });
+
   it('lists CosIng entries or "not cited", and downloads only the files the API lists', async () => {
     serve(STATE);
     renderPanel();
