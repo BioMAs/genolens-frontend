@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Check, Loader2, X } from 'lucide-react';
 import api from '@/utils/api';
 import { hasSessionHint } from '@/utils/auth/client';
@@ -47,17 +47,18 @@ export default function PricingPage() {
   // /users/me answers 401 to an anonymous one. The session is told by the
   // readable `gl_session` hint, read in an effect so the server render and the
   // hydration agree; `null` while that has not run.
-  const [hasSession, setHasSession] = useState<boolean | null>(null);
-  useEffect(() => {
-    setHasSession(hasSessionHint());
-  }, []);
+  const hasSession = useSyncExternalStore(
+    () => () => undefined,
+    hasSessionHint,
+    () => false,
+  );
 
   // Current-plan badge: the shared profile query, so arriving from the app
   // reuses the cached profile instead of fetching /users/me again.
   const { data: profile, isLoading: profileLoading } = useUserProfile({
     enabled: hasSession === true,
   });
-  const authLoading = hasSession === null || profileLoading;
+  const authLoading = profileLoading;
 
   const isLoggedIn = !!profile;
   const currentPlan = (profile?.subscription_plan as string | undefined)?.toUpperCase();

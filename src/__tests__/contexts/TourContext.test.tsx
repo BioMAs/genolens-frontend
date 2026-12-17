@@ -4,7 +4,10 @@ import { TourProvider, useTour } from '@/contexts/TourContext';
 
 // driver.js touches layout APIs jsdom lacks; mock it and assert we drive it.
 const drive = jest.fn();
-const driverFactory = jest.fn((_cfg: unknown) => ({ drive }));
+const driverFactory = jest.fn((cfg: unknown) => {
+  expect(cfg).toBeDefined();
+  return { drive };
+});
 jest.mock('driver.js', () => ({ driver: (cfg: unknown) => driverFactory(cfg) }));
 
 jest.mock('@/contexts/ThemeContext', () => ({

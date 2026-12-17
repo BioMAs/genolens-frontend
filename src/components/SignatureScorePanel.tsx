@@ -12,7 +12,7 @@ import {
 } from 'recharts';
 import { Activity } from 'lucide-react';
 import { useGeneLists } from '@/hooks/useBookmarks';
-import { useSignatureScore, type ScoringMethod, type SampleScore } from '@/hooks/useSignatureScore';
+import { useSignatureScore, type ScoringMethod } from '@/hooks/useSignatureScore';
 import { getPalette } from '@/utils/chartPalettes';
 import { CHART_AXIS, CHART_GRID } from '@/components/charts/rechartsDefaults';
 import { CHART_VARS } from '@/utils/chartTheme';

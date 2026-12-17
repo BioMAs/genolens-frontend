@@ -26,7 +26,6 @@ export default function AIUsageLogs() {
 
   const fetchLogs = async () => {
     try {
-      setLoading(true);
       const response = await api.get('/admin/ai-usage', {
         params: { limit: 100 }
       });
@@ -38,8 +37,13 @@ export default function AIUsageLogs() {
     }
   };
 
+  const refreshLogs = () => {
+    setLoading(true);
+    void fetchLogs();
+  };
+
   useEffect(() => {
-    fetchLogs();
+    void Promise.resolve().then(fetchLogs);
   }, []);
 
   const filteredLogs = logs.filter(log => 
@@ -60,7 +64,7 @@ export default function AIUsageLogs() {
           </p>
         </div>
         <button
-          onClick={fetchLogs}
+          onClick={refreshLogs}
           className="p-2 text-muted hover:text-secondary rounded-pill hover:bg-hover"
           title="Refresh logs"
         >

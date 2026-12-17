@@ -1,6 +1,7 @@
 'use client';
 
 import React, { Component, ErrorInfo, ReactNode } from 'react';
+import Link from 'next/link';
 
 interface Props {
   children: ReactNode;
@@ -132,12 +133,12 @@ export class ErrorBoundary extends Component<Props, State> {
               >
                 Try Again
               </button>
-              <button
-                onClick={() => window.location.href = '/'}
+              <Link
+                href="/"
                 className="flex-1 px-4 py-2 bg-hover hover:bg-hover text-primary rounded-sm transition-colors font-medium"
               >
                 Go Home
-              </button>
+              </Link>
             </div>
 
             <p className="text-caption text-secondary text-center mt-6">

@@ -78,6 +78,14 @@ export default function GSEAAnalysis({ dataset, comparisonName }: GSEAAnalysisPr
   const [enrichmentPlotData, setEnrichmentPlotData] = useState<EnrichmentPlotData | null>(null);
   const [loadingPlot, setLoadingPlot] = useState(false);
   const [isCached, setIsCached] = useState(false);
+  const [parameters, setParameters] = useState({
+    gene_set_database: 'GO_BP',
+    ranking_metric: 'signed_pvalue',
+    min_size: 15,
+    max_size: 500,
+    n_permutations: 1000,
+    fdr_threshold: 0.25
+  });
 
   // Guard against setting state after unmount while a long GSEA poll is in flight
   const cancelledRef = useRef(false);
@@ -111,14 +119,6 @@ export default function GSEAAnalysis({ dataset, comparisonName }: GSEAAnalysisPr
   }, [dataset.id, comparisonName]);
 
   // GSEA parameters
-  const [parameters, setParameters] = useState({
-    gene_set_database: 'GO_BP',
-    ranking_metric: 'signed_pvalue',
-    min_size: 15,
-    max_size: 500,
-    n_permutations: 1000,
-    fdr_threshold: 0.25
-  });
 
   const runGSEA = async () => {
     try {

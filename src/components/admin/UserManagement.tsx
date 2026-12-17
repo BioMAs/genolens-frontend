@@ -134,7 +134,6 @@ export default function UserManagement() {
 
   const fetchUsers = async () => {
     try {
-      setLoading(true);
       const response = await api.get('/admin/users');
       setUsers(response.data);
       setError(null);
@@ -147,7 +146,7 @@ export default function UserManagement() {
   };
 
   useEffect(() => {
-    fetchUsers();
+    void Promise.resolve().then(fetchUsers);
   }, []);
 
   const handleCreate = async (e: React.FormEvent) => {

@@ -74,7 +74,6 @@ export default function ProjectManagement() {
 
   const fetchProjects = async () => {
     try {
-      setLoading(true);
       const response = await api.get('/admin/projects');
       setProjects(response.data);
       setError(null);
@@ -87,7 +86,7 @@ export default function ProjectManagement() {
   };
 
   useEffect(() => {
-    fetchProjects();
+    void Promise.resolve().then(fetchProjects);
   }, []);
 
   const fetchUsers = async () => {

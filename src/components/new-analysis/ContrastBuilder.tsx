@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useDatasetQuery } from '@/hooks/useDatasets';
 import { DatasetType } from '@/types';
 import api from '@/utils/api';
@@ -55,7 +55,9 @@ export default function ContrastBuilder({
   const rows = useMemo(() => data?.data ?? [], [data]);
 
   const [conditionColumn, setConditionColumn] = useState<string>('');
-  const [comparisons, setComparisons] = useState<ComparisonRow[]>([]);
+  const [comparisons, setComparisons] = useState<ComparisonRow[]>([
+    { id: 'initial', condition1: '', condition2: '', name: '', nameEdited: false },
+  ]);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
@@ -65,21 +67,21 @@ export default function ContrastBuilder({
     () => findAliasColumn(columns, CONDITION_ALIASES),
     [columns],
   );
-
-  // Auto-detect the condition column once columns are known (user can override).
-  useEffect(() => {
-    if (!columns.length || conditionColumn) return;
-    const nonId = columns.find((c) => !SAMPLE_ID_ALIASES.includes(c.trim().toLowerCase()));
-    setConditionColumn(pipelineConditionColumn ?? nonId ?? columns[0]);
-  }, [columns, conditionColumn, pipelineConditionColumn]);
+  const detectedColumn = columns.find((c) => !SAMPLE_ID_ALIASES.includes(c.trim().toLowerCase()));
+  const activeConditionColumn = conditionColumn || pipelineConditionColumn || detectedColumn || columns[0] || '';
+  const emptyComparison = () => ({ id: nextRowId(), condition1: '', condition2: '', name: '', nameEdited: false });
+  const changeConditionColumn = (column: string) => {
+    setConditionColumn(column);
+    setComparisons([emptyComparison()]);
+  };
 
   // Unique, non-empty condition values (order preserved, case untouched — must match R).
   const conditionValues = useMemo(() => {
-    if (!conditionColumn) return [] as string[];
+    if (!activeConditionColumn) return [] as string[];
     const seen = new Set<string>();
     const out: string[] = [];
     for (const row of rows) {
-      const raw = row[conditionColumn];
+      const raw = row[activeConditionColumn];
       if (raw === null || raw === undefined) continue;
       const v = String(raw).trim();
       if (!v || seen.has(v)) continue;
@@ -87,13 +89,7 @@ export default function ContrastBuilder({
       out.push(v);
     }
     return out;
-  }, [rows, conditionColumn]);
-
-  // Seed a first empty comparison row once condition values are available; reset when
-  // the user switches condition column (previous selections are no longer valid).
-  useEffect(() => {
-    setComparisons([{ id: nextRowId(), condition1: '', condition2: '', name: '', nameEdited: false }]);
-  }, [conditionColumn]);
+  }, [rows, activeConditionColumn]);
 
   const patchRow = (id: string, patch: Partial<ComparisonRow>) => {
     setComparisons((prev) =>
@@ -158,7 +154,7 @@ export default function ContrastBuilder({
       const res = await api.post<{ dataset_id: string }>('/datasets/upload', form, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
-      onBuilt(res.data.dataset_id, conditionColumn);
+      onBuilt(res.data.dataset_id, activeConditionColumn);
     } catch (err: unknown) {
       const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
       const msg = Array.isArray(detail)
@@ -206,13 +202,13 @@ export default function ContrastBuilder({
         <AlertCircle className="h-4 w-4 shrink-0 mt-1" />
         <div>
           <p>
-            The column <span className="font-medium">{conditionColumn || '—'}</span> has fewer than
+            The column <span className="font-medium">{activeConditionColumn || '—'}</span> has fewer than
             two distinct conditions, so no comparison can be built.
           </p>
           {columns.length > 1 && (
             <div className="mt-3 max-w-xs">
               <label className="block text-caption font-medium text-warning-ink mb-1">Grouping column</label>
-              <Select value={conditionColumn} onValueChange={setConditionColumn}>
+              <Select value={activeConditionColumn} onValueChange={changeConditionColumn}>
                 <SelectTrigger><SelectValue placeholder="Choose a column" /></SelectTrigger>
                 <SelectContent>
                   {columns.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
@@ -236,7 +232,7 @@ export default function ContrastBuilder({
       {/* Grouping column selector */}
       <div className="max-w-xs">
         <label className="block text-caption font-medium text-secondary mb-1">Grouping (condition) column</label>
-        <Select value={conditionColumn} onValueChange={setConditionColumn}>
+        <Select value={activeConditionColumn} onValueChange={changeConditionColumn}>
           <SelectTrigger><SelectValue placeholder="Choose a column" /></SelectTrigger>
           <SelectContent>
             {columns.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}

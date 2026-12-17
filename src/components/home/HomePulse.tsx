@@ -254,8 +254,8 @@ function PulseBar({ fill, color }: { fill: number; color?: string }) {
   const [grown, setGrown] = useState(false);
   useEffect(() => {
     if (!prefersMotion()) {
-      setGrown(true);
-      return;
+      const frame = requestAnimationFrame(() => setGrown(true));
+      return () => cancelAnimationFrame(frame);
     }
     const frame = requestAnimationFrame(() => setGrown(true));
     return () => cancelAnimationFrame(frame);

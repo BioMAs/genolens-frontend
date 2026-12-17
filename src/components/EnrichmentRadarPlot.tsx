@@ -54,9 +54,46 @@ interface EnrichmentPathway {
   [key: string]: unknown;
 }
 
-export default function EnrichmentRadarPlot({ 
-  datasetId, 
-  comparisonName, 
+function CustomTooltip({ active, payload }: { active?: boolean; payload?: Array<{ payload: RadarDataPoint }> }) {
+    if (active && payload && payload.length) {
+      const data = payload[0].payload;
+      return (
+        <div className="bg-surface p-4 border-2 border-accent-ring shadow-lg rounded-control max-w-sm">
+          <p className="font-bold text-sm text-primary mb-2">{data.term}</p>
+          <div className="space-y-1 text-xs">
+            <p className="text-primary font-semibold mb-2">Category: {data.category}</p>
+
+            {data.negLogPValue_ALL > 0 && (
+               <div className="flex items-center gap-2 text-accent-ink">
+                   <span className="font-bold w-12">ALL:</span>
+                   <span>p={Math.pow(10, -data.negLogPValue_ALL).toExponential(1)}</span>
+                   <span className="text-secondary">(GR: {data.geneRatio_ALL.toFixed(1)}%)</span>
+               </div>
+            )}
+            {data.negLogPValue_UP > 0 && (
+               <div className="flex items-center gap-2 text-danger-ink">
+                   <span className="font-bold w-12">UP:</span>
+                   <span>p={Math.pow(10, -data.negLogPValue_UP).toExponential(1)}</span>
+                   <span className="text-secondary">(GR: {data.geneRatio_UP.toFixed(1)}%)</span>
+               </div>
+            )}
+            {data.negLogPValue_DOWN > 0 && (
+               <div className="flex items-center gap-2 text-info-ink">
+                   <span className="font-bold w-12">DOWN:</span>
+                   <span>p={Math.pow(10, -data.negLogPValue_DOWN).toExponential(1)}</span>
+                   <span className="text-secondary">(GR: {data.geneRatio_DOWN.toFixed(1)}%)</span>
+               </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+    return null;
+}
+
+export default function EnrichmentRadarPlot({
+  datasetId,
+  comparisonName,
   maxTerms = 10
 }: EnrichmentRadarPlotProps) {
   const palette = useChartPalette();
@@ -78,11 +115,64 @@ export default function EnrichmentRadarPlot({
   const [aiQuotaHit, setAiQuotaHit] = useState(false);
   const queryClient = useQueryClient();
 
+  function transformAndSetData(selectedPathways: EnrichmentPathway[]) {
+    // Group by term to handle multiple regulations
+    const groups = new Map<string, EnrichmentPathway[]>();
+    selectedPathways.forEach(p => {
+       const term = p.pathway_name || p.term;
+       if (!term) return;
+       if (!groups.has(term)) groups.set(term, []);
+       groups.get(term)?.push(p);
+    });
+
+    const radarData: RadarDataPoint[] = Array.from(groups.entries()).map(([term, termPathways]) => {
+      const pathwayName = term;
+      const shortTerm = pathwayName.length > 40 ? pathwayName.substring(0, 37) + '...' : pathwayName;
+      const category = termPathways[0].category || 'Unknown';
+
+      const getVals = (reg: string) => {
+         const entry = termPathways.find(p => (p.regulation || 'ALL').toUpperCase() === reg);
+         if (!entry) return { negLogP: 0, geneRatio: 0, pValue: 1.0 };
+
+         const pValue = entry.padj || entry.pvalue || entry.p_value || 1.0;
+         const safeP = pValue <= 0 ? 1e-300 : pValue;
+         let negLogP = -Math.log10(safeP);
+         if (negLogP > 5) negLogP = 5;
+
+         let ratio = 0;
+         if (typeof entry.gene_ratio === 'number') {
+             ratio = entry.gene_ratio * 100;
+         } else if (typeof entry.gene_ratio === 'string' && entry.gene_ratio.includes('/')) {
+             const [k, n] = entry.gene_ratio.split('/');
+             ratio = (parseInt(k) / parseInt(n)) * 100;
+         }
+
+         return { negLogP, geneRatio: ratio, pValue };
+      };
+
+      const all = getVals('ALL');
+      const up = getVals('UP');
+      const down = getVals('DOWN');
+
+      return {
+        term,
+        shortTerm,
+        category,
+        negLogPValue_ALL: all.negLogP,
+        geneRatio_ALL: all.geneRatio,
+        negLogPValue_UP: up.negLogP,
+        geneRatio_UP: up.geneRatio,
+        negLogPValue_DOWN: down.negLogP,
+        geneRatio_DOWN: down.geneRatio
+      };
+    });
+
+    setData(radarData);
+    setLoading(false);
+  }
+
   const fetchRadarData = useCallback(async () => {
     try {
-      setLoading(true);
-      setError(null);
-
       // Fetch enrichment pathways for this comparison
       const response = await api.get(
         `/datasets/${datasetId}/enrichment-pathways/${encodeURIComponent(comparisonName)}`,
@@ -97,7 +187,7 @@ export default function EnrichmentRadarPlot({
 
       // Handle list response directly or wrapped
       const pathwaysRaw = Array.isArray(response.data) ? response.data : (response.data.pathways || []);
-      
+
       if (pathwaysRaw.length === 0) {
         console.warn('[RadarPlot] No pathways from database - attempting Parquet fallback');
         throw new Error('No pathways from database, trying Parquet fallback');
@@ -132,7 +222,7 @@ export default function EnrichmentRadarPlot({
 
       // Select terms based on mode
       let termsToKeep: string[] = [];
-      
+
       if (selectionMode === 'custom' && customSelected.length > 0) {
         termsToKeep = customSelected;
       } else if (selectionMode === 'ai') {
@@ -149,7 +239,7 @@ export default function EnrichmentRadarPlot({
 
     } catch (err: unknown) {
       console.error('[RadarPlot] Database failed, trying Parquet fallback:', err);
-      
+
       // Parquet fallback
       try {
         const response = await api.post(`/datasets/${datasetId}/query`, {
@@ -158,7 +248,7 @@ export default function EnrichmentRadarPlot({
 
         let rawData = response.data.data;
         const cols = response.data.columns;
-        
+
         console.log('[RadarPlot] 📦 Parquet fallback - Raw data:', rawData.length);
 
         // Filter by comparison
@@ -219,7 +309,7 @@ export default function EnrichmentRadarPlot({
         // Select top terms
         const selectedPathways = parquetPathways.slice(0, maxTerms);
         transformAndSetData(selectedPathways);
-        
+
       } catch (fallbackErr) {
         console.error('[RadarPlot] Parquet fallback failed:', fallbackErr);
         setError('Failed to load enrichment data');
@@ -229,7 +319,7 @@ export default function EnrichmentRadarPlot({
   }, [comparisonName, customSelected, datasetId, maxTerms, selectionMode]);
 
   useEffect(() => {
-    fetchRadarData();
+    void Promise.resolve().then(fetchRadarData);
   }, [fetchRadarData]);
 
   const handleAiSelection = async () => {
@@ -261,7 +351,7 @@ export default function EnrichmentRadarPlot({
       transformAndSetData(selectedTerms);
       setShowAiPrompt(false);
       invalidateUserProfile(queryClient);
-      
+
     } catch (err: unknown) {
       console.error('AI selection failed:', err);
       const apiError = err as { response?: { status?: number } };
@@ -278,61 +368,7 @@ export default function EnrichmentRadarPlot({
     }
   };
 
-  const transformAndSetData = (selectedPathways: EnrichmentPathway[]) => {
-    // Group by term to handle multiple regulations
-    const groups = new Map<string, EnrichmentPathway[]>();
-    selectedPathways.forEach(p => {
-       const term = p.pathway_name || p.term;
-       if (!term) return;
-       if (!groups.has(term)) groups.set(term, []);
-       groups.get(term)?.push(p);
-    });
 
-    const radarData: RadarDataPoint[] = Array.from(groups.entries()).map(([term, termPathways]) => {
-      const pathwayName = term;
-      const shortTerm = pathwayName.length > 40 ? pathwayName.substring(0, 37) + '...' : pathwayName;
-      const category = termPathways[0].category || 'Unknown';
-
-      const getVals = (reg: string) => {
-         const entry = termPathways.find(p => (p.regulation || 'ALL').toUpperCase() === reg);
-         if (!entry) return { negLogP: 0, geneRatio: 0, pValue: 1.0 };
-         
-         const pValue = entry.padj || entry.pvalue || entry.p_value || 1.0;
-         const safeP = pValue <= 0 ? 1e-300 : pValue; 
-         let negLogP = -Math.log10(safeP);
-         if (negLogP > 5) negLogP = 5;
-         
-         let ratio = 0;
-         if (typeof entry.gene_ratio === 'number') {
-             ratio = entry.gene_ratio * 100;
-         } else if (typeof entry.gene_ratio === 'string' && entry.gene_ratio.includes('/')) {
-             const [k, n] = entry.gene_ratio.split('/');
-             ratio = (parseInt(k) / parseInt(n)) * 100;
-         }
-         
-         return { negLogP, geneRatio: ratio, pValue };
-      };
-
-      const all = getVals('ALL');
-      const up = getVals('UP');
-      const down = getVals('DOWN');
-
-      return {
-        term,
-        shortTerm,
-        category,
-        negLogPValue_ALL: all.negLogP,
-        geneRatio_ALL: all.geneRatio,
-        negLogPValue_UP: up.negLogP,
-        geneRatio_UP: up.geneRatio,
-        negLogPValue_DOWN: down.negLogP,
-        geneRatio_DOWN: down.geneRatio
-      };
-    });
-
-    setData(radarData);
-    setLoading(false);
-  };
 
   const toggleTermSelection = (term: string) => {
     if (customSelected.includes(term)) {
@@ -346,42 +382,7 @@ export default function EnrichmentRadarPlot({
 
   const userCanUseAI = canUseAI(userProfile);
 
-  const CustomTooltip = ({ active, payload }: { active?: boolean; payload?: Array<{ payload: RadarDataPoint }> }) => {
-    if (active && payload && payload.length) {
-      const data = payload[0].payload;
-      return (
-        <div className="bg-surface p-4 border-2 border-accent-ring shadow-lg rounded-control max-w-sm">
-          <p className="font-bold text-sm text-primary mb-2">{data.term}</p>
-          <div className="space-y-1 text-xs">
-            <p className="text-primary font-semibold mb-2">Category: {data.category}</p>
-            
-            {data.negLogPValue_ALL > 0 && (
-               <div className="flex items-center gap-2 text-accent-ink">
-                   <span className="font-bold w-12">ALL:</span>
-                   <span>p={Math.pow(10, -data.negLogPValue_ALL).toExponential(1)}</span>
-                   <span className="text-secondary">(GR: {data.geneRatio_ALL.toFixed(1)}%)</span>
-               </div>
-            )}
-            {data.negLogPValue_UP > 0 && (
-               <div className="flex items-center gap-2 text-danger-ink">
-                   <span className="font-bold w-12">UP:</span>
-                   <span>p={Math.pow(10, -data.negLogPValue_UP).toExponential(1)}</span>
-                   <span className="text-secondary">(GR: {data.geneRatio_UP.toFixed(1)}%)</span>
-               </div>
-            )}
-            {data.negLogPValue_DOWN > 0 && (
-               <div className="flex items-center gap-2 text-info-ink">
-                   <span className="font-bold w-12">DOWN:</span>
-                   <span>p={Math.pow(10, -data.negLogPValue_DOWN).toExponential(1)}</span>
-                   <span className="text-secondary">(GR: {data.geneRatio_DOWN.toFixed(1)}%)</span>
-               </div>
-            )}
-          </div>
-        </div>
-      );
-    }
-    return null;
-  };
+
 
   if (loading) {
     return (
@@ -546,8 +547,8 @@ export default function EnrichmentRadarPlot({
           </p>
           <div className="space-y-2 max-h-64 overflow-y-auto">
             {availableTerms
-              .filter(term => 
-                termSearchQuery === '' || 
+              .filter(term =>
+                termSearchQuery === '' ||
                 term.term.toLowerCase().includes(termSearchQuery.toLowerCase()) ||
                 (term.category && term.category.toLowerCase().includes(termSearchQuery.toLowerCase()))
               )
@@ -602,7 +603,7 @@ export default function EnrichmentRadarPlot({
               {...CHART_AXIS}
               label={{ value: '-log10(p-value)', position: 'insideTop', fill: CHART_VARS.inkSubtle, fontSize: 12 }}
             />
-            
+
             <Radar
               name="ALL"
               dataKey="negLogPValue_ALL"
@@ -616,7 +617,7 @@ export default function EnrichmentRadarPlot({
                  return <circle cx={cx} cy={cy} r={r} fill={palette.categorical[0]} stroke={CHART_VARS.surface} strokeWidth={1} />;
               }}
             />
-            
+
             <Radar
               name="UP"
               dataKey="negLogPValue_UP"
@@ -630,7 +631,7 @@ export default function EnrichmentRadarPlot({
                  return <circle cx={cx} cy={cy} r={r} fill={palette.categorical[1]} stroke={CHART_VARS.surface} strokeWidth={1} />;
               }}
             />
-            
+
             <Radar
               name="DOWN"
               dataKey="negLogPValue_DOWN"
@@ -644,7 +645,7 @@ export default function EnrichmentRadarPlot({
                  return <circle cx={cx} cy={cy} r={r} fill={palette.categorical[2]} stroke={CHART_VARS.surface} strokeWidth={1} />;
               }}
             />
-            
+
             <Legend />
             <Tooltip content={<CustomTooltip />} />
           </RadarChart>

@@ -53,7 +53,6 @@ export default function BillingSection() {
   const [isFetching, setIsFetching] = useState(true);
 
   useEffect(() => {
-    setIsFetching(true);
     getSubscription()
       .then(setSubscription)
       .catch((err: Error) => setFetchError(err.message))

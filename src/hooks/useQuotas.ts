@@ -27,7 +27,6 @@
  * qu'un appel.
  */
 import { useUserProfile } from '@/hooks/useUserProfile';
-import type { UserProfile } from '@/types';
 import { hasUnlimitedAI, isPrivilegedRole } from '@/utils/plan';
 
 export type QuotaTone = 'ok' | 'low' | 'exhausted';

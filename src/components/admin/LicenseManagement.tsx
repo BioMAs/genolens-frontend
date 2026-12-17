@@ -30,6 +30,8 @@ interface ApiErrorShape {
   };
 }
 
+const currentEpochSeconds = () => Math.floor(Date.now() / 1000);
+
 function StatusBadge({ record }: { record: LicenseRecord }) {
   if (record.is_revoked) {
     return (
@@ -132,7 +134,7 @@ export default function LicenseManagement() {
       return;
     }
     const expires_at = Math.floor(new Date(form.expires_at_date).getTime() / 1000);
-    if (expires_at <= Date.now() / 1000) {
+    if (expires_at <= currentEpochSeconds()) {
       setFormError('The expiration date must be in the future.');
       return;
     }

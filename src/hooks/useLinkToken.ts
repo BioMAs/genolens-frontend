@@ -36,7 +36,6 @@ export function useLinkToken(): string | null | undefined {
     if (found !== null) window.history.replaceState(null, '', window.location.pathname);
     // Reading the URL is the whole point of this effect: the server has none, and
     // the token must be kept once the bar is cleaned, so it cannot be derived on render.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setToken(found);
   }, []);
 

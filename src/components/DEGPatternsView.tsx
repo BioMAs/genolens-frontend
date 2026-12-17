@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ComposedChart,
   Area,
@@ -59,28 +59,24 @@ export default function DEGPatternsView({
   const [nClusters, setNClusters] = useState(6);
   const [minClusterSize, setMinClusterSize] = useState(15);
   const [groupOrder, setGroupOrder] = useState<string[] | null>(null);
+  const effectiveGroupOrder = groupOrder ?? result?.groups ?? null;
 
   const doRun = (order?: string[]) =>
     run({
       degSources,
       sampleConditionMap,
-      groupOrder: order,
+      groupOrder: order ?? effectiveGroupOrder ?? undefined,
       nClusters,
       minClusterSize,
     });
 
-  // Sync the editable group order from the first result
-  useEffect(() => {
-    if (result && groupOrder === null) setGroupOrder(result.groups);
-  }, [result, groupOrder]);
-
   const palette = getPalette('standard').categorical;
 
   const moveGroup = (idx: number, dir: -1 | 1) => {
-    if (!groupOrder) return;
+    if (!effectiveGroupOrder) return;
     const j = idx + dir;
-    if (j < 0 || j >= groupOrder.length) return;
-    const next = [...groupOrder];
+    if (j < 0 || j >= effectiveGroupOrder.length) return;
+    const next = [...effectiveGroupOrder];
     [next[idx], next[j]] = [next[j], next[idx]];
     setGroupOrder(next);
   };
@@ -141,7 +137,7 @@ export default function DEGPatternsView({
           </div>
           <div className="md:col-span-2 flex justify-end">
             <button
-              onClick={() => doRun(groupOrder ?? undefined)}
+              onClick={() => doRun(effectiveGroupOrder ?? undefined)}
               disabled={loading}
               className="inline-flex items-center px-4 py-2 rounded-sm text-body-sm font-medium text-on-accent bg-brand-primary hover:bg-brand-primary/90 disabled:opacity-50"
             >
@@ -151,25 +147,25 @@ export default function DEGPatternsView({
         </div>
 
         {/* Group order editor */}
-        {groupOrder && groupOrder.length > 0 && (
+        {effectiveGroupOrder && effectiveGroupOrder.length > 0 && (
           <div className="mt-4 pt-4 border-t border-subtle">
             <div className="text-caption font-medium text-primary mb-2">
               Condition order (left → right on the x-axis)
             </div>
             <div className="flex flex-wrap gap-2">
-              {groupOrder.map((g, i) => (
+              {effectiveGroupOrder.map((g, i) => (
                 <div key={g} className="inline-flex items-center gap-1 rounded-sm bg-surface-2 px-2 py-1 text-caption">
                   <button onClick={() => moveGroup(i, -1)} disabled={i === 0} className="text-muted hover:text-primary disabled:opacity-30">
                     <ArrowLeft className="h-3 w-3" />
                   </button>
                   <span className="font-medium text-primary">{g}</span>
-                  <button onClick={() => moveGroup(i, 1)} disabled={i === groupOrder.length - 1} className="text-muted hover:text-primary disabled:opacity-30">
+                  <button onClick={() => moveGroup(i, 1)} disabled={i === effectiveGroupOrder.length - 1} className="text-muted hover:text-primary disabled:opacity-30">
                     <ArrowRight className="h-3 w-3" />
                   </button>
                 </div>
               ))}
               <button
-                onClick={() => doRun(groupOrder)}
+                onClick={() => doRun(effectiveGroupOrder)}
                 className="inline-flex items-center px-2.5 py-1 rounded-sm text-caption font-medium border border-strong text-primary hover:bg-hover"
               >
                 Apply order

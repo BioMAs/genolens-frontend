@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import api from '@/utils/api';
 import type { Data, Layout } from 'plotly.js';
@@ -106,7 +106,10 @@ export default function CustomVisualizationPanel({
     // Gene selection
     const [selectedGenes, setSelectedGenes] = useState<string[]>([]);
     const [geneInput, setGeneInput] = useState('');
-    const [geneSearchResults, setGeneSearchResults] = useState<string[]>([]);
+    const geneSearchResults = useMemo(() => {
+        if (geneInput.length <= 1) return [];
+        return allGenes.filter(g => g.toLowerCase().includes(geneInput.toLowerCase())).slice(0, 20);
+    }, [geneInput, allGenes]);
     
     // PCA/UMAP parameters
     const [nComponents, setNComponents] = useState<2 | 3>(2);
@@ -118,24 +121,11 @@ export default function CustomVisualizationPanel({
     const [umapData, setUmapData] = useState<UMAPData | null>(null);
     const [boxplotData, setBoxplotData] = useState<BoxplotData | null>(null);
 
-    // Gene search autocomplete
-    useEffect(() => {
-        if (geneInput.length > 1) {
-            const filtered = allGenes.filter(g => 
-                g.toLowerCase().includes(geneInput.toLowerCase())
-            ).slice(0, 20);
-            setGeneSearchResults(filtered);
-        } else {
-            setGeneSearchResults([]);
-        }
-    }, [geneInput, allGenes]);
-
     const addGene = (gene: string) => {
         if (!selectedGenes.includes(gene)) {
             setSelectedGenes([...selectedGenes, gene]);
         }
         setGeneInput('');
-        setGeneSearchResults([]);
     };
 
     const removeGene = (gene: string) => {

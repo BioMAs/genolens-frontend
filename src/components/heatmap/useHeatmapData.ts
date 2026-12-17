@@ -119,9 +119,6 @@ export function useHeatmapData({
 
   const fetchHeatmapData = useCallback(async () => {
     try {
-      setLoading(true);
-      setError(null);
-
       // --- 1. Fetch significant DEGs ---
       // Strategy A: use the /deg-genes/{comparison} DB endpoint (handles prefixed columns,
       // multi-comparison datasets, and self-service analyses reliably).
@@ -360,7 +357,7 @@ export function useHeatmapData({
   ]);
 
   useEffect(() => {
-    fetchHeatmapData();
+    void Promise.resolve().then(fetchHeatmapData);
   }, [fetchHeatmapData]);
 
   return {

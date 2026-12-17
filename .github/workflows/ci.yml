@@ -24,7 +24,13 @@ jobs:
         run: npm ci
 
       - name: Lint
-        run: npm run lint -- --max-warnings=0 || true
+        run: npm run lint -- --max-warnings=0
+
+      - name: Build production bundle
+        run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
+          NEXT_PUBLIC_APP_ENV: production
 
       - name: Run tests
         # jest.config.ts, jest.setup.tsx and src/__tests__ are tracked in git and
@@ -33,13 +39,8 @@ jobs:
         # falls back to ts-node, which is not a dependency, so the config would
         # fail to load before a single test runs. Node 22 above covers this.
         #
-        # e2e-capture/ holds Playwright specs, which Jest must not try to load.
-        # jest.config.ts already ignores them, but the explicit flag here
-        # REPLACES the default ignore list, hence /node_modules/ is repeated.
-        run: >-
-          npm test --
-          --passWithNoTests --forceExit --ci
-          --testPathIgnorePatterns=/node_modules/
-          --testPathIgnorePatterns=/e2e-capture/
+        # Keep testPathIgnorePatterns in jest.config.ts intact, including the
+        # Playwright directories; CLI overrides replace rather than extend it.
+        run: npm test -- --passWithNoTests --forceExit --ci
         env:
           CI: true

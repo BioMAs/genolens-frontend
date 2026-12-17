@@ -312,55 +312,26 @@ export function useSignatureRunWithRecovery(params: DdSignatureRunParams | null)
   const qc = useQueryClient();
   const attempts = useRef<Map<string, number>>(new Map());
   const [exhaustedKey, setExhaustedKey] = useState<string | null>(null);
-  // Compteur en ÉTAT et non seulement en ref : c'est lui qui fait re-tourner l'effet après une
-  // tentative de récupération. Le ref reste la source de vérité (il survit à un démontage), mais
-  // un ref seul ne notifie jamais React.
-  const [attempt, setAttempt] = useState(0);
   const run = useSignatureRun(params);
   const key = params ? signatureRunKey(params).join('|') : null;
 
   useEffect(() => {
-    // Réarme le compteur quand l'utilisateur change de demande : la borne est par jeu de
-    // paramètres, pas par session.
-    setAttempt(key ? (attempts.current.get(key) ?? 0) : 0);
-  }, [key]);
-
-  /**
-   * Le déclencheur exige `!isFetching`, et c'est là que tient la correction.
-   *
-   * Une première version dépendait de l'identité de `run.error` pour re-tourner après la seconde
-   * tentative. Ça marche pour le mode A — dont l'effet dépend aussi de `run.data`, qui change à
-   * chaque run_id frais — mais pas ici : l'erreur d'un 404 répété peut être le MÊME objet, donc
-   * aucune dépendance ne changeait, l'effet ne re-tournait pas, et `exhausted` restait faux pour
-   * toujours. L'utilisateur se retrouvait devant une erreur sans bouton de relance.
-   *
-   * `isFetching` change forcément (true pendant la reprise, false quand elle a échoué), donc le
-   * déclencheur ne dépend plus de l'identité de l'erreur. Et l'attendre à `false` évite le
-   * symétrique : marquer « épuisé » pendant que la reprise est encore en vol.
-   */
-  useEffect(() => {
-    if (!key || !params) return;
-    if (!run.isError || run.isFetching) return;
-    if (statusOf(run.error) !== 404) return;
-
-    if (attempt === 0) {
+    if (!key || !params || !run.isError || run.isFetching || statusOf(run.error) !== 404) return;
+    if ((attempts.current.get(key) ?? 0) === 0) {
       attempts.current.set(key, 1);
-      setAttempt(1);
+      setExhaustedKey(`retrying:${key}`);
       void qc.invalidateQueries({ queryKey: signatureRunKey(params) });
       return;
     }
     setExhaustedKey(key);
-  }, [key, params, qc, attempt, run.isError, run.isFetching, run.error]);
+  }, [key, params, qc, run.isError, run.isFetching, run.error, exhaustedKey]);
 
-  const exhausted = exhaustedKey !== null && exhaustedKey === key;
-
+  const exhausted = exhaustedKey === key;
   const reset = useCallback(() => {
     if (!key || !params) return;
     attempts.current.delete(key);
-    setAttempt(0);
-    setExhaustedKey((current) => (current === key ? null : current));
+    setExhaustedKey(null);
     void qc.invalidateQueries({ queryKey: signatureRunKey(params) });
   }, [key, params, qc]);
-
   return { ...run, exhausted, reset };
 }
