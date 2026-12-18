@@ -2,9 +2,10 @@ name: Frontend CI
 
 on:
   push:
-    branches: [main, develop, prepro]
+    branches: [main, prepro]
   pull_request:
-    branches: [main, develop, prepro]
+    branches: [main, prepro]
+  workflow_dispatch:
 
 jobs:
   test:
@@ -44,3 +45,99 @@ jobs:
         run: npm test -- --passWithNoTests --forceExit --ci
         env:
           CI: true
+
+  deploy-preprod:
+    name: Deploy frontend to preproduction
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/prepro'
+    concurrency:
+      group: deploy-preprod
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    environment: preproduction
+    env:
+      DEPLOY_HOST: 51.91.131.98
+      DEPLOY_USER: tdarde
+      DEPLOY_ROOT: /home/tdarde/genolens_v2
+      HEALTH_URL: https://preprod.scilicium.com/
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup SSH key
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.PREPROD_DEPLOY_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+      - name: Sync frontend source
+        run: |
+          rsync -az \
+            -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" \
+            --exclude='.git' --exclude='.env*' --exclude='.next/' \
+            --exclude='node_modules/' --exclude='.vercel/' \
+            ./ "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_ROOT/frontend/"
+
+      - name: Build and restart preproduction frontend
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "flock -w 300 /tmp/genolens-preprod-deploy.lock bash -lc 'set -e; cd $DEPLOY_ROOT; \
+             docker compose -f docker-compose.preprod.yml config -q; \
+             docker compose -f docker-compose.preprod.yml build frontend; \
+             docker compose -f docker-compose.preprod.yml up -d --no-deps frontend; \
+             docker compose -f docker-compose.preprod.yml ps frontend'"
+
+      - name: Preproduction frontend health check
+        run: |
+          for i in $(seq 1 24); do
+            if curl --fail --silent --show-error "$HEALTH_URL" >/dev/null 2>&1; then
+              echo "Preproduction frontend is healthy after $i attempt(s)"
+              exit 0
+            fi
+            echo "attempt $i/24: frontend not ready yet, waiting 5s..."
+            sleep 5
+          done
+          echo "Preproduction frontend health check failed" >&2
+          exit 1
+
+  deploy-production:
+    name: Promote frontend to production on Vercel
+    needs: test
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: Production
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install Vercel CLI
+        run: npm install --global vercel@56.3.1
+
+      - name: Pull production settings and build
+        run: |
+          vercel pull --yes --environment=production --project="$VERCEL_PROJECT_ID" --token="$VERCEL_TOKEN"
+          vercel build --prod --token="$VERCEL_TOKEN"
+          vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+      - name: Pull admin production settings, build and deploy
+        run: |
+          vercel pull --yes --environment=production --project="$VERCEL_ADMIN_PROJECT_ID" --token="$VERCEL_TOKEN"
+          vercel build --prod --token="$VERCEL_TOKEN"
+          vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_ADMIN_PROJECT_ID }}
