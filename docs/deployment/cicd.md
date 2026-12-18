@@ -14,7 +14,7 @@ Create the `preproduction` environment and configure the existing `Production` e
 
 For `preproduction`, add the `PREPROD_DEPLOY_SSH_KEY` secret. It must allow the `tdarde` account to deploy to `51.91.131.98`.
 
-For `production`, add these Vercel secrets:
+For `Production`, add the Vercel token as a secret and these project identifiers as environment variables:
 
 - `VERCEL_TOKEN`
 - `VERCEL_ORG_ID`
