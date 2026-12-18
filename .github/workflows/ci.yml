@@ -86,11 +86,12 @@ jobs:
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
             "$DEPLOY_USER@$DEPLOY_HOST" \
             "flock -w 300 /tmp/genolens-preprod-deploy.lock bash -lc 'set -e; cd $DEPLOY_ROOT; \
-             docker compose -f docker-compose.preprod.yml config -q; \
+             set -a; . backend/.env.preprod-auth; set +a; \
+             docker compose -f docker-compose.preprod.yml -f backend/docker-compose.preprod-auth.yml config -q; \
              NEXT_PUBLIC_API_URL=https://preprod-api.scilicium.com/api/v1 \
-               docker compose -f docker-compose.preprod.yml build frontend; \
-             docker compose -f docker-compose.preprod.yml up -d --no-deps frontend; \
-             docker compose -f docker-compose.preprod.yml ps frontend'"
+               docker compose -f docker-compose.preprod.yml -f backend/docker-compose.preprod-auth.yml build frontend; \
+             docker compose -f docker-compose.preprod.yml -f backend/docker-compose.preprod-auth.yml up -d --no-deps frontend; \
+             docker compose -f docker-compose.preprod.yml -f backend/docker-compose.preprod-auth.yml ps frontend'"
 
       - name: Preproduction frontend health check
         run: |
