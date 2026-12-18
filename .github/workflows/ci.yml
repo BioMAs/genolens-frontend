@@ -87,7 +87,8 @@ jobs:
             "$DEPLOY_USER@$DEPLOY_HOST" \
             "flock -w 300 /tmp/genolens-preprod-deploy.lock bash -lc 'set -e; cd $DEPLOY_ROOT; \
              docker compose -f docker-compose.preprod.yml config -q; \
-             docker compose -f docker-compose.preprod.yml build frontend; \
+             NEXT_PUBLIC_API_URL=https://preprod-api.scilicium.com/api/v1 \
+               docker compose -f docker-compose.preprod.yml build frontend; \
              docker compose -f docker-compose.preprod.yml up -d --no-deps frontend; \
              docker compose -f docker-compose.preprod.yml ps frontend'"
 
