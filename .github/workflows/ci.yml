@@ -75,7 +75,7 @@ jobs:
 
       - name: Sync frontend source
         run: |
-          rsync -az \
+          rsync -az --delete \
             -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" \
             --exclude='.git' --exclude='.env*' --exclude='.next/' \
             --exclude='node_modules/' --exclude='.vercel/' \
