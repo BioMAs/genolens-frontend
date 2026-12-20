@@ -226,7 +226,7 @@ describe('ReadingHeader — saved analysis settings', () => {
     renderHeader({
       analysis: {
         params: { de_method: 'DESeq2', design: '~ condition', fdr: 0.01, min_log2fc: 1 },
-      } as React.ComponentProps<typeof ReadingHeader>['analysis'],
+      } as unknown as React.ComponentProps<typeof ReadingHeader>['analysis'],
     });
     const disclosure = screen.getByText('Analysis method and settings').closest('details')!;
     expect(disclosure).not.toHaveAttribute('open');
