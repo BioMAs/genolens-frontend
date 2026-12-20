@@ -46,6 +46,7 @@ export const UPLOAD_SLOTS: Record<UploadSlotKey, UploadSlot> = {
 };
 
 export const ALLOWED_EXT = ['.csv', '.tsv', '.txt', '.xlsx', '.xls'] as const;
+export const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
 
 // Tab-separated examples, identical to content/docs/preparing-files.md. The contrast
 // layout is the one ContrastBuilder writes and run_multimethod_pipeline.R expects.

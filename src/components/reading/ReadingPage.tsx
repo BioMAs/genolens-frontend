@@ -439,6 +439,7 @@ function Reading({ projectId, analysisId, globalDatasetId, context, project, deg
         <ReadingHeader
           projectId={projectId}
           project={project}
+          analysis={analysis}
           decodedName={decodedName}
           actualComparisonName={actualComparisonName}
           conditions={conditionsOf(samples, contrast, analysis)}

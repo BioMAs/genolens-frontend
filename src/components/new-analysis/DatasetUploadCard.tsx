@@ -20,7 +20,7 @@ import api from '@/utils/api';
 import { cn } from '@/lib/cn';
 import { checkContrastFile } from '@/lib/contrastHeader';
 import { Dataset, DatasetStatus } from '@/types';
-import { ALLOWED_EXT, type UploadSlot } from './uploadSlots';
+import { ALLOWED_EXT, MAX_UPLOAD_BYTES, type UploadSlot } from './uploadSlots';
 
 interface DatasetUploadCardProps {
   config: UploadSlot;
@@ -50,6 +50,10 @@ export default function DatasetUploadCard({
   const inputRef = useRef<HTMLInputElement>(null);
 
   const uploadFile = useCallback(async (file: File) => {
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setError('This file is larger than the 500 MB upload limit. Export it as TSV or split it into smaller files.');
+      return;
+    }
     const ext = `.${file.name.split('.').pop()?.toLowerCase() ?? ''}`;
     if (!ALLOWED_EXT.some((allowedExt) => allowedExt === ext)) {
       setError(`Unsupported file type. Use: ${ALLOWED_EXT.join(', ')}`);
@@ -86,6 +90,11 @@ export default function DatasetUploadCard({
       );
       onUploaded(res.data.dataset_id, target);
     } catch (err: unknown) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      if (status === 413) {
+        setError('This file is larger than the server upload limit. Export it as TSV or split it into smaller files.');
+        return;
+      }
       const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
       const msg = Array.isArray(detail)
         ? detail.map((d: { msg?: string }) => d.msg ?? JSON.stringify(d)).join('; ')
@@ -228,6 +237,7 @@ export default function DatasetUploadCard({
                 Choose file
               </button>
               <p className="text-micro text-muted">{config.hint}</p>
+              <p className="text-micro text-muted">Maximum file size: 500 MB</p>
             </>
           )}
           {uploading && <p className="text-caption text-accent-ink">Uploading…</p>}

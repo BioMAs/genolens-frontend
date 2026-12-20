@@ -221,6 +221,27 @@ describe('ReadingHeader — the thresholds chip', () => {
   });
 });
 
+describe('ReadingHeader — saved analysis settings', () => {
+  it('shows recorded method and filters in a collapsed disclosure', () => {
+    renderHeader({
+      analysis: {
+        params: { de_method: 'DESeq2', design: '~ condition', fdr: 0.01, min_log2fc: 1 },
+      } as React.ComponentProps<typeof ReadingHeader>['analysis'],
+    });
+    const disclosure = screen.getByText('Analysis method and settings').closest('details')!;
+    expect(disclosure).not.toHaveAttribute('open');
+    expect(within(disclosure).getByText('DESeq2')).toBeInTheDocument();
+    expect(within(disclosure).getByText('< 0.01')).toBeInTheDocument();
+    expect(within(disclosure).getByText('> 1')).toBeInTheDocument();
+    expect(within(disclosure).getAllByText('Not recorded')).toHaveLength(2);
+  });
+
+  it('does not show run settings for an unlinked imported result', () => {
+    renderHeader();
+    expect(screen.queryByText('Analysis method and settings')).toBeNull();
+  });
+});
+
 describe('ReadingHeader — the actions', () => {
   it('has no AI Assistant button and no Reprocess entry', () => {
     renderHeader();

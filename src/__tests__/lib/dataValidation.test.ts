@@ -62,6 +62,29 @@ describe('passing state', () => {
   });
 });
 
+describe('matrix value type', () => {
+  it.each(['per_million', 'log_or_centered'])('blocks %s values before launch', (valueType) => {
+    const r = report({
+      matrixMetadata: matrix({ value_type: valueType, value_type_detail: 'fixture evidence' }),
+    });
+    const issue = r.issues.find(i => i.id === 'matrix-not-raw-counts')!;
+    expect(issue.blocking).toBe(true);
+    expect(issue.detail).toContain('raw read counts');
+    expect(issue.detail).toContain('fixture evidence');
+    expect(r.blocking).toBe(true);
+  });
+
+  it('warns for non-integer estimated counts without blocking', () => {
+    const r = report({
+      matrixMetadata: matrix({ value_type: 'non_integer', value_type_detail: '12% non-integers' }),
+    });
+    const issue = r.issues.find(i => i.id === 'matrix-non-integer-counts')!;
+    expect(issue.blocking).toBe(false);
+    expect(issue.detail).toContain('pipeline rounds non-integer values');
+    expect(r.blocking).toBe(false);
+  });
+});
+
 describe('low reads per sample', () => {
   it('names each sample under 100,000 reads with its count', () => {
     const r = report({

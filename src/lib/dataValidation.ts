@@ -44,6 +44,8 @@ interface MatrixQC {
   detectedGenes?: Record<string, number>;
   minLibSize?: number;
   minDetectedGenes?: number;
+  valueType?: string;
+  valueTypeDetail?: string;
 }
 
 type Row = Record<string, unknown>;
@@ -74,6 +76,8 @@ function readMatrixQC(meta: Record<string, unknown> | undefined): MatrixQC {
     detectedGenes: record(meta.detected_genes),
     minLibSize: num(meta.min_lib_size),
     minDetectedGenes: num(meta.min_detected_genes),
+    valueType: typeof meta.value_type === 'string' ? meta.value_type : undefined,
+    valueTypeDetail: typeof meta.value_type_detail === 'string' ? meta.value_type_detail : undefined,
   };
 }
 
@@ -147,6 +151,30 @@ export function buildValidationReport({
   // ── Count matrix on its own ────────────────────────────────────────────────
   const matrixMetricsMissing = qc.libSizes === undefined && qc.minLibSize === undefined;
   if (matrixMetricsMissing) complete = false;
+
+  if (qc.valueType === 'per_million' || qc.valueType === 'log_or_centered') {
+    const description = qc.valueType === 'per_million'
+      ? 'TPM or CPM values'
+      : 'log-scale or centred values';
+    issues.push({
+      id: 'matrix-not-raw-counts',
+      title: 'This matrix does not look like raw read counts',
+      detail:
+        `It looks like ${description}${qc.valueTypeDetail ? ` (${qc.valueTypeDetail})` : ''}. ` +
+        'DESeq2, edgeR and limma-voom need raw read counts. Upload the raw count matrix before launching.',
+      blocking: true,
+    });
+  } else if (qc.valueType === 'non_integer') {
+    issues.push({
+      id: 'matrix-non-integer-counts',
+      title: 'Some matrix values are not whole numbers',
+      detail:
+        `The matrix may contain estimated counts or normalized expression values` +
+        `${qc.valueTypeDetail ? ` (${qc.valueTypeDetail})` : ''}. The pipeline rounds non-integer ` +
+        'values; confirm these are estimated raw counts before continuing.',
+      blocking: false,
+    });
+  }
 
   const lowReads = lowSampleIssue(
     'low-reads', qc.libSizes, qc.minLibSize, MIN_READS_PER_SAMPLE, 'reads', 'Min reads / sample',

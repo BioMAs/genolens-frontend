@@ -24,7 +24,7 @@
 
 import { useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
-import type { Project } from '@/types';
+import type { Project, SelfServiceAnalysis } from '@/types';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
 import ComparisonReportButton from '@/components/ComparisonReportButton';
@@ -60,6 +60,8 @@ function conditionsSentence({ a, na, b, nb, stratum, adjusted }: ReadingConditio
 interface Props {
   projectId: string;
   project: Project;
+  /** Saved run settings; absent for imported DEG tables and older unlinked results. */
+  analysis?: SelfServiceAnalysis | null;
   /** Le nom de la comparaison tel que l'URL le porte : le titre et le dernier maillon du fil. */
   decodedName: string;
   /** Les deux conditions et leurs effectifs ; `null` tant qu'on ne les connaît pas (pas de phrase). */
@@ -85,6 +87,7 @@ interface Props {
 export default function ReadingHeader({
   projectId,
   project,
+  analysis,
   decodedName,
   conditions,
   access,
@@ -149,7 +152,44 @@ export default function ReadingHeader({
             : []),
         ]}
       />
+      {analysis && (
+        <details className="mt-3 rounded-control border border-line bg-surface px-4 py-2">
+          <summary className="cursor-pointer text-caption font-medium text-secondary">
+            Analysis method and settings
+          </summary>
+          <dl className="mt-3 grid gap-x-6 gap-y-2 border-t border-line pt-3 sm:grid-cols-2">
+            <Setting label="Differential expression method" value={analysis.params?.de_method} />
+            <Setting label="Design setting" value={analysis.params?.design} />
+            <Setting
+              label="FDR threshold"
+              value={analysis.params?.fdr == null ? undefined : `< ${analysis.params.fdr}`}
+            />
+            <Setting
+              label="Minimum absolute log2 fold change"
+              value={analysis.params?.min_log2fc == null ? undefined : `> ${analysis.params.min_log2fc}`}
+            />
+            <Setting
+              label="Minimum reads per sample"
+              value={analysis.params?.min_reads == null ? undefined : Number(analysis.params.min_reads).toLocaleString()}
+            />
+            <Setting
+              label="Minimum detected genes per sample"
+              value={analysis.params?.min_genes == null ? undefined : Number(analysis.params.min_genes).toLocaleString()}
+            />
+          </dl>
+        </details>
+      )}
       <ThresholdsDialog open={thresholdsOpen} onClose={() => setThresholdsOpen(false)} />
     </>
+  );
+}
+
+function Setting({ label, value }: { label: string; value: unknown }) {
+  const text = value == null || value === '' ? 'Not recorded' : String(value);
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="text-caption text-muted">{label}</dt>
+      <dd className="font-mono text-caption font-semibold text-primary">{text}</dd>
+    </div>
   );
 }
